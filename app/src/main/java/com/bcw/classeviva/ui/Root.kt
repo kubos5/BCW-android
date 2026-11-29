@@ -139,6 +139,7 @@ fun BCWRoot(model: AppModel, lock: LockState, onUnlock: () -> Unit, onSystemBars
                 }
                 if (ui.onboarding) OnboardingScreen()
                 Overlays()
+                OpenedTimetable(lock)
                 SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
                 if (lock.locked) LockScreen(onUnlock)
             }
@@ -284,6 +285,32 @@ private fun Overlays() {
             dismissButton = { TextButton(onClick = { ui.linkCandidates = emptyList() }) { Text("Non ora") } },
         )
     }
+}
+
+/**
+ * Un orario di Class Timetable aperto da un'altra app ("Apri con BCW", come iOS 4.1): si importa
+ * nell'account attivo, con l'anteprima, a app pronta (dopo l'avvio, il blocco e l'introduzione). Serve
+ * un account.
+ */
+@Composable
+private fun OpenedTimetable(lock: LockState) {
+    val model = LocalModel.current
+    val ui = LocalUi.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var request by remember { mutableStateOf<com.bcw.classeviva.ui.screens.timetable.ClassTimetableImportRequest?>(null) }
+    LaunchedEffect(model.openedFile, model.phase, lock.locked, ui.onboarding) {
+        val uri = model.openedFile ?: return@LaunchedEffect
+        if (model.phase == Phase.launching || lock.locked || ui.onboarding) return@LaunchedEffect
+        // Azzerarlo riavvia questo effetto: la lettura va nello scope della vista, che resta.
+        model.openedFile = null
+        if (model.phase != Phase.signedIn || model.timetable.owner == null) {
+            ui.ask("Importazione non riuscita", "Accedi a un account per importare l'orario.", "OK") {}
+            return@LaunchedEffect
+        }
+        scope.launch { com.bcw.classeviva.ui.screens.timetable.openClassTimetable(ui, context, uri) { request = it } }
+    }
+    request?.let { com.bcw.classeviva.ui.screens.timetable.ClassTimetableImportSheet(it) { request = null } }
 }
 
 /** Popup degli account (dall'avatar della Dashboard, dal profilo e tenendo premuta la scheda Tu). */

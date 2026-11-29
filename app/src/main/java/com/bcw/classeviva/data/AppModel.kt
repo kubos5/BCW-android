@@ -137,6 +137,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     /** Collegamento da aprire (widget, notifiche). */
     var openedLink by mutableStateOf<OpenedLink?>(null)
+    /** File aperto da un'altra app ("Apri con BCW": un orario di Class Timetable, iOS 4.1). */
+    var openedFile by mutableStateOf<android.net.Uri?>(null)
 
     init {
         DiskCache.init(appContext)

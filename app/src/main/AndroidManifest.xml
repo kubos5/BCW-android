@@ -48,6 +48,34 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Orari di Class Timetable (.timetable) aperti da un'altra app ("Apri con BCW", come iOS 4.1). I file
+                 .timetable non hanno un tipo noto ad Android: si riconoscono dal nome, se l'app che li apre lo passa;
+                 altrimenti c'è Impostazioni › Orario › Importa da Class Timetable. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.timetable" />
+                <data android:pathPattern=".*\\..*\\.timetable" />
+                <data android:pathPattern=".*\\..*\\..*\\.timetable" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.timetable" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.timetable" />
+                <data android:pathPattern=".*\\..*\\.timetable" />
+                <data android:pathPattern=".*\\..*\\..*\\.timetable" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.timetable" />
+            </intent-filter>
             <!-- Collegamenti dei widget e delle notifiche: bcw://orario?giorno=…, bcw://dashboard?giorno=…, bcw://voti -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

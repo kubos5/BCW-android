@@ -377,6 +377,32 @@ class AppUiTest {
         }
     }
 
+    /** 4.1: un orario di Class Timetable aperto da un'altra app ("Apri con BCW"), con un intervallo. */
+    @Test
+    fun classTimetableImport() {
+        startDemo()
+        val file = File(rule.activity.cacheDir, "Orario 2B.timetable")
+        file.writeBytes(java.util.Base64.getDecoder().decode(CLASS_TIMETABLE_SAMPLE))
+        rule.runOnUiThread { model.openedFile = android.net.Uri.fromFile(file) }
+        waitForText("Class Timetable")
+        settle(1500)
+        shot("ct-01-sheet")
+        click("Aggiungi intervallo")
+        settle(1500)
+        rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(0)
+        shot("ct-02-break")
+        click("Importa")
+        waitFor("orario importato") { model.timetable.timetable.entries.size > 30 }
+        check(model.timetable.timetable.entries.count { !it.isBreak } == 30) { "Lezioni importate sbagliate" }
+        check(model.timetable.timetable.entries.any { it.isBreak }) { "L'intervallo non è stato importato" }
+        rule.onNode(hasText("Orario") and hasClickAction()).performClick()
+        settle(1500)
+        val day = (1L..7L).map { java.time.LocalDate.now().plusDays(it) }.first { it.dayOfWeek.value == 1 }
+        rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://orario?giorno=$day")) }
+        settle(1500)
+        shot("ct-03-timetable")
+    }
+
     /** Impostazioni > Generale > Su GitHub: tre versioni, backend e autore in gruppi separati (3.3.1). */
     @Test
     fun settingsGithubGroups() {
@@ -632,5 +658,10 @@ class AppUiTest {
         shot("tablet-02-timetable-list")
         clickDescription("Vista Settimana")
         shot("tablet-03-week")
+    }
+
+    private companion object {
+        /** Il file d'esempio di Class Timetable dell'utente (dall'autotest di iOS 4.1): 30 lezioni. */
+        const val CLASS_TIMETABLE_SAMPLE = "UEsDBBQAAAgIAIcNfV2yE3K3zAMAAD4mAAAKAAAARXZlbnRzLnhtbOVa23LaMBB9Tr6C+j3IF/lCxyFDgXSYSROmkOn00QWFeGJsRlaS0q+vzM0SEcZqK5tJeQJ7rT1nz2p3beNf/ZxHjReE0zCJLzWjqWsNFE+SaRjPLrX78fWFp121z/0Pvbvu+Puw31hEYUoaw/tPN4NuQ7sAoLNYRAiA3rjXGN4MRuMGXQOA/q3W0B4JWXwE4PX1tRlkVs1JMs8MUzDEyQJhsryhi13QC5pTMtWom/XqHBx6dBpOSPv8zH9Cy3aHkGDyOEcxSX2QHaDHA4yDJdhajBAhFH1+enP5+mw3iRK8b5LbbJxggnbnNuuvvp75GAVRW2/qpgttveXpVss0bMdzTB+sTnFWlqO7HrQMyzVt2NKNlsjIza7OV2MX8kHuegWsvwgnQTEyx9VtzzMt22xBw3AdIS4Gd+bZExl5GWCGQBGu6zA9Cszk4+VCkVO4jlPuVoiMoQcpXacI2mcczOcBOQrP5WNiCNFxShm2ILhGEZZB/JDgMmBYcTJnwlgxebWOl8jI3INcKOMgnkUoPZL6EPIZdiCpeSuhjnv5wOfhG3BfAoLKxA5y6Q8dMb4Sant7obMK0SUkwWEhNLETnf8Ileb2IRW8sEYME5QWA8kKAFuVHCEy2+YLkxBZaw9ZYYy+oiic0cJ+JMH2/BpCx39t9AbdaBKi+NdRbAeFyCXla76wAvMFjCZsMTIcEvKMT7PAjv4s8V2+u0Bx4h/epgwOH3At/vZ5/gPhu4dvCD0xLT6MCZohnKHZft1ekVmieNoLlmkHo86EhC95HvgPQZSi1XgB2ElkHKRPXVqTZpQ+OjSMZEb9l4JpJXMtMlh55qeSabCk1JhAb2lYHKO1MaUzDudsNq8iZ9GY62wUs9NEZEjtBIYkYi1TgukYle+cze+d/SslJ4as8yLkApakrNdMeTvwVMfYLM/Y1mE5xtDxSjNez8TV8ZVJarFwAkNTGBgh311Dr44ylKAsZvLW0PTKSzyqnLGEyEqSuvptLKOxirTejfgnSRlaZknK4qJ+Ku1JgrKS9lQDZYn+pERl9vbwJFm/k5ItMXkdqMSlE0LImH2eUx1rozxrJRu6nuyWYK1E6+2jjOoYSxRuJQMJ84ikOtIyMqso3TXMJBJ1W0lmV303JcFXydhZfZ+S2MlKFK6nYkvcUCmZR2q4a5aoXkoocy91qqMtofR/WLTf0RCmS7BWkd813EtKbGklUxjzwqU60jIbWkXDqn7YlslsFUNJ9U//JBgrKdqb/49UR1hiJyuRuKbmLKGzkgL2TzvV7k3r9ogPVv/Tap//BlBLAQIVAxQAAAgIAIcNfV2yE3K3zAMAAD4mAAAKAAAAAAAAAAAAAACkgQAAAABFdmVudHMueG1sUEsFBgAAAAABAAEAOAAAAPQDAAAAAA=="
     }
 }

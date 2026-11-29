@@ -217,9 +217,12 @@ fun deleteEntryDialog(ui: UiController, store: TimetableStore, entry: TimetableE
 data class PickedFile(val name: String, val bytes: ByteArray)
 
 fun readPicked(context: android.content.Context, uri: Uri): PickedFile? = runCatching {
-    var name = "file"
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0)?.let { name = it }
+    // Senza nome dal content resolver (es. un file:// da un'altra app) vale l'ultimo pezzo del percorso.
+    var name = uri.lastPathSegment?.substringAfterLast('/')?.ifEmpty { null } ?: "file"
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0)?.let { name = it }
+        }
     }
     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
     PickedFile(name, bytes)

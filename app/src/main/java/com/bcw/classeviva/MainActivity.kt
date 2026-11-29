@@ -44,7 +44,11 @@ class MainActivity : FragmentActivity() {
 
     private fun handle(intent: Intent?) {
         val uri = intent?.data ?: return
-        if (uri.scheme == "bcw") model.open(uri)
+        when (uri.scheme) {
+            "bcw" -> model.open(uri)
+            // Un orario di Class Timetable aperto da un'altra app (iOS 4.1: "Apri con BCW").
+            "content", "file" -> if (intent.action == Intent.ACTION_VIEW) model.openedFile = uri
+        }
     }
 
     override fun onStart() {

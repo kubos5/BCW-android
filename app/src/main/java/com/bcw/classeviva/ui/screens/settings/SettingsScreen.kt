@@ -73,6 +73,7 @@ import com.bcw.classeviva.ui.components.ToggleRow
 import com.bcw.classeviva.ui.components.ValueRow
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.nav.Page
+import com.bcw.classeviva.ui.screens.timetable.ClassTimetableSection
 import com.bcw.classeviva.ui.screens.timetable.TimetableBackupSection
 import com.bcw.classeviva.ui.screens.timetable.requestAlignment
 import com.bcw.classeviva.ui.shell.LocalModel
@@ -557,6 +558,8 @@ private fun TimetablePane() {
             item { ToggleRow("Lezione in corso nelle notifiche", p.liveUpdates, { on -> p.set("liveUpdates", on); com.bcw.classeviva.platform.LiveUpdates.refresh(ui.context) }, icon = "timer", subtitle = "Solo su questo dispositivo") }
         }
         TimetableBackupSection()
+        // Da un'altra app (iOS 4.1, richiesta dell'utente): gli orari esportati da Class Timetable.
+        ClassTimetableSection()
         TimetableSyncSection()
     }
 }
