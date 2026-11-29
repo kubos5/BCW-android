@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import com.bcw.classeviva.BCWApplication
 import com.bcw.classeviva.MainActivity
+import com.bcw.classeviva.data.isAwaitingApproval
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import androidx.test.core.app.ApplicationProvider
@@ -57,6 +59,15 @@ class AppUiTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     private val model get() = (rule.activity.application as BCWApplication).model
+
+    /**
+     * Niente avviso delle versioni nuove: il controllo vero di GitHub aprirebbe il suo foglio sopra le
+     * schermate delle prove (parte quando si entra in un account, dopo questo).
+     */
+    @org.junit.Before
+    fun noUpdateAlerts() {
+        rule.runOnUiThread { model.preferences.set("updateAlerts", false) }
+    }
 
     private fun settle(ms: Long = 1500) {
         rule.mainClock.autoAdvance = false
@@ -147,12 +158,26 @@ class AppUiTest {
         click("Continua")
         shot("onboarding-03-appearance")
         click("Continua")
-        shot("onboarding-04-feel")
-        click("Continua")
         shot("onboarding-05-dashboard")
         click("Calendario")
         click("Continua")
         shot("onboarding-06-features")
+        check(rule.onAllNodesWithText("Forme e movimento").fetchSemanticsNodes().isEmpty()) { "C'è ancora «Forme e movimento»" }
+        click("Continua")
+        // 4.1: le notifiche hanno un passaggio tutto loro, con l'anteprima.
+        waitForText("Non perderti le cose importanti")
+        shot("onboarding-06b-notifications")
+        click("Scegli le novità")
+        waitForText("Nascondi i dettagli")
+        shot("onboarding-06c-news-sheet")
+        click("Nascondi i dettagli")
+        settle()
+        check(model.preferences.notificationsHideDetails) { "«Nascondi i dettagli» non si è acceso" }
+        shot("onboarding-06d-news-sheet-private")
+        clickDescription("Chiudi")
+        settle()
+        shot("onboarding-06e-notifications-private")
+        model.preferences.set("notificationsHideDetails", false)
         click("Continua")
         shot("onboarding-07-classeviva")
         click("Prova la demo")
@@ -175,17 +200,181 @@ class AppUiTest {
     @Test
     fun loginIntroLink() {
         settle(3000)
-        click("Salta introduzione")
-        settle(1200)
+        skipIntro()
+        settle(200)
         shot("login-01")
         check(rule.onAllNodesWithText("Rivedi l'introduzione").fetchSemanticsNodes().isNotEmpty()) { "Manca «Rivedi l'introduzione» nell'accesso" }
         click("Rivedi l'introduzione")
         settle(2000)
         shot("login-02-intro")
         check(rule.onAllNodesWithText("Inizia").fetchSemanticsNodes().isNotEmpty()) { "L'introduzione non si è riaperta" }
-        click("Salta introduzione")
-        settle(1500)
+        skipIntro()
+        settle(500)
         check(rule.onAllNodesWithText("Rivedi l'introduzione").fetchSemanticsNodes().isNotEmpty()) { "Dopo l'introduzione non si torna all'accesso" }
+    }
+
+    /** 4.1: "Salta" chiede conferma; "Annulla" resta nell'introduzione. */
+    @Test
+    fun onboardingSkipConfirmation() {
+        settle(3000)
+        click("Salta introduzione")
+        waitForText("Saltare l'introduzione?")
+        shot("onboarding-skip-dialog")
+        click("Annulla")
+        settle()
+        check(rule.onAllNodesWithText("Inizia").fetchSemanticsNodes().isNotEmpty()) { "«Annulla» ha chiuso l'introduzione" }
+        click("Salta introduzione")
+        waitForText("Saltare l'introduzione?")
+        click("Salta")
+        settle(1500)
+        check(rule.onAllNodesWithText("Rivedi l'introduzione").fetchSemanticsNodes().isNotEmpty()) { "Dopo «Salta» non si arriva all'accesso" }
+    }
+
+    /** 4.1: "Sei già dentro" con più account (finti, solo l'aspetto) e con l'account BCW. */
+    @Test
+    fun onboardingSignedIn() {
+        com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.accounts = com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.sampleAccounts(3)
+        com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.bcwUser = "giulia.b"
+        try {
+            settle(3000)
+            click("Inizia")
+            text("Verde").performClick()
+            settle(1800)
+            repeat(4) { click("Continua") }
+            waitForText("Non perderti le cose importanti")
+            click("Continua")
+            waitForText("Sei già dentro")
+            shot("onboarding-signedin-01-accounts")
+            click("Esci da Classeviva…")
+            settle()
+            shot("onboarding-signedin-02-exiting")
+            rule.onAllNodesWithText("Esci").onFirst().performClick()
+            settle()
+            shot("onboarding-signedin-03-one-less")
+            click("Annulla")
+            settle()
+            click("Continua")
+            waitForText("Account BCW")
+            shot("onboarding-signedin-04-bcw")
+        } finally {
+            com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.reset()
+        }
+    }
+
+    /** 4.1: un solo account in "Sei già dentro" (card grande). */
+    @Test
+    fun onboardingSignedInOne() {
+        com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.accounts = com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.sampleAccounts(1)
+        try {
+            settle(3000)
+            click("Inizia")
+            text("Viola").performClick()
+            settle(1800)
+            repeat(5) { click("Continua") }
+            waitForText("Sei già dentro")
+            shot("onboarding-signedin-05-one")
+        } finally {
+            com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.reset()
+        }
+    }
+
+    /** 4.1: "Hai bisogno di aiuto?" sotto l'errore dell'accesso. */
+    @Test
+    fun loginErrorHelp() {
+        com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.loginError = "Nome utente o password non validi." to com.bcw.classeviva.ui.components.SupportTopic.credentials
+        try {
+            settle(3000)
+            skipIntro()
+            // Il modulo dell'accesso c'era già sotto l'introduzione: si ricrea cambiando modo.
+            click("Account BCW")
+            click("Classeviva")
+            waitForText("Hai bisogno di aiuto?")
+            shot("login-error-help")
+        } finally {
+            com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.reset()
+        }
+    }
+
+    /** 4.1: rivedendo l'introduzione il colore di prima ha un contorno e "Continua" lo tiene. */
+    @Test
+    fun onboardingReplayColors() {
+        startDemo()
+        rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+        settle()
+        clickDescription("Impostazioni")
+        settle()
+        click("Generale")
+        waitForText("Sicurezza")
+        rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(5)
+        settle()
+        click("Rivedi l'introduzione")
+        settle(2500)
+        click("Inizia")
+        waitFor("il colore di prima con il bordo", seconds = 5) {
+            rule.onAllNodesWithText("Quello con il bordo è il colore che hai ora.", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("onboarding-replay-colors")
+        click("Continua")
+        settle(2000)
+        shot("onboarding-replay-after-colors")
+        check(!rule.activity.isFinishing)
+    }
+
+    /** 4.1: Impostazioni › Notifiche (novità in alto, privacy) e la sottopagina Promemoria con l'anteprima. */
+    @Test
+    fun settingsNotifications() {
+        startDemo()
+        rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+        settle()
+        clickDescription("Impostazioni")
+        settle()
+        click("Notifiche")
+        waitForText("Le notifiche arrivano in ritardo?")
+        shot("settings-notifications")
+        click("Nascondi i dettagli")
+        settle()
+        check(model.preferences.notificationsHideDetails)
+        click("Promemoria")
+        waitForText("Promemoria compiti e verifiche")
+        shot("settings-reminders-private")
+        model.preferences.set("notificationsHideDetails", false)
+        settle()
+        shot("settings-reminders")
+    }
+
+    /** 4.1: giustificazioni online con la demo come account genitore. */
+    @Test
+    fun parentJustification() {
+        com.bcw.classeviva.data.DemoTransport.parentDemo = true
+        try {
+            startDemo()
+            waitFor("tessera da genitore") { model.isParentAccount }
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle()
+            click("Ritardi")
+            waitForText("Giustifica")
+            settle(1000)
+            shot("justify-01-absences")
+            rule.onAllNodesWithText("Giustifica").onFirst().performClick()
+            waitForText("Motivazione")
+            settle(1000)
+            shot("justify-02-sheet")
+            rule.onAllNodesWithText("Motivo").onFirst().performClick()
+            settle()
+            // La voce del menu (anche le assenze giustificate sotto hanno «Motivi di salute»).
+            rule.onNode(hasText("Motivi di salute") and hasClickAction()).performClick()
+            settle()
+            rule.onAllNodesWithText("Motivazione").onFirst().performTextInput("Visita medica")
+            settle()
+            shot("justify-03-filled")
+            click("Invia")
+            // La pillola può essere nella forma breve («In appr.»): conta lo stato dell'evento.
+            waitFor("evento in approvazione") { model.absences.any { it.isAwaitingApproval } }
+            settle(1500)
+            shot("justify-04-awaiting")
+        } finally {
+            com.bcw.classeviva.data.DemoTransport.parentDemo = false
+        }
     }
 
     /** Impostazioni > Generale > Su GitHub: tre versioni, backend e autore in gruppi separati (3.3.1). */
@@ -257,11 +446,18 @@ class AppUiTest {
         model.preferences.set("watchSyncAppearance", true)
     }
 
+    /** "Salta introduzione" e la conferma del dialogo (4.1). */
+    private fun skipIntro() {
+        click("Salta introduzione")
+        waitForText("Saltare l'introduzione?")
+        click("Salta")
+        settle(1000)
+    }
+
     /** Salta l'introduzione e apre la demo. */
     private fun startDemo() {
         settle(3000)
-        click("Salta introduzione")
-        settle(1000)
+        skipIntro()
         click("Prova la demo")
         // I compiti del modulo Compiti arrivano da homeworks/index e compaiono nell'agenda comune.
         waitFor("dati della demo") {

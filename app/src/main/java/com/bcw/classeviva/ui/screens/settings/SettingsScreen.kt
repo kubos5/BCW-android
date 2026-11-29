@@ -233,8 +233,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalPane() {
         }
     }
     block("onboarding") {
+        val model = LocalModel.current
         val ui = LocalUi.current
-        ListGroup { item { ButtonRow("Rivedi l'introduzione", "sparkles", { ui.presentOnboarding() }) } }
+        ListGroup { item { ButtonRow("Rivedi l'introduzione", "sparkles", { ui.presentOnboarding(model.preferences.currentAccent) }) } }
     }
     block("github") { GithubSection() }
 }

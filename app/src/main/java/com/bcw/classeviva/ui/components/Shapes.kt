@@ -12,9 +12,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.unit.Dp
 import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.toPath
 
 /** Forme di Material 3 Expressive per nome (le stesse di `js/shapes.js` e `MaterialShape` dell'app). */
 object ShapeNames {
@@ -76,5 +85,25 @@ fun Shaped(
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Box(Modifier.matchParentSize().rotate(rotation).clip(ShapeNames.shape(shape)).background(fill))
         content()
+    }
+}
+
+/**
+ * Il contorno di una forma di Material a distanza fissa, che ne segue la sagoma anche nelle rientranze
+ * (petali, biscotti): la forma è gonfiata di `distance`, non ingrandita (come `MaterialShapeOutline` di
+ * iOS 4.1: la stessa forma più grande si allontanava dove la forma rientra). Si disegna attorno alla forma
+ * grande quanto l'area di disegno: un tratto largo `2 × distance + width` meno uno largo
+ * `2 × distance − width` e la forma stessa, in un livello a parte (lo sfondo sotto non cambia).
+ */
+fun DrawScope.drawShapeOutline(name: String, color: androidx.compose.ui.graphics.Color, distance: Float, width: Float) {
+    val path = ShapeNames.polygon(name).toPath().asComposePath()
+    path.transform(Matrix().apply { scale(size.width, size.height) })
+    val margin = distance + width
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(androidx.compose.ui.geometry.Rect(-margin, -margin, size.width + margin, size.height + margin), Paint())
+        drawPath(path, color, style = Stroke(width = 2 * distance + width, join = StrokeJoin.Round))
+        drawPath(path, color, style = Stroke(width = (2 * distance - width).coerceAtLeast(0f), join = StrokeJoin.Round), blendMode = BlendMode.Clear)
+        drawPath(path, color, blendMode = BlendMode.Clear)
+        canvas.restore()
     }
 }

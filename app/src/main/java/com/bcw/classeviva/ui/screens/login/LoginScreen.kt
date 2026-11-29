@@ -136,6 +136,7 @@ fun LoginContent(adding: Boolean, onDone: () -> Unit) {
  */
 @Composable
 private fun LoginFooter() {
+    val model = LocalModel.current
     val ui = LocalUi.current
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -147,7 +148,7 @@ private fun LoginFooter() {
             "BCW non è affiliato a Gruppo Spaggiari Parma S.p.A.",
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
-        TextButton(onClick = { ui.presentOnboarding() }) {
+        TextButton(onClick = { ui.presentOnboarding(model.preferences.currentAccent) }) {
             Icon("sparkles", size = 16.dp)
             Text("Rivedi l'introduzione", style = Theme.type.style(12), modifier = Modifier.padding(start = 6.dp))
         }
@@ -182,9 +183,10 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
     val scope = rememberCoroutineScope()
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    // Nelle prove (solo build di prova) l'errore di `OnboardingDebug`, come `-BCWLoginError` di iOS.
+    var error by remember { mutableStateOf(com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.loginError?.first) }
     // La domanda del sito di supporto per l'errore mostrato ("Hai bisogno di aiuto?", come iOS 4.1).
-    var help by remember { mutableStateOf<SupportTopic?>(null) }
+    var help by remember { mutableStateOf(com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.loginError?.second) }
     var busy by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf<List<LoginChoice>>(emptyList()) }
     fun submit(ident: String? = null) {

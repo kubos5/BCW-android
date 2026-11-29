@@ -462,6 +462,17 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         if (next != null) changeSession { activate(next) } else endSession()
     }
 
+    /**
+     * Esce da tutti gli account salvati sul dispositivo ("Esci da tutti" dell'introduzione, come iOS
+     * 4.1), senza passare dall'uno all'altro. Non con l'account BCW (lì si scollega) né nella demo.
+     */
+    fun removeAllAccounts() {
+        if (cloud != null || isDemo) return
+        val active = activeAccountID
+        for (account in accounts.filter { it.id != active }) removeAccount(account.id)
+        if (active != null && accounts.any { it.id == active }) removeAccount(active) else endSession()
+    }
+
     private fun endSession() {
         resetData()
         timetable.load(null)

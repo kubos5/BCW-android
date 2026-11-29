@@ -196,9 +196,12 @@ private fun LinksSection() {
 
 private enum class CloudDialog { login, register, password, delete, server }
 
-/** Account BCW: chi ha effettuato l'accesso, la sincronizzazione e le azioni sull'account. */
+/**
+ * Account BCW: chi ha effettuato l'accesso, la sincronizzazione e le azioni sull'account. Senza
+ * `showsSignOut` niente "Esci da BCW" (il foglio "Rivedi impostazioni" dell'introduzione, iOS 4.1).
+ */
 @Composable
-private fun CloudSection() {
+fun CloudSection(showsSignOut: Boolean = true) {
     val model = LocalModel.current
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
@@ -227,7 +230,7 @@ private fun CloudSection() {
                 item { ButtonRow("Sincronizza ora", "refresh", { scope.launch { syncNow(model) } }, enabled = sync.status != SyncStatus.syncing) }
                 item { ButtonRow("Cambia password…", "key", { dialog = CloudDialog.password }) }
                 serverRow()
-                item {
+                if (showsSignOut) item {
                     ButtonRow("Esci da BCW", "logout", {
                         ui.ask("Uscire dall'account BCW?", "Gli account abbinati, le loro cache e i loro orari spariranno da questo dispositivo (restano sul server). Torneranno gli account salvati prima su questo dispositivo.", "Esci", destructive = true) {
                             scope.launch { model.cloudSignOut() }

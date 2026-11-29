@@ -48,6 +48,13 @@ class UiController(val context: Context, val scope: CoroutineScope) {
     var onboarding by mutableStateOf(false)
     /** BCW in bianco e nero durante l'introduzione, finché non si sceglie un colore. */
     var monochrome by mutableStateOf(false)
+    /** Introduzione riaperta (dalle Impostazioni o dall'accesso): "Continua" tiene i colori di prima. */
+    var onboardingReplay by mutableStateOf(false)
+    /**
+     * Colore d'accento di prima, rivedendo l'introduzione: nella scelta dei colori il suo campione ha un
+     * contorno (iOS 4.1, richiesta dell'utente). `null` con i colori del sistema.
+     */
+    var previousAccent by mutableStateOf<String?>(null)
     /** Cambia il tema con un cerchio che si allarga da un punto (lo imposta `BCWRoot`). */
     internal var revealer: (Offset?, () -> Unit) -> Unit = { _, change -> change() }
     /** Account del dispositivo da abbinare dopo l'accesso all'account BCW. */
@@ -70,9 +77,14 @@ class UiController(val context: Context, val scope: CoroutineScope) {
     /** Applica `change` (colori, tema chiaro o scuro): i nuovi colori arrivano con un cerchio da `center`. */
     fun reveal(center: Offset?, change: () -> Unit) = revealer(center, change)
 
-    /** Riapre l'introduzione dalle Impostazioni: un cerchio svuota BCW dei colori e sotto c'è l'introduzione. */
-    fun presentOnboarding() {
+    /**
+     * Riapre l'introduzione dalle Impostazioni o dall'accesso: un cerchio svuota BCW dei colori e sotto
+     * c'è l'introduzione. `accent` è il colore di prima (`null` con i colori del sistema).
+     */
+    fun presentOnboarding(accent: String?) {
         if (onboarding) return
+        onboardingReplay = true
+        previousAccent = accent
         reveal(null) {
             monochrome = true
             onboarding = true

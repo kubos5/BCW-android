@@ -162,6 +162,9 @@ class Preferences(private val store: SharedPreferences) {
     val showsTimetableTab: Boolean get() = bool("showsTimetableTab")
     val homeworkReminders: Boolean get() = bool("homeworkReminders")
     val reminderHour: Int get() = int("reminderHour")
+    /** Il colore d'accento in uso (`null` con i colori del sistema), per "Rivedi l'introduzione". */
+    val currentAccent: String?
+        get() = if (dynamicColor) null else (string("accentColor").trim().lowercase().takeIf { Regex("^#[0-9a-f]{6}$").matches(it) } ?: DEFAULT_ACCENT)
     /** Notifiche che dicono solo cosa c'è di nuovo, senza voti, testi o docenti (Impostazioni › Notifiche › Privacy). */
     val notificationsHideDetails: Boolean get() = bool("notificationsHideDetails")
     val useLock: Boolean get() = bool("useLock")
