@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +32,11 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -128,21 +133,37 @@ private fun absenceTone(a: Absence): Tone = when (a.kind) {
 @Composable
 fun AbsenceRow(absence: Absence, showsReason: Boolean = false, modifier: Modifier = Modifier) {
     val ts = tone(absenceTone(absence))
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Shaped("cookie6Sided", ts.container, 40.dp) {
-            Text(absence.kind.letter, style = Theme.type.numeral(15), color = ts.onContainer)
+    // Stato: giustificata, o una pillola. Giustificata online (iOS 4.1): manca l'approvazione della
+    // scuola, o la scuola l'ha respinta.
+    val pill: Triple<String, String, Color>? = when {
+        absence.isJustified -> null
+        absence.isAwaitingApproval -> Triple("In approvazione", "In appr.", Theme.colors.fair.color)
+        absence.isRejected -> Triple("Respinta", "Resp.", Theme.colors.poor.color)
+        else -> Triple("Da giustificare", "Da giust.", Theme.colors.poor.color)
+    }
+    val titleStyle = Theme.type.style(16, 550)
+    val detailStyle = Theme.type.style(14)
+    val pillStyle = Theme.type.style(12, 650, tracking = 0.3)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // La forma breve solo se con quella lunga il testo andrebbe a capo (come il `ViewThatFits` di iOS).
+        val short = pill != null && with(density) {
+            val pillWidth = measurer.measure(pill.first, pillStyle).size.width.toDp() + 16.dp
+            val textWidth = maxOf(measurer.measure(absence.kind.title, titleStyle).size.width, measurer.measure(absence.detail, detailStyle).size.width).toDp()
+            maxWidth - 40.dp - 28.dp - pillWidth < textWidth
         }
-        Column(Modifier.weight(1f)) {
-            Text(absence.kind.title, style = Theme.type.style(16, 550), color = Theme.scheme.onSurface)
-            Text(absence.detail, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
-            if (showsReason && absence.justificationReason != null) RowCaption(absence.justificationReason)
-        }
-        when {
-            absence.isJustified -> Icon("checkSealFill", size = 22.dp, tint = Theme.colors.good.color, contentDescription = "Giustificata")
-            // Giustificata online (iOS 4.1): manca l'approvazione della scuola, o la scuola l'ha respinta.
-            absence.isAwaitingApproval -> Pill("In approvazione", color = Theme.colors.fair.color)
-            absence.isRejected -> Pill("Respinta", color = Theme.colors.poor.color)
-            else -> Pill("Da giustificare", color = Theme.colors.poor.color)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Shaped("cookie6Sided", ts.container, 40.dp) {
+                Text(absence.kind.letter, style = Theme.type.numeral(15), color = ts.onContainer)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(absence.kind.title, style = titleStyle, color = Theme.scheme.onSurface)
+                Text(absence.detail, style = detailStyle, color = Theme.scheme.onSurfaceVariant)
+                if (showsReason && absence.justificationReason != null) RowCaption(absence.justificationReason)
+            }
+            if (pill == null) Icon("checkSealFill", size = 22.dp, tint = Theme.colors.good.color, contentDescription = "Giustificata")
+            else Pill(if (short) pill.second else pill.first, color = pill.third, modifier = Modifier.semantics { contentDescription = pill.first })
         }
     }
 }
