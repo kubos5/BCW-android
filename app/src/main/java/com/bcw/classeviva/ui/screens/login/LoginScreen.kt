@@ -145,7 +145,7 @@ private fun LoginFooter() {
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "BCW non è affiliato a Gruppo Spaggiari Parma S.p.A.",
+            "BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.",
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         TextButton(onClick = { ui.presentOnboarding(model.preferences.currentAccent) }) {

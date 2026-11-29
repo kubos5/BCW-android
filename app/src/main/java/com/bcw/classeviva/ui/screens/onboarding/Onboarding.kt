@@ -870,7 +870,7 @@ private fun ClassevivaPage(onNext: () -> Unit) {
         actions = { TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Più tardi") } },
     ) {
         ClassevivaForm(adding = false, onDone = onNext, onDemo = onNext)
-        Text("BCW non è affiliato a Gruppo Spaggiari Parma S.p.A.", style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text("BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.", style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
