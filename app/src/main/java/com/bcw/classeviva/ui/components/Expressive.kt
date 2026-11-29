@@ -332,13 +332,16 @@ fun StatusBanner(message: String, icon: String = "wifiOff", modifier: Modifier =
 }
 
 @Composable
-fun WarningBox(text: String) {
+fun WarningBox(text: String, subtitle: String? = null) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.l)).background(Theme.colors.poor.container).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon("alertCircleFill", size = 20.dp, tint = Theme.colors.poor.onContainer)
-        Text(text, style = Theme.type.style(14, 600), color = Theme.colors.poor.onContainer)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text, style = Theme.type.style(14, 600), color = Theme.colors.poor.onContainer)
+            if (subtitle != null) Text(subtitle, style = Theme.type.style(13), color = Theme.colors.poor.onContainer)
+        }
     }
 }
 

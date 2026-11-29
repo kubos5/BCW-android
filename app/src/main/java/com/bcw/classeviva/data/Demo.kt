@@ -2,6 +2,7 @@ package com.bcw.classeviva.data
 
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.SeededRandom
+import com.bcw.classeviva.util.parseJson
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -22,7 +23,23 @@ import kotlin.random.Random
  * Server finto che risponde come l'API di Classeviva con dati plausibili, generati in modo
  * deterministico rispetto alla data di oggi (gli stessi della versione web, `js/demo.js`).
  */
-class DemoTransport(private val yearOffset: Int = 0, private val latency: Boolean = true) : Transport {
+class DemoTransport(
+    private val yearOffset: Int = 0,
+    private val latency: Boolean = true,
+    /** Account genitore, per provare le giustificazioni online (come `-BCWDemoParent YES` di iOS 4.1). */
+    private val parent: Boolean = parentDemo,
+) : Transport {
+
+    companion object {
+        /**
+         * Demo come account genitore: solo nelle build di prova, con un file `demo-parent` nei dati
+         * dell'app (lo legge `AppModel`), o dalle prove automatiche.
+         */
+        @Volatile var parentDemo = false
+    }
+
+    /** Giustificazioni online inviate nella demo (giorno e tipo): finché l'app è aperta sono "in approvazione". */
+    private val sentJustifications = HashSet<String>()
 
     private class DemoSubject(val id: Int, val name: String, val teacher: String, val topics: List<String>)
 
@@ -110,7 +127,19 @@ class DemoTransport(private val yearOffset: Int = 0, private val latency: Boolea
                 val today = Dates.today()
                 json(obj("lessons" to JsonArray(lessons(Dates.parseApiDate(at(1)) ?: today, Dates.parseApiDate(at(2)) ?: today))))
             }
-            "absences" -> json(obj("events" to JsonArray(absences())))
+            "absences" -> when (at(1)) {
+                // Giustificazioni online (account genitore): configurazione della scuola e invio.
+                "librettowebconf" -> json(justificationConfig())
+                "librettoweb" -> {
+                    val request = if (method == "POST") body?.let { parseJson(it) as? JsonObject } else null
+                    val start = (request?.get("dateStart") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    if (request != null && start != null) {
+                        sentJustifications += "$start|${(request["evtType"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0}"
+                        json(obj("msg" to "ok"))
+                    } else json(obj("items" to JsonArray(emptyList())))
+                }
+                else -> json(obj("events" to JsonArray(absences())))
+            }
             "noticeboard" -> when (at(1)) {
                 "read" -> json(noticeDetail(at(3)?.toLongOrNull() ?: 0, body))
                 "attach" -> {
@@ -151,7 +180,8 @@ class DemoTransport(private val yearOffset: Int = 0, private val latency: Boolea
     // MARK: Generatori
 
     private fun card() = obj(
-        "ident" to "S1234567X", "usrType" to "S", "usrId" to 1234567, "firstName" to "GIULIA", "lastName" to "ESPOSITO",
+        "ident" to if (parent) "G1234567X" else "S1234567X", "usrType" to if (parent) "G" else "S", "usrId" to 1234567,
+        "firstName" to "GIULIA", "lastName" to "ESPOSITO",
         "birthDate" to "2009-03-21", "fiscalCode" to "SPSGLI09C61F205X", "schCode" to "MIPS00000",
         "schName" to "LICEO SCIENTIFICO STATALE", "schDedication" to "ALESSANDRO VOLTA", "schCity" to "MILANO",
         "schProv" to "MI", "miurSchoolCode" to "MIPS00000X", "miurDivisionCode" to "4B",
@@ -326,13 +356,32 @@ class DemoTransport(private val yearOffset: Int = 0, private val latency: Boolea
             val code = if (isLast) "ABR0" else codes[n % 5]
             val justified = !isLast && (index < days.size - 4 || n % 2 == 0)
             val hour: Int? = if (code == "ABU0") 5 else if (code == "ABA0") null else 2
+            // Tipo per le giustificazioni online: 0 = assenza, 1 = ritardo, 2 = uscita.
+            val type = if (code == "ABA0") 0 else if (code == "ABU0") 2 else 1
+            val sent = "${Dates.dayKey(days[index])}|$type" in sentJustifications
             obj(
                 "evtId" to 700_000 + n, "evtCode" to code, "evtDate" to Dates.dayKey(days[index]), "evtHPos" to hour,
                 "evtValue" to 1, "isJustified" to justified, "justifReasonCode" to if (justified) "A" else "",
                 "justifReasonDesc" to if (justified) "Motivi di salute" else "", "hoursAbsence" to JsonArray(emptyList()),
+                "evtTime" to if (code == "ABU0") "12:10" else if (code == "ABA0") "" else "08:40",
+                "webJustifStatus" to if (sent) 1 else 0,
             )
         }
     }
+
+    /** Giustificazioni online della demo: tutti i tipi attivi e i motivi di Classeviva (come iOS 4.1). */
+    private fun justificationConfig() = obj(
+        "enableJustA" to true, "enableJustR" to true, "enableJustU" to true,
+        "numDaysStopA" to 99, "numDaysStopR" to 99, "numDaysStopU" to 99, "maxPeriodDays" to 15,
+        "otherInfo" to listOf(obj("id" to 1, "desc" to "L'alunno è stato visitato da un medico")),
+        "causals" to listOf(
+            obj("code" to "A", "usercode" to "A", "shortdesc" to "Salute", "longdesc" to "Motivi di salute"),
+            obj("code" to "AC", "usercode" to "AC", "shortdesc" to "Salute + certificato", "longdesc" to "Motivi di salute con certificato medico"),
+            obj("code" to "B", "usercode" to "B", "shortdesc" to "Famiglia", "longdesc" to "Motivi di famiglia"),
+            obj("code" to "C", "usercode" to "C", "shortdesc" to "Altro", "longdesc" to "Altri motivi"),
+            obj("code" to "D", "usercode" to "D", "shortdesc" to "Trasporti", "longdesc" to "Problemi di trasporto"),
+        ),
+    )
 
     private fun notices(): List<JsonObject> = demoNotices.mapIndexed { index, n ->
         val date = LocalDateTime.now().minusDays(index * 4L + 1)

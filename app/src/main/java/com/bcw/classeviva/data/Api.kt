@@ -366,6 +366,19 @@ class ClassevivaClient(
         return fallback ?: throw lastError
     }
 
+    // MARK: Giustificazioni online
+
+    /** Configurazione delle giustificazioni online ("libretto web") della scuola. */
+    suspend fun justificationConfig(): JustificationConfig {
+        val result = raw("GET", "absences/librettowebconf")
+        return parseJustificationConfig(parseJson(result.text)) ?: throw APIError.Decoding
+    }
+
+    /** Invia una giustificazione (account genitore): POST JSON su `absences/librettoweb`, come il sito. */
+    suspend fun justify(request: JustificationRequest) {
+        raw("POST", "absences/librettoweb", request.toJson().toString())
+    }
+
     // MARK: Compiti del modulo Compiti
 
     /**

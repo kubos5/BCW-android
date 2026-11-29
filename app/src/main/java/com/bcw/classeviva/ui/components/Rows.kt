@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.Absence
+import com.bcw.classeviva.data.isAwaitingApproval
+import com.bcw.classeviva.data.isRejected
 import com.bcw.classeviva.data.AbsenceKind
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
@@ -135,8 +137,13 @@ fun AbsenceRow(absence: Absence, showsReason: Boolean = false, modifier: Modifie
             Text(absence.detail, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
             if (showsReason && absence.justificationReason != null) RowCaption(absence.justificationReason)
         }
-        if (absence.isJustified) Icon("checkSealFill", size = 22.dp, tint = Theme.colors.good.color, contentDescription = "Giustificata")
-        else Pill("Da giustificare", color = Theme.colors.poor.color)
+        when {
+            absence.isJustified -> Icon("checkSealFill", size = 22.dp, tint = Theme.colors.good.color, contentDescription = "Giustificata")
+            // Giustificata online (iOS 4.1): manca l'approvazione della scuola, o la scuola l'ha respinta.
+            absence.isAwaitingApproval -> Pill("In approvazione", color = Theme.colors.fair.color)
+            absence.isRejected -> Pill("Respinta", color = Theme.colors.poor.color)
+            else -> Pill("Da giustificare", color = Theme.colors.poor.color)
+        }
     }
 }
 

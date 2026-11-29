@@ -141,6 +141,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     init {
         DiskCache.init(appContext)
         BCWServer.prefs = defaults
+        // Solo nelle build di prova: un file `demo-parent` nei dati dell'app fa della demo un account
+        // genitore, per provare le giustificazioni (come `-BCWDemoParent YES` di iOS).
+        if (com.bcw.classeviva.BuildConfig.DEBUG && File(appContext.filesDir, "demo-parent").exists()) DemoTransport.parentDemo = true
         preferences.onPersist = { sync.settingsChanged() }
         // Un cambio d'impostazioni (es. marchio dei widget) ridisegna anche i widget.
         preferences.onChange = {
@@ -217,6 +220,14 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     }
 
     val activeAccount: SavedAccount? get() = accounts.firstOrNull { it.id == activeAccountID }
+
+    /**
+     * Account genitore (il codice comincia con "G", come `isParentAccount` di iOS 4.1): l'introduzione
+     * non saluta per nome, perché il nome sulla tessera è quello dello studente, e nelle Assenze ci sono
+     * le giustificazioni online.
+     */
+    val isParentAccount: Boolean
+        get() = card?.let { it.usrType == "G" } ?: (activeAccount?.credentials?.ident?.uppercase()?.startsWith("G") == true)
 
     /** Con `refresh = false` (avvio in background per un widget o una notifica) mostra solo la cache. */
     fun bootstrap(refresh: Boolean = true) {
@@ -951,6 +962,25 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     }
 
     suspend fun loadAbsences() = run(::parseAbsencesResponse, "absences/details") { list -> absences = list.sortedByDescending { it.date } }
+
+    // MARK: Giustificazioni (account genitore)
+
+    /** Configurazione delle giustificazioni online della scuola (`null` senza account o se non risponde). */
+    suspend fun justificationConfig(): JustificationConfig? {
+        val c = client ?: return null
+        return try {
+            c.justificationConfig().takeIf { c === client }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Invia una giustificazione e ricarica le assenze (lo stato diventa "in approvazione"). */
+    suspend fun justify(request: JustificationRequest) {
+        val c = client ?: throw APIError.NotAuthenticated
+        c.justify(request)
+        loadAbsences()
+    }
     suspend fun loadNotices() = run(::parseNoticeboardResponse, "noticeboard") { notices = sortedNotices(it) }
     suspend fun loadNotes() = run(::parseNotesResponse, "notes/all") { notes = it }
     suspend fun loadDidactics() = run(::parseDidacticsResponse, "didactics", global = false) { didactics = it }
@@ -1144,7 +1174,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         return index.second[day]
     }
 
-    val unjustifiedAbsences: List<Absence> get() = absences.filter { !it.isJustified }
+    /** Da giustificare: non quelle già giustificate online, in attesa che la scuola approvi. */
+    val unjustifiedAbsences: List<Absence> get() = absences.filter { !it.isJustified && !it.isAwaitingApproval }
 
     /** Tutte le materie dell'anno, più quelle che compaiono solo nei voti. */
     fun allSubjectNames(): List<Pair<Long, String>> {
