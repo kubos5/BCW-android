@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.nav.Tab
 import com.bcw.classeviva.ui.screens.settings.AccountScreen
+import com.bcw.classeviva.ui.screens.settings.ReminderSettingsScreen
 import com.bcw.classeviva.ui.screens.settings.SettingsPaneScreen
 import com.bcw.classeviva.ui.screens.settings.SettingsScreen
 import com.bcw.classeviva.ui.screens.timetable.HiddenTestsScreen
@@ -34,6 +35,7 @@ fun PageContent(page: Page) {
         Page.Calendar -> CalendarScreen()
         Page.Settings -> SettingsScreen()
         is Page.SettingsPane -> SettingsPaneScreen(page.pane)
+        Page.Reminders -> ReminderSettingsScreen()
         Page.Account -> AccountScreen()
         Page.HiddenTests -> HiddenTestsScreen()
     }

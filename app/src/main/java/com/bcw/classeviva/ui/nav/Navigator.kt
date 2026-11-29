@@ -35,6 +35,8 @@ sealed interface Page {
     data object Calendar : Page
     data object Settings : Page
     data class SettingsPane(val pane: String) : Page
+    /** Impostazioni › Notifiche › Promemoria (iOS 4.1). */
+    data object Reminders : Page
     data object Account : Page
     data object HiddenTests : Page
 }

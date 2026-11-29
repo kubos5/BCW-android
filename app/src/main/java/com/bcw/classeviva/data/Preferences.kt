@@ -67,6 +67,9 @@ class Preferences(private val store: SharedPreferences) {
             "timetableShowsNowCard" to JsonPrimitive(true),
             "showsTimetableTab" to JsonPrimitive(true),
             "newsNotifications" to JsonArray(emptyList()),
+            // Come su iOS 4.1: notifiche senza voti, testi e docenti (anche nei promemoria). Solo su
+            // questo dispositivo, come le notifiche: non è in `SYNCED_PREFERENCES`.
+            "notificationsHideDetails" to JsonPrimitive(false),
             "unsyncedCategories" to JsonArray(emptyList()),
             "titleAbbreviation" to JsonPrimitive("automatic"),
             "widgetBrand" to JsonPrimitive("full"),
@@ -159,6 +162,8 @@ class Preferences(private val store: SharedPreferences) {
     val showsTimetableTab: Boolean get() = bool("showsTimetableTab")
     val homeworkReminders: Boolean get() = bool("homeworkReminders")
     val reminderHour: Int get() = int("reminderHour")
+    /** Notifiche che dicono solo cosa c'è di nuovo, senza voti, testi o docenti (Impostazioni › Notifiche › Privacy). */
+    val notificationsHideDetails: Boolean get() = bool("notificationsHideDetails")
     val useLock: Boolean get() = bool("useLock")
     val dynamicColor: Boolean get() = bool("dynamicColor")
     val liveUpdates: Boolean get() = bool("liveUpdates")

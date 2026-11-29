@@ -813,15 +813,17 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
                     lastError = e.message
                     return@launch
                 }
+                // Le notifiche delle novità di ogni tipo partono appena arrivano i suoi dati
+                // (`loadThenNotify`, come iOS 4.1), senza aspettare le altre richieste.
                 listOf(
-                    async { loadCard() }, async { loadGrades() }, async { loadAgenda() }, async { loadAbsences() },
-                    async { loadNotices() }, async { loadNotes() }, async { loadCalendar() },
+                    async { loadCard() }, async { loadThenNotify(NewsKind.grades, c) }, async { loadThenNotify(NewsKind.agenda, c) },
+                    async { loadThenNotify(NewsKind.absences, c) }, async { loadThenNotify(NewsKind.notices, c) },
+                    async { loadThenNotify(NewsKind.notes, c) }, async { loadCalendar() },
                 ).awaitAll()
                 if (c !== client) return@launch
                 lessonsByDay = emptyMap()
                 loadedLessonDays = emptySet()
                 lastUpdated = LocalDateTime.now()
-                if (!isDemo) News.process(this@AppModel, defaults)
             } finally {
                 if (refreshingClient === c) {
                     refreshingClient = null
@@ -889,12 +891,36 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         gradeBookCache = null
     }
 
-    suspend fun loadAgenda() {
+    /** Scarica i dati di un tipo di novità e, se l'account è ancora quello, manda le sue notifiche. */
+    private suspend fun loadThenNotify(kind: NewsKind, c: ClassevivaClient) {
+        when (kind) {
+            NewsKind.grades -> loadGrades()
+            NewsKind.agenda -> loadAgenda(notifyingFor = c)
+            NewsKind.absences -> loadAbsences()
+            NewsKind.notices -> loadNotices()
+            NewsKind.notes -> loadNotes()
+        }
+        if (c !== client || isDemo) return
+        News.process(this, defaults, setOf(kind))
+    }
+
+    suspend fun loadAgenda() = loadAgenda(notifyingFor = null)
+
+    /**
+     * Agenda e compiti del modulo Compiti. Con `notifyingFor` le notifiche dei compiti e delle verifiche
+     * dell'agenda partono appena arriva l'agenda: i compiti del modulo Compiti possono metterci di più
+     * (fino a tre strade, con l'accesso al sito) e le loro partono dopo (`loadThenNotify`).
+     */
+    private suspend fun loadAgenda(notifyingFor: ClassevivaClient?) {
         scope.async {
-            listOf(
-                async { run(::parseAgendaResponse, agendaPath) { list -> updateAgenda(events = list) } },
-                async { loadHomework() },
-            ).awaitAll()
+            val homework = async { loadHomework() }
+            run(::parseAgendaResponse, agendaPath) { list -> updateAgenda(events = list) }
+            if (notifyingFor != null && notifyingFor === client && !isDemo) {
+                // Solo se le novità dell'agenda sono già state viste almeno una volta: la prima volta si
+                // ricordano tutte insieme, compiti compresi (altrimenti questi sembrerebbero nuovi).
+                News.process(this@AppModel, defaults, setOf(NewsKind.agenda), establishingBaseline = false)
+            }
+            homework.await()
         }.await()
         rescheduleReminders()
     }
@@ -934,7 +960,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     fun rescheduleReminders() {
         val p = preferences
-        hooks?.rescheduleReminders(if (p.homeworkReminders) Reminders.plan(agenda, p.reminderHour, p.completed) else emptyList())
+        hooks?.rescheduleReminders(if (p.homeworkReminders) Reminders.plan(agenda, p.reminderHour, p.completed, hidingDetails = p.notificationsHideDetails) else emptyList())
     }
 
     // MARK: Lezioni

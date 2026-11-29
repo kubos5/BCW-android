@@ -64,9 +64,11 @@ import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListGroupScope
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.NavigationRow
+import com.bcw.classeviva.ui.components.ReminderPreview
 import com.bcw.classeviva.ui.components.SelectButton
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.components.Stepper
+import com.bcw.classeviva.ui.components.SupportTopic
 import com.bcw.classeviva.ui.components.ToggleRow
 import com.bcw.classeviva.ui.components.ValueRow
 import com.bcw.classeviva.ui.icons.Icon
@@ -590,27 +592,19 @@ private fun TimetableSyncSection() {
 
 // MARK: - Notifiche
 
+/**
+ * Impostazioni › Notifiche (come iOS 4.1, richiesta dell'utente): in alto le novità, poi i dettagli da
+ * nascondere e la sottopagina dei promemoria (prima i promemoria stavano in cima, sulla pagina).
+ */
 @Composable
 private fun NotificationsPane() {
     val model = LocalModel.current
     val ui = LocalUi.current
+    val nav = LocalNavigator.current
     val context = LocalContext.current
     val p = model.preferences
     val withPermission = rememberNotificationPermission()
-    val hours = (14..22).map { it to "$it:00" }
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        ListGroup(header = "Promemoria", footer = "Ricevi una notifica la sera prima di ogni compito o verifica. I compiti segnati come fatti vengono saltati. Puoi anche esportare l'agenda nel calendario: ogni compito e verifica avrà un avviso all'orario scelto.") {
-            item {
-                ToggleRow("Promemoria compiti e verifiche", p.homeworkReminders, { on ->
-                    if (on) withPermission { p.set("homeworkReminders", true); model.rescheduleReminders() }
-                    else { p.set("homeworkReminders", false); model.rescheduleReminders() }
-                }, icon = "bell")
-            }
-            if (p.homeworkReminders) item {
-                ListRow("Orario", leading = { FormIcon("clock") }, trailing = { SelectButton(hours, p.reminderHour, { p.set("reminderHour", it); model.rescheduleReminders() }) })
-            }
-            item { ButtonRow("Esporta l'agenda nel calendario", "calendarPlus", { com.bcw.classeviva.ui.screens.exportAgenda(model, ui) }) }
-        }
         // Come l'avviso di "Aggiorna app in background" di iOS 4.0: con BCW limitata in background (batteria)
         // Android non esegue l'aggiornamento e le novità arrivano solo aprendo l'app. Si ricontrolla al ritorno.
         var restricted by remember { mutableStateOf(false) }
@@ -640,6 +634,35 @@ private fun NotificationsPane() {
                     else { p.setNews(kind, false); com.bcw.classeviva.platform.BackgroundRefresh.schedule(context, model) }
                 }, icon = kind.icon)
             }
+            // La domanda del sito di supporto sulle notifiche in ritardo (iOS 4.1).
+            item("late") {
+                ListRow(
+                    "Le notifiche arrivano in ritardo?", titleColor = Theme.scheme.primary,
+                    leading = { FormIcon("help", Theme.scheme.primary) },
+                    onClick = { ui.openUrl(SupportTopic.lateNotifications.url) },
+                )
+            }
+        }
+        ListGroup(
+            header = "Privacy",
+            footer = "Le notifiche dicono solo cosa c'è di nuovo, per esempio «Nuovo voto di matematica»: il resto lo vedi aprendo BCW. Utile per la privacy, o per non rovinarti la sorpresa.",
+        ) {
+            item {
+                ToggleRow("Nascondi i dettagli", p.notificationsHideDetails, { on ->
+                    p.set("notificationsHideDetails", on)
+                    // I promemoria già programmati vanno riscritti.
+                    model.rescheduleReminders()
+                }, icon = "visibilityOff", subtitle = "Niente voti, testi o docenti nelle notifiche")
+            }
+        }
+        ListGroup {
+            item {
+                NavigationRow(
+                    "Promemoria", { nav.push(Page.Reminders) },
+                    subtitle = if (p.homeworkReminders) "La sera prima, alle ${p.reminderHour}:00" else "Spenti",
+                    leading = { FormIcon("bell") },
+                )
+            }
         }
         ListGroup {
             item {
@@ -647,6 +670,43 @@ private fun NotificationsPane() {
                     val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { context.startActivity(intent) }
                 }, trailing = { Icon("externalLink", size = 18.dp, tint = Theme.scheme.onSurfaceVariant) })
+            }
+        }
+    }
+}
+
+/**
+ * Impostazioni › Notifiche › Promemoria (dallo schema dell'utente, iOS 4.1): in alto l'anteprima della
+ * notifica, sotto l'interruttore, l'orario e l'esportazione dell'agenda.
+ */
+@Composable
+fun ReminderSettingsScreen() {
+    val model = LocalModel.current
+    val ui = LocalUi.current
+    val p = model.preferences
+    val withPermission = rememberNotificationPermission()
+    val hours = (14..22).map { it to "$it:00" }
+    PageScaffold(title = "Promemoria", gap = 24.dp) {
+        block("preview") { ReminderPreview(p.reminderHour, p.homeworkReminders, p.notificationsHideDetails) }
+        block("toggle") {
+            ListGroup(footer = "Ricevi una notifica la sera prima di ogni compito o verifica. I compiti segnati come fatti vengono saltati.") {
+                item {
+                    ToggleRow("Promemoria compiti e verifiche", p.homeworkReminders, { on ->
+                        if (on) withPermission { p.set("homeworkReminders", true); model.rescheduleReminders() }
+                        else { p.set("homeworkReminders", false); model.rescheduleReminders() }
+                    }, icon = "bell")
+                }
+            }
+        }
+        block("options") {
+            ListGroup(footer = "Esportando l'agenda nel calendario, ogni compito e verifica avrà un avviso all'orario scelto.") {
+                // Sempre al suo posto (come nello schema), spenta finché i promemoria sono spenti.
+                item {
+                    ListRow("Orario", leading = { FormIcon("clock") }, enabled = p.homeworkReminders, trailing = {
+                        SelectButton(hours, p.reminderHour, { p.set("reminderHour", it); model.rescheduleReminders() }, enabled = p.homeworkReminders)
+                    })
+                }
+                item { ButtonRow("Esporta l'agenda nel calendario", "calendarPlus", { com.bcw.classeviva.ui.screens.exportAgenda(model, ui) }) }
             }
         }
     }
