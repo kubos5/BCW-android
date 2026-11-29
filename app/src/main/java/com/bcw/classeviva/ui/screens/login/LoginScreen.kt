@@ -60,6 +60,8 @@ import com.bcw.classeviva.data.LoginChoice
 import com.bcw.classeviva.data.Phase
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
+import com.bcw.classeviva.ui.components.ErrorBox
+import com.bcw.classeviva.ui.components.SupportTopic
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalModel
@@ -160,17 +162,6 @@ private fun LoginArt() {
 }
 
 @Composable
-internal fun ErrorBox(text: String) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.l)).background(Theme.colors.poor.container).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon("alertCircleFill", size = 20.dp, tint = Theme.colors.poor.onContainer)
-        Text(text, style = Theme.type.style(14), color = Theme.colors.poor.onContainer)
-    }
-}
-
-@Composable
 private fun Field(value: String, onChange: (String) -> Unit, placeholder: String, icon: String, password: Boolean = false, last: Boolean = false, onDone: () -> Unit = {}) {
     var visible by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -192,6 +183,8 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    // La domanda del sito di supporto per l'errore mostrato ("Hai bisogno di aiuto?", come iOS 4.1).
+    var help by remember { mutableStateOf<SupportTopic?>(null) }
     var busy by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf<List<LoginChoice>>(emptyList()) }
     fun submit(ident: String? = null) {
@@ -206,9 +199,14 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
             } catch (e: APIError.NeedsProfileChoice) {
                 choices = e.choices
             } catch (e: CloudError) {
-                if (e.code == "needs_profile_choice" && e.choices.isNotEmpty()) choices = e.choices else error = e.message
+                if (e.code == "needs_profile_choice" && e.choices.isNotEmpty()) choices = e.choices
+                else {
+                    error = e.message
+                    help = SupportTopic.forCloud(e)
+                }
             } catch (e: Exception) {
                 error = e.message ?: "Accesso non riuscito."
+                help = SupportTopic.forClassevivaLogin(e)
             } finally {
                 busy = false
             }
@@ -217,7 +215,7 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Field(username, { username = it }, "Codice utente o email", "person")
         Field(password, { password = it }, "Password", "key", password = true, last = true) { submit() }
-        error?.let { ErrorBox(it) }
+        error?.let { ErrorBox(it, help) }
         Button(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
             if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text("Accedi", style = Theme.type.style(16, 600))
         }
@@ -264,12 +262,13 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var help by remember { mutableStateOf<SupportTopic?>(null) }
     var busy by remember { mutableStateOf(false) }
     var server by remember { mutableStateOf(false) }
     fun submit() {
         if (busy) return
-        if (register && password.length < 8) { error = "La password deve avere almeno 8 caratteri."; return }
-        if (register && password != confirm) { error = "Le due password non coincidono."; return }
+        if (register && password.length < 8) { error = "La password deve avere almeno 8 caratteri."; help = SupportTopic.bcwLocked; return }
+        if (register && password != confirm) { error = "Le due password non coincidono."; help = SupportTopic.bcwLocked; return }
         scope.launch {
             busy = true
             error = null
@@ -281,6 +280,7 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
                 onDone()
             } catch (e: Exception) {
                 error = e.message
+                help = SupportTopic.forCloud(e)
             } finally {
                 busy = false
             }
@@ -290,7 +290,7 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
         Field(username, { username = it.lowercase().trim() }, "Nome utente BCW", "person")
         Field(password, { password = it }, "Password", "key", password = true, last = !register) { submit() }
         AnimatedVisibility(register) { Field(confirm, { confirm = it }, "Ripeti la password", "key", password = true, last = true) { submit() } }
-        error?.let { ErrorBox(it) }
+        error?.let { ErrorBox(it, help) }
         Button(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
             if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text(if (register) "Crea l'account" else "Accedi", style = Theme.type.style(16, 600))
         }

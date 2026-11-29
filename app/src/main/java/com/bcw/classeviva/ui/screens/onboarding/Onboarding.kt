@@ -102,6 +102,7 @@ import com.bcw.classeviva.platform.Platform
 import com.bcw.classeviva.ui.components.Avatar
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
+import com.bcw.classeviva.ui.components.ErrorBox
 import com.bcw.classeviva.ui.components.FormIcon
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
@@ -113,7 +114,6 @@ import com.bcw.classeviva.ui.components.noRippleClickable
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.screens.login.ClassevivaForm
 import com.bcw.classeviva.ui.screens.login.CloudForm
-import com.bcw.classeviva.ui.screens.login.ErrorBox
 import com.bcw.classeviva.ui.screens.settings.ColorPickerDialog
 import com.bcw.classeviva.ui.screens.settings.ThemePreview
 import com.bcw.classeviva.ui.screens.settings.colorStyleRow
