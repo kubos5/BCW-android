@@ -403,6 +403,113 @@ class AppUiTest {
         shot("ct-03-timetable")
     }
 
+    /**
+     * Note di rilascio con l'aspetto di iOS e del web: "Note di rilascio" e "Cerca aggiornamenti" da
+     * Impostazioni › Generale, con le release lette da un file (solo nelle build di prova).
+     */
+    @Test
+    fun releaseNotesSheet() {
+        val installed = com.bcw.classeviva.data.versionParts(com.bcw.classeviva.BuildConfig.VERSION_NAME).joinToString(".")
+        fun release(tag: String, date: String, body: String) = kotlinx.serialization.json.buildJsonObject {
+            put("tag_name", kotlinx.serialization.json.JsonPrimitive(tag))
+            put("body", kotlinx.serialization.json.JsonPrimitive(body))
+            put("html_url", kotlinx.serialization.json.JsonPrimitive("https://github.com/kubos5/BCW-android/releases/tag/$tag"))
+            put("published_at", kotlinx.serialization.json.JsonPrimitive(date))
+            put("draft", kotlinx.serialization.json.JsonPrimitive(false))
+            put("prerelease", kotlinx.serialization.json.JsonPrimitive(false))
+            put("assets", kotlinx.serialization.json.JsonArray(emptyList()))
+        }
+        val notes = """
+            # BCW v$installed
+
+            Aggiornamento alla **$installed**: BCW per Android si allinea a [BCW per iPhone e iPad](https://github.com/kubos5/BCW) (`v$installed`).
+
+            > BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.
+
+            ## Cosa cambia
+
+            **Notifiche**
+            - «Nascondi i dettagli»: le notifiche dicono solo cosa c'è di nuovo
+            - I promemoria in una pagina tutta loro, con l'anteprima
+
+            **Orario**
+            - Importazione da *Class Timetable*, con i colori e gli intervalli
+              - Anche aprendo il file da un'altra app
+
+            ### Installazione
+            1. Scarica l'APK qui sotto
+            2. Installalo sopra la versione di prima
+
+            Aiuto: https://bcw.kubos5.com/support.
+        """.trimIndent()
+        val json = kotlinx.serialization.json.JsonArray(listOf(
+            release("v9.9", "2026-12-20T10:00:00Z", "# BCW v9.9\n\nUna versione di prova più recente.\n\n- Con una voce\n- E un'altra"),
+            release("v$installed", "2026-11-29T18:00:00Z", notes),
+        ))
+        val file = File(rule.activity.cacheDir, "releases.json").apply { writeText(json.toString()) }
+        File(rule.activity.filesDir, "update-endpoint.txt").writeText(file.toURI().toString())
+        try {
+            startDemo()
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle()
+            clickDescription("Impostazioni")
+            settle()
+            click("Generale")
+            waitForText("Sicurezza")
+            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(3)
+            settle()
+            click("Note di rilascio")
+            waitForText("Novità di BCW $installed")
+            settle(1500)
+            shot("release-notes")
+            click("Continua")
+            settle(1000)
+            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(2)
+            settle()
+            click("Cerca aggiornamenti")
+            waitForText("È disponibile BCW 9.9")
+            settle(1500)
+            shot("release-update")
+        } finally {
+            File(rule.activity.filesDir, "update-endpoint.txt").delete()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun releaseNotesDark() {
+        val installed = com.bcw.classeviva.data.versionParts(com.bcw.classeviva.BuildConfig.VERSION_NAME).joinToString(".")
+        val body = "# BCW v$installed\n\nAggiornamento alla **$installed** (`v$installed`).\n\n> BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.\n\n## Cosa cambia\n\n**Introduzione**\n- Nuovo passaggio delle notifiche\n- «Sei già dentro» per gli account\n\n[Pagina su GitHub](https://github.com/kubos5/BCW-android)"
+        val json = kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.buildJsonObject {
+            put("tag_name", kotlinx.serialization.json.JsonPrimitive("v$installed"))
+            put("body", kotlinx.serialization.json.JsonPrimitive(body))
+            put("html_url", kotlinx.serialization.json.JsonPrimitive("https://github.com/kubos5/BCW-android"))
+            put("published_at", kotlinx.serialization.json.JsonPrimitive("2026-11-29T18:00:00Z"))
+            put("draft", kotlinx.serialization.json.JsonPrimitive(false))
+            put("prerelease", kotlinx.serialization.json.JsonPrimitive(false))
+            put("assets", kotlinx.serialization.json.JsonArray(emptyList()))
+        }))
+        val file = File(rule.activity.cacheDir, "releases.json").apply { writeText(json.toString()) }
+        File(rule.activity.filesDir, "update-endpoint.txt").writeText(file.toURI().toString())
+        try {
+            startDemo()
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle()
+            clickDescription("Impostazioni")
+            settle()
+            click("Generale")
+            waitForText("Sicurezza")
+            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(3)
+            settle()
+            click("Note di rilascio")
+            waitForText("Novità di BCW $installed")
+            settle(1500)
+            shot("release-notes-dark")
+        } finally {
+            File(rule.activity.filesDir, "update-endpoint.txt").delete()
+        }
+    }
+
     /** Impostazioni > Generale > Su GitHub: tre versioni, backend e autore in gruppi separati (3.3.1). */
     @Test
     fun settingsGithubGroups() {

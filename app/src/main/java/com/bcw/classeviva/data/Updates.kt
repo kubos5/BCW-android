@@ -80,7 +80,8 @@ object GitHubReleases {
 
     /**
      * Nelle build di prova (`assembleDebug`) un file `update-endpoint.txt` nei dati dell'app può
-     * sostituire l'indirizzo: serve per provare l'aggiornamento senza pubblicare una release.
+     * sostituire l'indirizzo: serve per provare l'aggiornamento senza pubblicare una release. Con un
+     * indirizzo `file:` le release si leggono da quel file JSON (le prove delle note di rilascio).
      */
     fun endpoint(context: Context): String {
         if (!BuildConfig.DEBUG) return ENDPOINT
@@ -89,6 +90,12 @@ object GitHubReleases {
 
     /** Elenco delle release, o `null` se GitHub non risponde. */
     suspend fun list(url: String): List<ReleaseInfo>? = withContext(Dispatchers.IO) {
+        if (BuildConfig.DEBUG && url.startsWith("file:")) {
+            return@withContext runCatching {
+                val array = parseJson(File(java.net.URI(url)).readText()) as? JsonArray ?: return@runCatching null
+                array.mapNotNull { (it as? JsonObject)?.let(::parseRelease) }
+            }.getOrNull()
+        }
         runCatching {
             val request = Request.Builder().url(url)
                 .header("Accept", "application/vnd.github+json")
