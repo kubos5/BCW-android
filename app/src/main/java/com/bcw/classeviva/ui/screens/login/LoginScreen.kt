@@ -307,12 +307,15 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
         }
     }
     if (server) {
-        var text by remember { mutableStateOf(if (BCWServer.isCustom) BCWServer.base else "") }
+        var text by remember { mutableStateOf(BCWServer.editableAddress) }
         AlertDialog(
             onDismissRequest = { server = false }, title = { Text("Server BCW") },
             text = {
-                OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text(BCWServer.DEFAULT_URL) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Lascia vuoto per usare il server ufficiale di BCW, oppure inserisci l'indirizzo di un altro server.", style = Theme.type.style(14))
+                    OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text("https://bcw-api.esempio.workers.dev") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                }
             },
             confirmButton = { Button(onClick = { if (BCWServer.set(text)) { ui.toast("Server BCW aggiornato."); server = false } else ui.toast("Non è un indirizzo valido.") }) { Text("Salva") } },
             dismissButton = { TextButton(onClick = { server = false }) { Text("Annulla") } },

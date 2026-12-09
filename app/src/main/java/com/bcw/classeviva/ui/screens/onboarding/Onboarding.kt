@@ -1102,7 +1102,7 @@ private fun BCWPage(onNext: () -> Unit) {
     if (model.isCloud || previewUser != null) {
         val username = previewUser ?: model.cloudUser?.username ?: ""
         StepPage("Sei già dentro", "Account BCW", actions = { NextButton(onClick = onNext) }) {
-            AccountHero(icon = "cloud", name = username, detail = com.bcw.classeviva.data.BCWServer.host, shape = "cookie9Sided")
+            AccountHero(icon = "cloud", name = username, detail = com.bcw.classeviva.data.BCWServer.displayName, shape = "cookie9Sided")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { reviewing = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                     Icon("tune", size = 18.dp)
