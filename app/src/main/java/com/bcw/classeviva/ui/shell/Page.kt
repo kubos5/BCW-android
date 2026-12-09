@@ -56,6 +56,12 @@ class ShellState {
     /** Pagine che nascondono la barra di navigazione (ricerca, modifica dell'orario). */
     var barHiders by mutableIntStateOf(0)
     val hidesBar: Boolean get() = barHiders > 0
+    /**
+     * Gesto "indietro" predittivo su una pagina con una pagina sotto: avanzamento (0..1, già con la
+     * curva decelerata) che fa avanzare la transizione della pila della scheda aperta. `null` fuori
+     * dal gesto.
+     */
+    var backPeek by mutableStateOf<Float?>(null)
 }
 
 val LocalShell = compositionLocalOf { ShellState() }

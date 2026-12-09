@@ -79,9 +79,36 @@ class AppUiTest {
      * Disegna tutte le finestre (l'attività, i fogli, i menu) in un'immagine, nella loro posizione.
      * La cattura di Compose aspetterebbe un nuovo fotogramma, che con il tempo fermo non arriva.
      */
-    @Suppress("UNCHECKED_CAST")
     private fun shot(name: String, wait: Long = 800) {
         if (wait > 0) settle(wait)
+        save(capture(), name)
+    }
+
+    private fun save(bitmap: Bitmap, name: String) {
+        val dir = File("build/screenshots").apply { mkdirs() }
+        FileOutputStream(File(dir, "$name.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /**
+     * Quota di pixel "scritti" (testo, icone, forme scure) nella parte della pagina sopra la barra di
+     * navigazione: serve a vedere se in un fotogramma il contenuto c'è o è sparito.
+     */
+    private fun ink(bitmap: Bitmap): Double {
+        val top = bitmap.height * 3 / 100
+        val bottom = bitmap.height * 85 / 100
+        var dark = 0
+        var total = 0
+        for (y in top until bottom step 4) for (x in 0 until bitmap.width step 4) {
+            val c = bitmap.getPixel(x, y)
+            val l = (android.graphics.Color.red(c) * 299 + android.graphics.Color.green(c) * 587 + android.graphics.Color.blue(c) * 114) / 1000
+            if (l < 160) dark++
+            total++
+        }
+        return dark.toDouble() / total
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun capture(): Bitmap {
         val decor = rule.activity.window.decorView
         val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -98,8 +125,7 @@ class AppUiTest {
                 canvas.restore()
             }
         }
-        val dir = File("build/screenshots").apply { mkdirs() }
-        FileOutputStream(File(dir, "$name.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return bitmap
     }
 
     private fun text(value: String): SemanticsNodeInteraction = rule.onAllNodesWithText(value).onFirst()
@@ -598,6 +624,104 @@ class AppUiTest {
                 model.agenda.any { it.isFromHomeworkModule }
         }
         settle(1000)
+    }
+
+    /**
+     * Cambio di scheda fotogramma per fotogramma: la scheda che esce non deve sparire e poi
+     * riapparire (era il "flickering": per 1-4 fotogrammi la pagina spariva, poi tornava e sfumava).
+     * Salva i fotogrammi in `tabswitch-NN`.
+     */
+    @Test
+    fun tabSwitchFrames() {
+        startDemo()
+        settle(1500)
+        for ((from, to) in listOf("Dashboard" to "Voti", "Voti" to "Tu", "Tu" to "Orario")) {
+            val ink0 = ink(capture())
+            rule.mainClock.autoAdvance = false
+            rule.onNode(hasText(to) and hasClickAction()).performClick()
+            val inks = mutableListOf<Double>()
+            repeat(24) { i ->
+                rule.mainClock.advanceTimeByFrame()
+                val frame = capture()
+                inks += ink(frame)
+                if (i < 14) save(frame, "tabswitch-$from-$to-%02d".format(i))
+            }
+            println("$from → $to: prima ${"%.4f".format(ink0)}, fotogrammi ${inks.joinToString { "%.4f".format(it) }}")
+            // Nel primo fotogramma la scheda di prima c'è ancora quasi tutta (sfuma in 90 ms).
+            check(inks[0] > ink0 * 0.5) { "$from → $to: la scheda di prima è sparita di colpo (${inks[0]} contro $ink0)" }
+            // Mentre sfuma non torna più scura: niente sparizione seguita da una ricomparsa.
+            for (i in 1 until 5) check(inks[i] <= inks[i - 1] + ink0 * 0.05) { "$from → $to: la scheda di prima è ricomparsa al fotogramma $i: $inks" }
+            settle(1500)
+        }
+        // Pagine di una scheda (asse condiviso): Tu › Impostazioni e ritorno.
+        rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+        settle(1500)
+        for (step in listOf("avanti", "indietro")) {
+            val ink0 = ink(capture())
+            rule.mainClock.autoAdvance = false
+            if (step == "avanti") rule.onAllNodesWithContentDescription("Impostazioni").onFirst().performClick()
+            else rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            val inks = mutableListOf<Double>()
+            repeat(24) { i ->
+                rule.mainClock.advanceTimeByFrame()
+                val frame = capture()
+                inks += ink(frame)
+                if (i < 14) save(frame, "pageswitch-$step-%02d".format(i))
+            }
+            println("Pagina $step: prima ${"%.4f".format(ink0)}, fotogrammi ${inks.joinToString { "%.4f".format(it) }}")
+            check(inks[0] > ink0 * 0.5) { "Pagina $step: la pagina di prima è sparita di colpo" }
+            settle(1500)
+        }
+        // Gesto "indietro" predittivo da Tu › Impostazioni, rilasciato a metà: niente velo scuro che
+        // si vede attraverso le pagine mentre sfumano.
+        rule.onAllNodesWithContentDescription("Impostazioni").onFirst().performClick()
+        settle(1500)
+        val dispatcher = rule.activity.onBackPressedDispatcher
+        rule.mainClock.autoAdvance = false
+        // Prima un gesto annullato: si resta nelle Impostazioni, intere.
+        rule.runOnUiThread { dispatcher.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f, 800f, 0f, androidx.activity.BackEventCompat.EDGE_LEFT)) }
+        for (step in 1..6) {
+            rule.runOnUiThread { dispatcher.dispatchOnBackProgressed(androidx.activity.BackEventCompat(step * 20f, 800f, step * 0.08f, androidx.activity.BackEventCompat.EDGE_LEFT)) }
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.runOnUiThread { dispatcher.dispatchOnBackCancelled() }
+        settle(1500)
+        save(capture(), "backgesture-cancelled")
+        check(rule.onAllNodesWithText("Generale").fetchSemanticsNodes().isNotEmpty()) { "Il gesto annullato ha chiuso le Impostazioni" }
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { dispatcher.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f, 800f, 0f, androidx.activity.BackEventCompat.EDGE_LEFT)) }
+        for (step in 1..10) {
+            rule.runOnUiThread { dispatcher.dispatchOnBackProgressed(androidx.activity.BackEventCompat(step * 20f, 800f, step * 0.06f, androidx.activity.BackEventCompat.EDGE_LEFT)) }
+            rule.mainClock.advanceTimeByFrame()
+        }
+        save(capture(), "backgesture-held")
+        rule.runOnUiThread { dispatcher.onBackPressed() }
+        val darks = mutableListOf<Double>()
+        repeat(30) { i ->
+            rule.mainClock.advanceTimeByFrame()
+            val frame = capture()
+            darks += darkness(frame)
+            if (i < 20) save(frame, "backgesture-%02d".format(i))
+        }
+        println("Gesto indietro, luminosità media: ${darks.joinToString { "%.1f".format(it) }}")
+        // Niente "buco" chiaro: la pagina sotto non sparisce per poi ricomparire.
+        val base = darks.last()
+        check(darks.all { it < base + 6 }) { "Al rilascio del gesto lo schermo si svuota: $darks" }
+        settle(1500)
+        check(rule.onAllNodesWithText("Gestisci account").fetchSemanticsNodes().isNotEmpty()) { "Il gesto completato non è tornato a Tu" }
+        save(capture(), "backgesture-done")
+    }
+
+    /** Luminosità media della parte alta della pagina (0 nero, 255 bianco). */
+    private fun darkness(bitmap: Bitmap): Double {
+        var sum = 0L
+        var n = 0
+        for (y in bitmap.height / 10 until bitmap.height * 8 / 10 step 8) for (x in 0 until bitmap.width step 8) {
+            val c = bitmap.getPixel(x, y)
+            sum += (android.graphics.Color.red(c) * 299 + android.graphics.Color.green(c) * 587 + android.graphics.Color.blue(c) * 114) / 1000
+            n++
+        }
+        return sum.toDouble() / n
     }
 
     @Test

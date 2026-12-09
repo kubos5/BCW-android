@@ -14,6 +14,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.KeyframesSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /** Transizioni di Material 3 (asse condiviso, dissolvenza incrociata), come `Motion.swift` dell'app. */
 object Transitions {
@@ -41,4 +48,36 @@ object Transitions {
         return (fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) + scaleIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing), initialScale = 0.94f)) togetherWith
             fadeOut(tween(90, easing = FastOutSlowInEasing))
     }
+}
+
+/**
+ * Gesto "indietro" predittivo verso la pagina sotto (specifiche di Android, "full screen surface"):
+ * la pagina in vista si restringe al 90% verso il bordo destro e prende gli angoli arrotondati, la
+ * pagina sotto passa dal 110% al 100% e compare dopo il 35% del gesto, velata. Il gesto copre la
+ * prima parte della transizione (`SPAN`); al rilascio il resto la fa sparire e toglie il velo.
+ * Tempi lineari: la transizione è "cercata" dal dito, la curva è già nel progresso del gesto.
+ */
+object PredictiveBack {
+    const val DURATION = 600
+    const val SPAN = 0.7f
+    const val SCRIM = 0.32f
+    val CORNER: Dp = 32.dp
+    private const val HELD = (DURATION * SPAN).toInt()
+
+    fun transform(): ContentTransform {
+        val enter = scaleIn(
+            keyframes { durationMillis = DURATION; 1.1f at 0 using LinearEasing; 1f at HELD },
+            initialScale = 1.1f,
+        ) + fadeIn(keyframes { durationMillis = DURATION; 0f at 0; 0f at (HELD * 0.35f).toInt() using LinearEasing; 1f at HELD })
+        val exit = scaleOut(
+            keyframes { durationMillis = DURATION; 1f at 0 using LinearEasing; 0.9f at HELD },
+            targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0.5f),
+        ) + fadeOut(keyframes { durationMillis = DURATION; 1f at 0; 1f at HELD using LinearEasing; 0f at DURATION })
+        // La pagina sotto resta sotto quella che esce.
+        return (enter togetherWith exit).apply { targetContentZIndex = -1f }
+    }
+
+    fun cornerFrames(): KeyframesSpec<Dp> = keyframes { durationMillis = DURATION; 0.dp at 0 using LinearEasing; CORNER at HELD }
+
+    fun scrimFrames(): KeyframesSpec<Float> = keyframes { durationMillis = DURATION; SCRIM at 0; SCRIM at HELD using LinearEasing; 0f at DURATION }
 }

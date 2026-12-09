@@ -2,19 +2,31 @@ package com.bcw.classeviva.ui.shell
 
 import androidx.activity.compose.PredictiveBackHandler
 import kotlinx.coroutines.CancellationException
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
@@ -23,6 +35,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -105,8 +118,13 @@ fun MainShell() {
         nav.select(if (tab == Tab.timetable && Tab.timetable !in tabs) Tab.dashboard else tab)
     }
 
-    // Gesto "indietro" predittivo: il contenuto segue il dito; al rilascio si esegue la stessa azione
-    // del tasto indietro, quindi il cambio di scheda usa la stessa transizione del tocco sulla barra.
+    // Gesto "indietro" predittivo. Con una pagina sotto (si torna indietro nella pila della scheda) il
+    // dito fa avanzare la transizione vera tra le due pagine (`TabStack`, `ShellState.backPeek`): la
+    // pagina sotto è quella vera, con il suo stato, e al rilascio la transizione continua da dove è
+    // arrivata. Prima sotto c'era una copia della pagina, con una velatura: al rilascio la copia
+    // spariva mentre la pagina vera rientrava con la dissolvenza, e la pagina sotto si vedeva sparire
+    // e ricomparire. Senza una pagina sotto (ricerca, ritorno alla Dashboard) il contenuto si
+    // rimpicciolisce e si schiarisce e al rilascio si esegue l'azione del tasto indietro.
     val backProgress = remember { Animatable(0f) }
     val backScope = rememberCoroutineScope()
     val backSpec = Theme.motion.defaultSpatialSpec<Float>()
@@ -118,70 +136,33 @@ fun MainShell() {
             else -> nav.select(Tab.dashboard)
         }
     }
-    // Stato del gesto, fissato all'inizio: la pagina sotto e la modalità restano stabili anche
-    // quando il ritorno cambia la pila (altrimenti sparivano di colpo al rilascio).
-    var backGesture by remember { mutableStateOf(false) }
-    var backSlide by remember { mutableStateOf(false) }
-    var peekPage by remember { mutableStateOf<Pair<Int, Page>?>(null) }
     PredictiveBackHandler(enabled = backEnabled) { events ->
+        // Modo scelto all'inizio del gesto: resta lo stesso anche se il ritorno cambia la pila.
+        val peek = !nav.searching && nav.canPop
         try {
             events.collect { event ->
-                if (!backGesture) {
-                    backSlide = nav.tab == Tab.you && nav.canPop
-                    val stack = nav.stack(nav.tab)
-                    peekPage = if (backSlide) (stack.size - 2) to stack[stack.size - 2] else null
-                    backGesture = true
-                }
-                backProgress.snapTo(event.progress)
+                // Specifiche di Android (predictive back, "full screen surface"): il progresso non si
+                // usa lineare ma con una curva decelerata (0,0,0,1), così il gesto si vede subito.
+                val e = 1f - (1f - event.progress) * (1f - event.progress)
+                if (peek) shell.backPeek = e else backProgress.snapTo(event.progress)
             }
-            // Gesto completato: si esegue l'azione di ritorno e il contenuto torna in posizione
-            // insieme alla transizione delle pagine.
+            // Gesto completato: si esegue l'azione di ritorno; la transizione continua da dove è.
             goBack()
-            backScope.launch {
-                backProgress.animateTo(0f, backSpec)
-                backGesture = false
-                peekPage = null
-            }
+            shell.backPeek = null
+            backScope.launch { backProgress.animateTo(0f, backSpec) }
         } catch (cancelled: CancellationException) {
-            // Gesto annullato: il contenuto torna al suo posto e la pagina sotto scompare.
-            backScope.launch {
-                backProgress.animateTo(0f, backSpec)
-                backGesture = false
-                peekPage = null
-            }
+            // Gesto annullato: tutto torna al suo posto.
+            shell.backPeek = null
+            backScope.launch { backProgress.animateTo(0f, backSpec) }
         }
     }
-    // La molla di ritorno può superare zero: il progresso va limitato a 0..1 (gli angoli non possono essere negativi).
+    // La molla di ritorno può superare zero: il progresso va limitato a 0..1.
     val p = backProgress.value.coerceIn(0f, 1f)
-    // Specifiche di Android (predictive back, "full screen surface"): il progresso non si usa lineare
-    // ma con una curva decelerata (0,0,0,1), così il gesto si vede subito.
-    val e = 1f - (1f - p) * (1f - p)
-    // Nella scheda Tu (e nelle impostazioni, che si aprono da lì) la pagina si restringe a 90% verso
-    // il bordo destro e la pagina precedente entra da 110% a 100%, sfumando dopo il 35% del gesto.
-    // Nelle altre schede il contenuto si rimpicciolisce e si schiarisce.
-    val backModifier = if (backSlide) {
-        Modifier.graphicsLayer {
-            val s = 1f - 0.1f * e
-            scaleX = s
-            scaleY = s
-            transformOrigin = TransformOrigin(1f, 0.5f)
-            clip = p > 0f
-            shape = RoundedCornerShape(32.dp * e)
-        }
-    } else {
+    val backModifier = Modifier.graphicsLayer {
         val s = 1f - 0.08f * p
-        val a = 1f - 0.25f * p
-        Modifier.graphicsLayer { scaleX = s; scaleY = s; alpha = a }
-    }
-
-    // Pagina precedente sotto: entra da 110% a 100% e sfuma dopo il 35% del gesto (come da specifiche).
-    val peekShown = backGesture && backSlide
-    val peekModifier = Modifier.graphicsLayer {
-        val fade = ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
-        alpha = if (peekShown) fade else 0f
-        val s = 1.1f - 0.1f * e
         scaleX = s
         scaleY = s
+        alpha = 1f - 0.25f * p
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Theme.scheme.surface)) {
@@ -209,15 +190,7 @@ fun MainShell() {
                 }
             } else {
                 Box(Modifier.fillMaxSize()) {
-                    // La pagina sotto è sempre composta e viva (così al gesto è già pronta e si muove),
-                    // ma è visibile solo durante il gesto.
-                    val liveStack = nav.stack(nav.tab)
-                    val livePeek = if (nav.tab == Tab.you && nav.canPop) (liveStack.size - 2) to liveStack[liveStack.size - 2] else null
-                    TabsContent(
-                        peekPage = if (backGesture) peekPage else livePeek,
-                        underlay = peekModifier,
-                        foreground = Modifier.fillMaxSize().then(backModifier),
-                    )
+                    TabsContent(foreground = Modifier.fillMaxSize().then(backModifier))
                     AnimatedVisibility(
                         visible = !shell.hidesBar,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = barBottom),
@@ -243,24 +216,11 @@ private fun TabIcon(tab: Tab, selected: Boolean) {
 
 /** Contenuto delle schede: dissolvenza tra le schede, asse condiviso tra le pagine di una scheda. */
 @Composable
-private fun TabsContent(peekPage: Pair<Int, Page>? = null, underlay: Modifier = Modifier, foreground: Modifier = Modifier) {
+private fun TabsContent(foreground: Modifier = Modifier) {
     val nav = LocalNavigator.current
     val holder = rememberSaveableStateHolder()
     val reduced = Theme.reducedMotion
     Box(Modifier.fillMaxSize()) {
-        // La pagina precedente sta sotto, viva; durante il gesto è visibile con una velatura.
-        // Ha una chiave sua, diversa da quella della pagina in primo piano, così non si sovrappongono.
-        if (peekPage != null) {
-            val (index, page) = peekPage
-            Box(Modifier.fillMaxSize().then(underlay)) {
-                holder.SaveableStateProvider("peek/${nav.tab.name}/$index/$page") {
-                    CompositionLocalProvider(LocalPageContext provides PageContext(nav.tab, false, index == 0)) {
-                        PageContent(page)
-                    }
-                }
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
-            }
-        }
         // Le schede già aperte restano composte: tornarci è immediato, senza ricostruire liste,
         // grafici e caricamenti (con `AnimatedContent` ogni passaggio rifaceva la scheda da zero ed
         // era lento, soprattutto nella build debug). Quella non in vista non si misura, non si
@@ -282,7 +242,7 @@ private fun TabsContent(peekPage: Pair<Int, Page>? = null, underlay: Modifier = 
         val transition = updateTransition(nav.tab, label = "tabs")
         Box(Modifier.fillMaxSize().then(foreground)) {
             for (tab in visited) key(tab) {
-                val alpha by transition.animateFloat(
+                val alphaState = transition.animateFloat(
                     transitionSpec = {
                         when {
                             targetState == tab -> if (reduced) tween(150) else tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)
@@ -291,6 +251,7 @@ private fun TabsContent(peekPage: Pair<Int, Page>? = null, underlay: Modifier = 
                     },
                     label = "alpha",
                 ) { if (it == tab) 1f else 0f }
+                val alpha by alphaState
                 val scale by transition.animateFloat(
                     transitionSpec = {
                         if (targetState == tab && !reduced) tween(210, delayMillis = 90, easing = LinearOutSlowInEasing) else snap(delayMillis = 100)
@@ -298,7 +259,15 @@ private fun TabsContent(peekPage: Pair<Int, Page>? = null, underlay: Modifier = 
                     label = "scale",
                 ) { if (it == tab || reduced) 1f else 0.94f }
                 val active = tab == nav.tab
-                val shown by rememberUpdatedState(active || (transition.isRunning && (tab == transition.currentState || tab == transition.targetState)))
+                val activeState = rememberUpdatedState(active)
+                // Una scheda si posiziona finché è quella aperta o si vede ancora (sta sfumando). Prima
+                // contava `transition.isRunning`, che però diventa vero solo al fotogramma dopo il
+                // cambio (e torna falso a ogni cambio di bersaglio): nel primo fotogramma la scheda di
+                // prima non veniva posizionata, quella nuova era ancora trasparente e lo schermo restava
+                // vuoto per 1-4 fotogrammi, poi la scheda di prima ricompariva e sfumava (il
+                // "flickering"). Con `derivedStateOf` il posizionamento cambia solo quando la scheda
+                // compare o sparisce, non a ogni fotogramma della dissolvenza.
+                val shown by remember { derivedStateOf { activeState.value || alphaState.value > 0f } }
                 Box(
                     Modifier.fillMaxSize().zIndex(if (active) 1f else 0f)
                         // Sempre la stessa catena di modificatori: nascosta, la scheda è misurata
@@ -319,21 +288,94 @@ private fun TabsContent(peekPage: Pair<Int, Page>? = null, underlay: Modifier = 
     }
 }
 
-/** Le pagine di una scheda: asse condiviso tra una pagina e l'altra. */
+/** Una pagina nella pila di una scheda (posizione e pagina). */
+private data class StackEntry(val index: Int, val page: Page)
+
+/**
+ * Le pagine di una scheda: asse condiviso tra una pagina e l'altra. La transizione è "cercabile"
+ * (`SeekableTransitionState`, come la navigazione di Android): durante il gesto indietro il dito la
+ * fa avanzare verso la pagina sotto, al rilascio continua con la molla, se il gesto si annulla torna
+ * indietro.
+ */
 @Composable
 private fun TabStack(tab: Tab, holder: androidx.compose.runtime.saveable.SaveableStateHolder, reduced: Boolean) {
     val nav = LocalNavigator.current
+    val shell = LocalShell.current
     val stack = nav.stack(tab)
-    AnimatedContent(
-        targetState = stack.size - 1 to stack.last(),
-        transitionSpec = { Transitions.sharedAxisX(if (targetState.first >= initialState.first) 1 else -1, reduced) },
-        contentKey = { "${it.first}-${it.second}" },
-        label = "pages",
-    ) { (index, page) ->
-        val key = "${tab.name}/$index/$page"
-        holder.SaveableStateProvider(key) {
-            CompositionLocalProvider(LocalPageContext provides PageContext(tab, nav.tab == tab && index == nav.stack(tab).size - 1, index == 0)) {
-                PageContent(page)
+    val top = StackEntry(stack.size - 1, stack.last())
+    val seek = remember { SeekableTransitionState(top) }
+    // Il nome `transition` resta quello di `AnimatedContentScope` (la comparsa di ogni pagina).
+    val pages = rememberTransition(seek, label = "pages")
+    // Vero dall'inizio del gesto alla fine della sua transizione (anche dopo il rilascio).
+    var predictive by remember { mutableStateOf(false) }
+    val back = shell.backPeek.takeIf { nav.tab == tab && stack.size >= 2 }
+    val commitSpec = Theme.motion.defaultSpatialSpec<Float>()
+    if (back != null) {
+        val below = StackEntry(stack.size - 2, stack[stack.size - 2])
+        LaunchedEffect(back) {
+            predictive = true
+            seek.seekTo(back * PredictiveBack.SPAN, below)
+        }
+    } else {
+        LaunchedEffect(top) {
+            when {
+                // Gesto completato: la pagina sotto è già il bersaglio, si finisce la transizione.
+                predictive && seek.targetState == top && seek.currentState != top -> try {
+                    seek.animateTo(top, commitSpec)
+                } finally {
+                    predictive = false
+                }
+                // Gesto annullato: la transizione torna indietro fino alla pagina di prima.
+                predictive && seek.targetState != top -> try {
+                    val going = Animatable(seek.fraction)
+                    going.animateTo(0f, commitSpec) { launch { seek.seekTo(value.coerceIn(0f, 1f)) } }
+                    seek.snapTo(top)
+                } finally {
+                    predictive = false
+                }
+                seek.currentState != top -> {
+                    predictive = false
+                    seek.animateTo(top)
+                }
+            }
+        }
+    }
+    pages.AnimatedContent(
+        transitionSpec = {
+            if (predictive) PredictiveBack.transform()
+            else Transitions.sharedAxisX(if (targetState.index >= initialState.index) 1 else -1, reduced)
+        },
+        contentKey = { "${it.index}-${it.page}" },
+    ) { entry ->
+        val key = "${tab.name}/${entry.index}/${entry.page}"
+        // Durante il gesto la pagina che esce ha gli angoli arrotondati e quella sotto è velata.
+        // Fuori dal gesto `snap()`: queste animazioni non allungano le transizioni normali.
+        val corner by transition.animateDp(
+            transitionSpec = { if (predictive) PredictiveBack.cornerFrames() else snap() },
+            label = "corner",
+        ) { if (it == EnterExitState.PostExit) PredictiveBack.CORNER else 0.dp }
+        val scrim by transition.animateFloat(
+            transitionSpec = { if (predictive) PredictiveBack.scrimFrames() else snap() },
+            label = "scrim",
+        ) { if (it == EnterExitState.PreEnter) PredictiveBack.SCRIM else 0f }
+        val shaped = predictive
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    if (shaped && corner > 0.dp) {
+                        clip = true
+                        shape = RoundedCornerShape(corner)
+                    } else clip = false
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (shaped && scrim > 0f) drawRect(Color.Black.copy(alpha = scrim))
+                },
+        ) {
+            holder.SaveableStateProvider(key) {
+                CompositionLocalProvider(LocalPageContext provides PageContext(tab, nav.tab == tab && entry.index == nav.stack(tab).size - 1, entry.index == 0)) {
+                    PageContent(entry.page)
+                }
             }
         }
     }
@@ -341,10 +383,17 @@ private fun TabStack(tab: Tab, holder: androidx.compose.runtime.saveable.Saveabl
 
 /**
  * Barra di navigazione flottante (come l'app iOS e il web): una pillola di 56 dp con i nomi delle
- * schede; quella aperta è piena nel primario con l'icona. Come sul web, cambiando scheda la
- * disposizione cambia subito, poi le schede scivolano dal posto di prima al nuovo e la pillola va
- * dalla scheda di prima a quella nuova, con la stessa molla (prima l'icona si allargava e tutte le
- * posizioni cambiavano a ogni fotogramma, e la pillola inseguiva un bersaglio che si spostava).
+ * schede; quella aperta è piena nel primario con l'icona.
+ *
+ * Cambiando scheda tutto segue una molla sola per scheda (`expansion`: 0 = solo il nome, 1 = icona,
+ * margini più larghi e pillola). L'icona e i margini crescono e calano con continuità, quindi i
+ * nomi scorrono al loro posto senza salti; la pillola è la media delle schede pesata con le stesse
+ * molle (la scheda di prima pesa 1 - p, quella nuova p) e arriva esatta sulla scheda nuova anche
+ * se la molla va un po' oltre. Il colore chiaro del testo c'è solo dove passa la pillola: i nomi
+ * sono disegnati due volte, scuri fuori dalla pillola e chiari dentro.
+ * Prima le schede saltavano alla disposizione nuova e poi scivolavano indietro (FLIP): per qualche
+ * fotogramma il nome della scheda nuova finiva sopra quello accanto ("OrarioVoti"), l'icona della
+ * scheda di prima spariva di colpo e il nome nuovo diventava chiaro prima che arrivasse la pillola.
  */
 @Composable
 fun FloatingNavBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, onLongPressYou: () -> Unit) {
@@ -352,109 +401,106 @@ fun FloatingNavBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, onLo
     val model = LocalModel.current
     val reduced = Theme.reducedMotion
     val spring = Theme.motion.defaultSpatialSpec<Float>()
-    // Posizione e larghezza (nella barra) di ogni scheda, già nella disposizione nuova.
-    val bounds = remember { mutableStateMapOf<Tab, Pair<Float, Float>>() }
-    val pillX = remember { Animatable(0f) }
-    val pillW = remember { Animatable(0f) }
-    var pillReady by remember { mutableStateOf(false) }
-    val target = bounds[selected]
-    LaunchedEffect(target) {
-        val (x, w) = target ?: return@LaunchedEffect
-        if (!pillReady || reduced) {
-            pillX.snapTo(x)
-            pillW.snapTo(w)
-            pillReady = true
-            return@LaunchedEffect
+    val expansion = remember(tabs) { tabs.associateWith { Animatable(if (it == selected) 1f else 0f) } }
+    LaunchedEffect(selected, expansion, reduced) {
+        for ((tab, value) in expansion) launch {
+            val target = if (tab == selected) 1f else 0f
+            if (reduced) value.snapTo(target) else value.animateTo(target, spring)
         }
-        launch { pillX.animateTo(x, spring) }
-        launch { pillW.animateTo(w, spring) }
+    }
+    // Posizione e larghezza di ogni scheda nella fila, misurate a ogni disposizione: la pillola e i
+    // ritagli si disegnano dopo, nello stesso fotogramma.
+    val bounds = remember { mutableStateMapOf<Tab, Pair<Float, Float>>() }
+    val interactions = remember(tabs) { tabs.associateWith { MutableInteractionSource() } }
+    val pillShape = RoundedCornerShape(22.dp)
+    val primary = Theme.scheme.primary
+    fun DrawScope.pill(): Path? {
+        var weight = 0f
+        var x = 0f
+        var w = 0f
+        for ((tab, value) in expansion) {
+            val e = value.value
+            val (bx, bw) = bounds[tab] ?: continue
+            weight += e
+            x += e * bx
+            w += e * bw
+        }
+        if (weight < 0.001f) return null
+        val outline = pillShape.createOutline(Size(w / weight, size.height), layoutDirection, this)
+        return Path().apply {
+            addOutline(outline)
+            translate(Offset(x / weight, 0f))
+        }
     }
     Surface(
         shape = RoundedCornerShape(28.dp), color = Theme.scheme.surfaceContainerHigh,
         modifier = Modifier.height(56.dp).shadow(8.dp, RoundedCornerShape(28.dp), ambientColor = Theme.colors.shadow, spotColor = Theme.colors.shadow),
     ) {
-        Box(Modifier.padding(6.dp)) {
-            if (pillReady) {
-                Box(
-                    Modifier
-                        .layout { measurable, _ ->
-                            val w = pillW.value.roundToInt()
-                            val placeable = measurable.measure(Constraints.fixed(w, 44.dp.roundToPx()))
-                            layout(w, placeable.height) { placeable.place(pillX.value.roundToInt(), 0) }
-                        }
-                        .clip(RoundedCornerShape(22.dp)).background(Theme.scheme.primary),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (tab in tabs) {
-                    NavBarTab(
-                        tab, tab == selected, badge = if (tab == Tab.you) model.unreadNoticesCount + model.unreadNotesCount else 0,
-                        onPlaced = { x, w -> bounds[tab] = x to w },
-                        onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onSelect(tab) },
-                        onLongClick = if (tab == Tab.you) ({ haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPressYou() }) else null,
-                    )
-                }
-            }
+        Box(Modifier.padding(6.dp).drawBehind { pill()?.let { drawPath(it, primary) } }) {
+            // Nomi scuri, fuori dalla pillola: questa fila riceve i tocchi e c'è per TalkBack.
+            NavBarRow(
+                tabs, selected, expansion, interactions, model, Theme.scheme.onSurfaceVariant,
+                Modifier.drawWithContent { val p = pill(); if (p == null) drawContent() else clipPath(p, ClipOp.Difference) { this@drawWithContent.drawContent() } },
+                onPlaced = { tab, x, w -> bounds[tab] = x to w },
+                onClick = { tab -> haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onSelect(tab) },
+                onLongPressYou = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPressYou() },
+            )
+            // Gli stessi nomi, chiari, solo dentro la pillola.
+            NavBarRow(
+                tabs, selected, expansion, interactions, model, Theme.scheme.onPrimary,
+                Modifier.clearAndSetSemantics { }.drawWithContent { val p = pill() ?: return@drawWithContent; clipPath(p) { this@drawWithContent.drawContent() } },
+            )
         }
     }
 }
 
+/** Una fila di schede della barra flottante; senza `onClick` è solo disegnata (il testo chiaro). */
 @Composable
-private fun NavBarTab(tab: Tab, isSelected: Boolean, badge: Int, onPlaced: (Float, Float) -> Unit, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
-    val scope = rememberCoroutineScope()
-    val reduced = Theme.reducedMotion
-    val spring = Theme.motion.defaultSpatialSpec<Float>()
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, Theme.motion.fastSpatialSpec(), label = "press")
-    val color by animateColorAsState(if (isSelected) Theme.scheme.onPrimary else Theme.scheme.onSurfaceVariant, Theme.motion.defaultEffectsSpec(), label = "tabColor")
-    // La scheda scivola dal posto di prima a quello nuovo (FLIP).
-    val shift = remember { Animatable(0f) }
-    var lastX by remember { mutableStateOf<Float?>(null) }
-    // L'icona della scheda aperta occupa subito il suo posto e compare ingrandendosi.
-    val icon = remember { Animatable(if (isSelected) 1f else 0f) }
-    LaunchedEffect(isSelected) {
-        if (!isSelected) icon.snapTo(0f)
-        else if (reduced) icon.snapTo(1f)
-        else {
-            icon.snapTo(0f)
-            icon.animateTo(1f, spring)
-        }
-    }
-    Row(
-        Modifier
-            .onPlaced { c ->
-                val x = c.positionInParent().x
-                val old = lastX
-                lastX = x
-                onPlaced(x, c.size.width.toFloat())
-                if (old != null && abs(old - x) > 0.5f && !reduced) {
-                    scope.launch {
-                        shift.snapTo(shift.value + old - x)
-                        shift.animateTo(0f, spring)
+private fun NavBarRow(
+    tabs: List<Tab>, selected: Tab, expansion: Map<Tab, Animatable<Float, AnimationVector1D>>,
+    interactions: Map<Tab, MutableInteractionSource>, model: com.bcw.classeviva.data.AppModel, color: Color, modifier: Modifier,
+    onPlaced: ((Tab, Float, Float) -> Unit)? = null, onClick: ((Tab) -> Unit)? = null, onLongPressYou: (() -> Unit)? = null,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (tab in tabs) {
+            val interaction = interactions.getValue(tab)
+            val pressed by interaction.collectIsPressedAsState()
+            val scale by animateFloatAsState(if (pressed) 0.95f else 1f, Theme.motion.fastSpatialSpec(), label = "press")
+            val value = expansion.getValue(tab)
+            // Per la disposizione la molla resta tra 0 e 1; il peso si legge a ogni fotogramma.
+            val e = value.value.coerceIn(0f, 1f)
+            // Il peso del carattere segue la scheda in cinque passi (550 → 650): famiglie già in cache.
+            val weight = 550 + (e * 4).roundToInt() * 25
+            val badge = if (tab == Tab.you) model.unreadNoticesCount + model.unreadNotesCount else 0
+            Row(
+                Modifier
+                    .then(if (onPlaced != null) Modifier.onPlaced { c -> onPlaced(tab, c.positionInParent().x, c.size.width.toFloat()) } else Modifier)
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .height(44.dp).clip(RoundedCornerShape(22.dp))
+                    .then(
+                        if (onClick != null) Modifier.combinedClickable(
+                            interactionSource = interaction, indication = if (tab == selected) null else androidx.compose.material3.ripple(),
+                            onLongClick = if (tab == Tab.you) onLongPressYou else null, onClick = { onClick(tab) },
+                        ) else Modifier,
+                    )
+                    .padding(horizontal = 13.dp + 3.dp * e),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Spazio dell'icona (20 dp più 6 di distanza dal nome), che cresce con la scheda.
+                if (e > 0f) {
+                    Box(Modifier.width(26.dp * e), contentAlignment = Alignment.CenterStart) {
+                        Icon(tab.iconSelected, size = 20.dp, tint = color, modifier = Modifier.requiredSize(20.dp).graphicsLayer {
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            scaleX = e
+                            scaleY = e
+                            alpha = e
+                        })
                     }
                 }
+                Text(tab.title, style = Theme.type.style(14, weight), color = color, maxLines = 1, softWrap = false)
+                if (badge > 0) Badge(containerColor = Theme.scheme.error, modifier = Modifier.padding(start = 6.dp)) { Text(badge.toString()) }
             }
-            .graphicsLayer {
-                translationX = shift.value
-                scaleX = scale
-                scaleY = scale
-            }
-            .height(44.dp).clip(RoundedCornerShape(22.dp))
-            .combinedClickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onLongClick = onLongClick, onClick = onClick)
-            .padding(horizontal = if (isSelected) 16.dp else 13.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (isSelected) {
-            Icon(tab.iconSelected, size = 20.dp, tint = color, modifier = Modifier.graphicsLayer {
-                alpha = icon.value.coerceIn(0f, 1f)
-                val s = 0.4f + 0.6f * icon.value
-                scaleX = s
-                scaleY = s
-            })
         }
-        Text(tab.title, style = Theme.type.style(14, if (isSelected) 650 else 550), color = color, maxLines = 1)
-        if (badge > 0) Badge(containerColor = Theme.scheme.error) { Text(badge.toString()) }
     }
 }
 
