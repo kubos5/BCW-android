@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -265,8 +266,9 @@ private fun DashboardContent() {
     val reduced = Theme.reducedMotion
     PageScaffold(
         title = "Dashboard",
-        topBar = {
+        topBar = { scrolled ->
             SearchAppBar(
+                scrolled = scrolled,
                 modeIcon = mode.icon,
                 onSearch = { nav.searching = true },
                 onMenu = { menu = true },
@@ -322,11 +324,13 @@ private fun DashboardContent() {
 
 /** Barra di ricerca in cima alla Dashboard, con il menu della vista e l'avatar dell'account. */
 @Composable
-fun SearchAppBar(modeIcon: String, onSearch: () -> Unit, onMenu: () -> Unit, menu: @Composable () -> Unit) {
+fun SearchAppBar(modeIcon: String, onSearch: () -> Unit, onMenu: () -> Unit, scrolled: Boolean = false, menu: @Composable () -> Unit) {
     val model = LocalModel.current
     val ui = LocalUi.current
+    // Come la barra delle altre pagine: `surface-container` quando la pagina è scorsa.
+    val background = androidx.compose.animation.animateColorAsState(if (scrolled) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "searchBar")
     Row(
-        Modifier.fillMaxWidth().background(Theme.scheme.surface).windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().drawBehind { drawRect(background.value) }.windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(

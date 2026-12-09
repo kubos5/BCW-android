@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -120,7 +121,7 @@ fun PageScaffold(
     val shell = LocalShell.current
     val scope = rememberCoroutineScope()
     val isRoot = page?.isRoot ?: true
-    val scrolled = fixed == null && listState.canScrollBackward
+    val scrolled = listState.canScrollBackward
 
     // Nuovo tocco sulla scheda: in cima, poi alla pagina principale, poi l'azione della pagina.
     // Solo la pagina in vista ascolta, e solo i tocchi arrivati mentre è in vista.
@@ -140,7 +141,13 @@ fun PageScaffold(
     Column(modifier.fillMaxSize().background(Theme.scheme.surface)) {
         if (topBar != null) topBar(scrolled)
         else AppBar(title, isRoot, scrolled, if (isRoot) null else ({ nav.pop() }), actions)
-        if (fixed != null) fixed()
+        if (fixed != null) {
+            // La parte fissa (settimana o mese di Dashboard e Orario) è una superficie sola con la barra:
+            // diventa `surface-container` quando la pagina è scorsa, come la barra (iOS 4.1, richiesta
+            // dell'utente: prima restava sullo sfondo della pagina e il contenuto veniva tagliato di netto).
+            val fixedBackground = animateColorAsState(if (scrolled) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "fixed")
+            Box(Modifier.fillMaxWidth().drawBehind { drawRect(fixedBackground.value) }) { fixed() }
+        }
         var refreshing by remember { mutableStateOf(false) }
         val body = @Composable {
             LazyColumn(
