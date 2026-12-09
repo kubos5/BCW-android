@@ -76,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -90,6 +91,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import com.bcw.classeviva.data.OpenedLink
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.nav.Tab
@@ -110,12 +112,21 @@ fun MainShell() {
 
     // Se la scheda Orario viene nascosta mentre è aperta si passa alla Dashboard.
     LaunchedEffect(tabs) { if (nav.tab !in tabs) nav.select(Tab.dashboard) }
-    // Collegamenti dai widget e dalle notifiche.
+    // Collegamenti dai widget, dalle notifiche e tra le schede: qui la scheda, il giorno lo sceglie la
+    // scheda stessa (e poi cancella il collegamento). Con la scheda Orario nascosta l'orario di un giorno
+    // apre la Dashboard su quel giorno.
     LaunchedEffect(model.openedLink) {
         val link = model.openedLink ?: return@LaunchedEffect
-        val tab = Tab.entries.firstOrNull { it.name == link.tab } ?: return@LaunchedEffect
-        nav.popToRoot()
-        nav.select(if (tab == Tab.timetable && Tab.timetable !in tabs) Tab.dashboard else tab)
+        val tab = Tab.entries.firstOrNull { it.name == link.tab }
+        when {
+            tab == null -> model.openedLink = null
+            tab == Tab.timetable && Tab.timetable !in tabs -> model.openedLink = OpenedLink("dashboard", link.day)
+            else -> {
+                nav.show(tab)
+                // Voti e Tu non hanno un giorno da aprire.
+                if (tab == Tab.grades || tab == Tab.you) model.openedLink = null
+            }
+        }
     }
 
     // Gesto "indietro" predittivo. Con una pagina sotto (si torna indietro nella pila della scheda) il
@@ -310,6 +321,12 @@ private fun TabStack(tab: Tab, holder: androidx.compose.runtime.saveable.Saveabl
     var predictive by remember { mutableStateOf(false) }
     val back = shell.backPeek.takeIf { nav.tab == tab && stack.size >= 2 }
     val commitSpec = Theme.motion.defaultSpatialSpec<Float>()
+    // La pila cambiata mentre la scheda non era in vista (un collegamento verso un'altra scheda la
+    // riporta alla pagina principale) cambia senza transizione: la scheda compare già sulla pagina.
+    // `wasShown` è quello del disegno precedente (non uno stato: non fa ricomporre).
+    val wasShown = remember { BooleanArray(1) }
+    val instant = !wasShown[0]
+    SideEffect { wasShown[0] = nav.tab == tab }
     if (back != null) {
         val below = StackEntry(stack.size - 2, stack[stack.size - 2])
         LaunchedEffect(back) {
@@ -335,7 +352,7 @@ private fun TabStack(tab: Tab, holder: androidx.compose.runtime.saveable.Saveabl
                 }
                 seek.currentState != top -> {
                     predictive = false
-                    seek.animateTo(top)
+                    if (instant) seek.snapTo(top) else seek.animateTo(top)
                 }
             }
         }

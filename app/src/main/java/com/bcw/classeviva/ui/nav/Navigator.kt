@@ -117,6 +117,23 @@ class Navigator {
         stacks[tab] = listOf(Page.Root(tab))
     }
 
+    /**
+     * Collegamenti (widget, notifiche, "Mostra in Orario"): la scheda [t] sulla sua pagina principale.
+     * Senza l'effetto del nuovo tocco di [select]: con la scheda già aperta la Dashboard tornava a
+     * domani subito dopo aver preso il giorno del collegamento.
+     */
+    fun show(t: Tab) {
+        searching = false
+        if (t != tab) {
+            direction = 0
+            tab = t
+        }
+        if (stack(t).size > 1) {
+            direction = -1
+            stacks[t] = listOf(Page.Root(t))
+        }
+    }
+
     /** Apre una pagina dentro Tu (le sezioni stanno lì sui telefoni). */
     fun openInYou(page: Page) {
         if (tab != Tab.you) {

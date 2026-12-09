@@ -64,6 +64,19 @@ class UiController(val context: Context, val scope: CoroutineScope) {
     /** Una versione più recente su GitHub, da aggiornare (o rinviare) nel foglio. */
     var updateRelease by mutableStateOf<com.bcw.classeviva.data.ReleaseInfo?>(null)
     val updates = com.bcw.classeviva.data.UpdateCenter(context)
+    /** App bloccata (impronta, volto o blocco schermo): lo imposta `BCWRoot`, che conosce il blocco. */
+    internal var isLocked: () -> Boolean = { false }
+    /** App coperta dal blocco o dall'introduzione: il dettaglio di un collegamento aspetta (come `appIsBlocked` di iOS). */
+    val isBlocked: Boolean get() = isLocked() || onboarding
+
+    /**
+     * Un foglio o un dialogo di un'altra parte dell'app è aperto (cambio account, note di rilascio, una
+     * domanda, l'anteprima di un file): il dettaglio di un evento da un collegamento non ci va sopra
+     * (come `PresentedSheet` di iOS) e resta solo il giorno.
+     */
+    val hasOverlay: Boolean
+        get() = confirm != null || viewer != null || accountSwitcher || addAccount || releaseSheet != null ||
+            updateRelease != null || linkCandidates.isNotEmpty()
 
     fun toast(message: String) {
         scope.launch {

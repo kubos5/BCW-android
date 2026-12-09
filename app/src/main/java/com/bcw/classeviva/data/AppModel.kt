@@ -32,8 +32,13 @@ import java.time.LocalDateTime
 
 enum class Phase { launching, signedOut, signedIn }
 
-/** Collegamenti dai widget e dalle notifiche (`bcw://orario?giorno=…`, `bcw://dashboard?giorno=…`, `bcw://voti`). */
-data class OpenedLink(val tab: String, val day: LocalDate?, val id: Long = System.nanoTime())
+/**
+ * Collegamenti dai widget, dalle notifiche e da "Mostra in Orario" / "Mostra in Dashboard"
+ * (`bcw://orario?giorno=…`, `bcw://orario?giorno=…&evento=…`, `bcw://dashboard?giorno=…`, `bcw://voti`).
+ * La shell sceglie la scheda; il giorno (e il dettaglio dell'evento) li apre la scheda, che poi lo
+ * cancella (`AppModel.openedLink = null`), come `DeepLink` di iOS.
+ */
+data class OpenedLink(val tab: String, val day: LocalDate?, val event: String? = null, val id: Long = System.nanoTime())
 
 /** Ganci verso Android (notifiche, promemoria, widget), impostati dall'applicazione. */
 interface PlatformHooks {
@@ -1197,18 +1202,23 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     // MARK: Collegamenti
 
-    /** `bcw://orario?giorno=AAAA-MM-GG`, `bcw://dashboard?giorno=…`, `bcw://voti`. */
+    /**
+     * `bcw://orario?giorno=AAAA-MM-GG` (con `&evento=<id>` il dettaglio dell'evento, solo con il giorno),
+     * `bcw://dashboard?giorno=…`, `bcw://voti`, `bcw://tu`. `bcw://app` (tocco sulla notifica "Orario di
+     * oggi" con "Apri BCW") apre BCW e basta, senza cambiare scheda.
+     */
     fun open(uri: android.net.Uri) {
-        if (uri.scheme != "bcw") return
+        if (uri.scheme?.lowercase() != "bcw") return
         val day = uri.getQueryParameter("giorno")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val tab = when (uri.host) {
+        val tab = when (uri.host?.lowercase()) {
             "orario" -> "timetable"
             "dashboard" -> "dashboard"
             "voti" -> "grades"
             "tu" -> "you"
             else -> return
         }
-        openedLink = OpenedLink(tab, day)
+        val event = if (tab == "timetable" && day != null) uri.getQueryParameter("evento")?.takeIf { it.isNotBlank() } else null
+        openedLink = OpenedLink(tab, day, event)
     }
 
     /** File temporaneo per l'anteprima o la condivisione. */

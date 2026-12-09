@@ -822,6 +822,55 @@ class AppUiTest {
         shot("tt-11-color")
     }
 
+    /**
+     * Collegamenti (iOS 4.1): `bcw://orario?giorno=…&evento=…` apre l'Orario sul giorno e il dettaglio
+     * dell'evento, `bcw://app` non cambia scheda, "Mostra in Dashboard" e "Mostra in Orario" portano lo
+     * stesso giorno nell'altra scheda.
+     */
+    @Test
+    fun links() {
+        startDemo()
+        rule.onNode(hasText("Orario") and hasClickAction()).performClick()
+        settle()
+        openFabMenu()
+        click("Genera dalle lezioni")
+        click("Crea l'anteprima")
+        waitForText("Anteprima dell'orario")
+        click("Applica")
+        settle()
+        val lesson = model.timetable.timetable.entries.first { !it.isBreak }
+        val day = (1L..7L).map { java.time.LocalDate.now().plusDays(it) }.first { it.dayOfWeek.value == lesson.weekday }
+        // Dalla Dashboard: l'Orario sul giorno, poi il dettaglio della lezione.
+        rule.onNode(hasText("Dashboard") and hasClickAction()).performClick()
+        settle()
+        rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://orario?giorno=$day&evento=${lesson.id}")) }
+        waitFor("dettaglio dell'evento") { rule.onAllNodesWithContentDescription("Modifica").fetchSemanticsNodes().isNotEmpty() }
+        check(model.openedLink == null) { "Il collegamento all'Orario non è stato consumato" }
+        shot("link-01-event-detail")
+        clickDescription("Chiudi")
+        // `bcw://app` apre BCW e basta.
+        rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://app")) }
+        settle()
+        check(model.openedLink == null) { "bcw://app non va ignorato" }
+        // "Mostra in Dashboard" dalle opzioni dell'orario: la Dashboard sullo stesso giorno.
+        clickDescription("Opzioni dell'orario")
+        shot("link-02-timetable-menu")
+        click("Mostra in Dashboard")
+        val fmt = com.bcw.classeviva.util.Fmt
+        waitFor("giorno nella Dashboard") {
+            listOf(fmt.longDay(day), fmt.dayMonthYear(day)).any { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() } &&
+                rule.onAllNodesWithContentDescription("Vista e filtri").fetchSemanticsNodes().isNotEmpty()
+        }
+        check(model.openedLink == null) { "Il collegamento alla Dashboard non è stato consumato" }
+        shot("link-03-dashboard-day")
+        // "Mostra in Orario" dal menu della vista della Dashboard.
+        clickDescription("Vista e filtri")
+        shot("link-04-dashboard-menu")
+        click("Mostra in Orario")
+        settle()
+        shot("link-05-timetable-day")
+    }
+
     @Test
     @Config(qualifiers = "+night")
     fun darkTheme() {

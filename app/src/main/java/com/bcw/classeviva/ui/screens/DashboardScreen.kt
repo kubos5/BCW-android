@@ -1,5 +1,9 @@
 package com.bcw.classeviva.ui.screens
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.SideEffect
+import com.bcw.classeviva.ui.shell.LocalPageContext
+import com.bcw.classeviva.data.OpenedLink
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
@@ -98,6 +102,17 @@ class DaySelection(initial: LocalDate) {
     fun select(target: LocalDate): Boolean {
         if (target == day) return false
         dir = if (target > day) 1 else -1
+        day = target
+        return true
+    }
+
+    /**
+     * Un giorno chiesto da fuori (widget, "Mostra in Dashboard" / "Mostra in Orario") con la scheda non
+     * in vista: cambia senza transizione (`dir` 0, vedi `Transitions.dayChange`).
+     */
+    fun jump(target: LocalDate): Boolean {
+        if (target == day) return false
+        dir = 0
         day = target
         return true
     }
@@ -223,10 +238,27 @@ private fun DashboardContent() {
         }
     }
 
-    // Collegamento da un widget: la Dashboard su quel giorno.
-    LaunchedEffect(model.openedLink) {
-        val link = model.openedLink ?: return@LaunchedEffect
-        if (link.tab == "dashboard" || (link.tab == "timetable" && !prefs.showsTimetableTab)) link.day?.let { select(it) }
+    val listState = rememberLazyListState()
+    // Un widget (o "Mostra in Dashboard" dell'Orario) ha aperto la Dashboard su un giorno: con la
+    // Dashboard già in vista con la transizione, altrimenti senza animazioni e in cima, così la scheda
+    // compare già su quel giorno. `wasShown` è quello del disegno precedente: quando l'effetto parte la
+    // shell ha già scelto la scheda (e chiuso la ricerca).
+    val isCurrent = LocalPageContext.current?.isCurrent == true
+    val shownBefore = remember { BooleanArray(1) }
+    val wasShown = shownBefore[0]
+    SideEffect { shownBefore[0] = isCurrent }
+    val opened = model.openedLink
+    LaunchedEffect(opened) {
+        val link = opened ?: return@LaunchedEffect
+        if (link.tab != "dashboard") return@LaunchedEffect
+        if (model.openedLink?.id == link.id) model.openedLink = null
+        val target = link.day ?: return@LaunchedEffect
+        if (wasShown) {
+            if (selection.select(target)) collapsedDays = emptySet()
+        } else if (selection.jump(target)) {
+            collapsedDays = emptySet()
+            listState.scrollToItem(0)
+        }
     }
 
     val day = selection.day
@@ -243,6 +275,8 @@ private fun DashboardContent() {
                         for (m in DashboardMode.entries) add(MenuItem(m.title, m.icon, checked = mode == m) { prefs.set("dashboardMode", m.name) })
                         add(null)
                         add(MenuItem("Vai a oggi", "sun") { select(Dates.today()) })
+                        // Lo stesso giorno nella scheda Orario (anche dalla vista Calendario); non c'è con la scheda nascosta.
+                        if (prefs.showsTimetableTab) add(MenuItem("Mostra in Orario", "timetable") { model.openedLink = OpenedLink("timetable", day) })
                         add(MenuItem("Nascondi compiti fatti", "checkCircle", checked = prefs.hideCompletedHomework) { prefs.set("hideCompletedHomework", !prefs.hideCompletedHomework) })
                         if (mode == DashboardMode.list) add(MenuItem("Mostra i prossimi giorni", "timeline", checked = prefs.showUpcomingDays) { prefs.set("showUpcomingDays", !prefs.showUpcomingDays) })
                     }, sections = mapOf(0 to "Vista"))
@@ -259,16 +293,18 @@ private fun DashboardContent() {
                     } else select(day.plusDays(7L * delta))
                 },
                 onPick = { picking = true },
+                animated = selection.dir != 0,
             )
         },
         onRefresh = { model.refreshAll() },
         onReselect = { select(Dates.today().plusDays(1)) },
+        listState = listState,
         listModifier = Modifier.daySwipe(swipe) { select(day.plusDays(it.toLong())) },
         gap = 20.dp,
     ) {
         model.lastError?.let { error -> block("banner") { StatusBanner(error, if (model.isOffline) "wifiOff" else "alertTriangle") } }
         block("day") {
-            AnimatedContent(day, transitionSpec = { Transitions.sharedAxisX(selection.dir, reduced) }, label = "day") { shown ->
+            AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "day") { shown ->
                 Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) {
                     DayDetail(shown, jump = if (Dates.isTomorrow(shown)) null else DayJump("Domani") { select(Dates.today().plusDays(1)) },
                         expanded = expanded, onExpandedChange = { expanded = it })

@@ -143,7 +143,8 @@ fun CalendarBar(
     onShift: (Int) -> Unit,
     onPick: () -> Unit,
     modifier: Modifier = Modifier,
-    dir: Int = 0,
+    /** Falso per un giorno chiesto da un collegamento con la scheda non in vista: la settimana cambia senza transizione. */
+    animated: Boolean = true,
     dots: @Composable (LocalDate, Boolean) -> List<Color> = { day, sel -> agendaDots(model, day, sel) },
 ) {
     val haptics = LocalHapticFeedback.current
@@ -174,7 +175,7 @@ fun CalendarBar(
         val reduced = Theme.reducedMotion
         AnimatedContent(
             targetState = pageKey,
-            transitionSpec = { Transitions.sharedAxisX(if (targetState > initialState) 1 else -1, reduced) },
+            transitionSpec = { Transitions.dayChange(if (!animated) 0 else if (targetState > initialState) 1 else -1, reduced) },
             modifier = Modifier.fillMaxWidth().pointerInput(month) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragged = 0f },

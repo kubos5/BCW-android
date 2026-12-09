@@ -89,6 +89,7 @@ fun BCWRoot(model: AppModel, lock: LockState, onUnlock: () -> Unit, onSystemBars
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ui = remember { UiController(context, scope) }
+    ui.isLocked = { lock.locked }
     val navigator = remember { Navigator() }
     // Alla prima apertura l'introduzione parte in bianco e nero, già dal primo disegno.
     remember {

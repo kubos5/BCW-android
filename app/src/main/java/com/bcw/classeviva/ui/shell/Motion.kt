@@ -1,6 +1,8 @@
 package com.bcw.classeviva.ui.shell
 
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -32,6 +34,14 @@ object Transitions {
         return (slideInHorizontally(slide) { (it * 0.18f * d).toInt() } + fadeIn(tween(210, delayMillis = 60, easing = LinearOutSlowInEasing))) togetherWith
             (slideOutHorizontally(slide) { (-it * 0.18f * d).toInt() } + fadeOut(tween(90, easing = FastOutSlowInEasing)))
     }
+
+    /**
+     * Cambio del giorno scelto (Dashboard, Orario): asse condiviso nel verso del cambio. Con `dir` 0
+     * (giorno chiesto da un collegamento mentre la scheda non era in vista) senza transizione: la
+     * scheda compare già sul giorno.
+     */
+    fun dayChange(dir: Int, reduced: Boolean = false): ContentTransform =
+        if (dir == 0) EnterTransition.None togetherWith ExitTransition.None else sharedAxisX(dir, reduced)
 
     /** Asse condiviso Y (es. passaggi dell'introduzione). */
     fun sharedAxisY(dir: Int, reduced: Boolean = false): ContentTransform {
