@@ -346,8 +346,9 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
                         }, destructive = true)
                     }
                 }
-            } else if (model.isDemo) {
-                ListGroup {
+            } else if (model.isDemo && model.accounts.isEmpty()) {
+                // Solo nella demo senza account (iOS 4.1): con un account salvato si esce toccandolo.
+                ListGroup(footer = model.demoExitMessage) {
                     item {
                         ButtonRow("Esci dalla demo", "logout", {
                             ui.ask("Vuoi uscire dalla demo?", model.demoExitMessage, "Esci", destructive = true) {
