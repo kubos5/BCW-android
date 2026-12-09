@@ -186,16 +186,20 @@ fun MainShell() {
         CompositionLocalProvider(LocalShell provides shell) {
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    NavigationRail(containerColor = Theme.scheme.surface, modifier = Modifier.fillMaxHeight()) {
-                        androidx.compose.foundation.layout.Spacer(Modifier.height(24.dp))
-                        for (tab in tabs) {
-                            val selected = nav.tab == tab
-                            NavigationRailItem(
-                                selected = selected, onClick = { nav.select(tab) },
-                                icon = { TabIcon(tab, selected) },
-                                label = { Text(tab.title) },
-                            )
+                    Box(Modifier.fillMaxHeight()) {
+                        NavigationRail(containerColor = Theme.scheme.surface, modifier = Modifier.fillMaxHeight()) {
+                            androidx.compose.foundation.layout.Spacer(Modifier.height(24.dp))
+                            for (tab in tabs) {
+                                val selected = nav.tab == tab
+                                NavigationRailItem(
+                                    selected = selected, onClick = { nav.select(tab) },
+                                    icon = { TabIcon(tab, selected) },
+                                    label = { Text(tab.title) },
+                                )
+                            }
                         }
+                        // Con il menu del pulsante + aperto anche la barra laterale si vela (come la pagina).
+                        MenuVeil(shell.veil != null, { shell.veil?.invoke() }, Modifier.matchParentSize())
                     }
                     Box(Modifier.weight(1f).fillMaxHeight().then(backModifier)) { TabsContent() }
                 }
@@ -208,7 +212,11 @@ fun MainShell() {
                         enter = slideInVertically(Theme.motion.defaultSpatialSpec()) { it * 2 } + fadeIn(),
                         exit = slideOutVertically(Theme.motion.fastSpatialSpec()) { it * 2 } + fadeOut(),
                     ) {
-                        FloatingNavBar(tabs, nav.tab, onSelect = { nav.select(it) }, onLongPressYou = { ui.accountSwitcher = true })
+                        Box {
+                            FloatingNavBar(tabs, nav.tab, onSelect = { nav.select(it) }, onLongPressYou = { ui.accountSwitcher = true })
+                            // Con il menu del pulsante + aperto anche la barra si vela; un tocco chiude il menu.
+                            MenuVeil(shell.veil != null, { shell.veil?.invoke() }, Modifier.matchParentSize(), RoundedCornerShape(28.dp))
+                        }
                     }
                 }
             }

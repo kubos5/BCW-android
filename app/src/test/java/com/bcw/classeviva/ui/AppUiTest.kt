@@ -17,6 +17,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -854,6 +856,20 @@ class AppUiTest {
         // Genera dalle lezioni con il menu del pulsante +.
         openFabMenu()
         shot("tt-01-fab-menu")
+        // Il velo copre anche la barra di navigazione: toccarla chiude il menu senza cambiare scheda.
+        // Il tocco finisce dopo un giro del thread principale: prima di far avanzare l'orologio va atteso.
+        rule.onNode(hasText("Voti") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        settle()
+        check(rule.onAllNodesWithText("Genera dalle lezioni").fetchSemanticsNodes().isEmpty()) { "Il menu non si è chiuso toccando la barra" }
+        shot("tt-01b-fab-closed")
+        // Anche un tocco sul velo in cima alla pagina lo chiude.
+        openFabMenu()
+        rule.onRoot().performTouchInput { click(Offset(width / 2f, height * 0.2f)) }
+        rule.waitForIdle()
+        settle()
+        check(rule.onAllNodesWithText("Genera dalle lezioni").fetchSemanticsNodes().isEmpty()) { "Il menu non si è chiuso toccando il velo" }
+        openFabMenu()
         click("Genera dalle lezioni")
         shot("tt-02-generator")
         click("Crea l'anteprima")

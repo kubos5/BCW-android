@@ -63,6 +63,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -276,6 +277,16 @@ fun TimetableScreen() {
 
     val jump = if (day != defaultDay) DayJump(jumpTitle(defaultDay)) { select(defaultDay) } else null
     val toolbar = editing || isDraft
+    // Il menu del pulsante + vela la pagina e la barra di navigazione (come iOS e il web); lasciando
+    // l'Orario (un collegamento verso un'altra scheda) si chiude, altrimenti il velo resterebbe sulla barra.
+    val showsFabMenu = fabExpanded && !toolbar
+    LaunchedEffect(isCurrent) { if (!isCurrent) fabExpanded = false }
+    DisposableEffect(showsFabMenu) {
+        if (!showsFabMenu) return@DisposableEffect onDispose { }
+        val close = { fabExpanded = false }
+        shell.veil = close
+        onDispose { if (shell.veil === close) shell.veil = null }
+    }
     val content = store.dayContent(day, model.events(day), splitAtBreaks = mode != TimetableMode.day)
     val reduced = Theme.reducedMotion
     val bottomExtra = if (toolbar) 88.dp else 96.dp
@@ -323,6 +334,7 @@ fun TimetableScreen() {
             maxContentWidth = if (weekColumns) 1600.dp else 840.dp,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + shell.bottomSpace + bottomExtra),
             listModifier = if (editing) Modifier else Modifier.daySwipe(swipe) { select(day.plusDays(it.toLong())) },
+            veil = if (showsFabMenu) ({ fabExpanded = false }) else null,
             overlay = {
                 val bottom = shell.bottomSpace + 16.dp
                 AnimatedVisibility(

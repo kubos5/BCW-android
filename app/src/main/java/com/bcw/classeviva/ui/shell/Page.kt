@@ -1,6 +1,11 @@
 package com.bcw.classeviva.ui.shell
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,6 +71,11 @@ class ShellState {
      * dal gesto.
      */
     var backPeek by mutableStateOf<Float?>(null)
+    /**
+     * Menu aperto sopra la pagina (il menu del pulsante + dell'Orario): finché non è `null` la barra di
+     * navigazione si vela come la pagina e un tocco sul velo chiama questa funzione, che chiude il menu.
+     */
+    var veil by mutableStateOf<(() -> Unit)?>(null)
 }
 
 val LocalShell = compositionLocalOf { ShellState() }
@@ -113,6 +126,7 @@ fun PageScaffold(
     onReselect: (() -> Unit)? = null,
     reselectScrollsToTop: Boolean = true,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
+    veil: (() -> Unit)? = null,
     listModifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
@@ -138,47 +152,74 @@ fun PageScaffold(
         }
     }
 
-    Column(modifier.fillMaxSize().background(Theme.scheme.surface)) {
-        if (topBar != null) topBar(scrolled)
-        else AppBar(title, isRoot, scrolled, if (isRoot) null else ({ nav.pop() }), actions)
-        if (fixed != null) {
-            // La parte fissa (settimana o mese di Dashboard e Orario) è una superficie sola con la barra:
-            // diventa `surface-container` quando la pagina è scorsa, come la barra (iOS 4.1, richiesta
-            // dell'utente: prima restava sullo sfondo della pagina e il contenuto veniva tagliato di netto).
-            val fixedBackground = animateColorAsState(if (scrolled) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "fixed")
-            Box(Modifier.fillMaxWidth().drawBehind { drawRect(fixedBackground.value) }) { fixed() }
-        }
-        var refreshing by remember { mutableStateOf(false) }
-        val body = @Composable {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().then(listModifier),
-                contentPadding = contentPadding ?: PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + shell.bottomSpace),
-                verticalArrangement = Arrangement.spacedBy(gap),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                content()
+    Box(modifier.fillMaxSize().background(Theme.scheme.surface)) {
+        Column(Modifier.fillMaxSize()) {
+            if (topBar != null) topBar(scrolled)
+            else AppBar(title, isRoot, scrolled, if (isRoot) null else ({ nav.pop() }), actions)
+            if (fixed != null) {
+                // La parte fissa (settimana o mese di Dashboard e Orario) è una superficie sola con la barra:
+                // diventa `surface-container` quando la pagina è scorsa, come la barra (iOS 4.1, richiesta
+                // dell'utente: prima restava sullo sfondo della pagina e il contenuto veniva tagliato di netto).
+                val fixedBackground = animateColorAsState(if (scrolled) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "fixed")
+                Box(Modifier.fillMaxWidth().drawBehind { drawRect(fixedBackground.value) }) { fixed() }
+            }
+            var refreshing by remember { mutableStateOf(false) }
+            val body = @Composable {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().then(listModifier),
+                    contentPadding = contentPadding ?: PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + shell.bottomSpace),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    content()
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.align(Alignment.TopCenter).widthIn(max = maxContentWidth).fillMaxSize()) {
+                    if (onRefresh != null) {
+                        val state = rememberPullToRefreshState()
+                        PullToRefreshBox(
+                            isRefreshing = refreshing,
+                            onRefresh = {
+                                scope.launch {
+                                    refreshing = true
+                                    try { onRefresh() } finally { refreshing = false }
+                                }
+                            },
+                            state = state,
+                            indicator = { PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
+                        ) { body() }
+                    } else body()
+                }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            Box(Modifier.align(Alignment.TopCenter).widthIn(max = maxContentWidth).fillMaxSize()) {
-                if (onRefresh != null) {
-                    val state = rememberPullToRefreshState()
-                    PullToRefreshBox(
-                        isRefreshing = refreshing,
-                        onRefresh = {
-                            scope.launch {
-                                refreshing = true
-                                try { onRefresh() } finally { refreshing = false }
-                            }
-                        },
-                        state = state,
-                        indicator = { PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
-                    ) { body() }
-                } else body()
-            }
-            overlay?.invoke(this)
-        }
+        // Con un menu aperto (il pulsante +) il resto della pagina, barra compresa, si vela.
+        MenuVeil(veil != null, onDismiss = { veil?.invoke() })
+        // L'overlay (pulsanti flottanti, barre degli strumenti) sta sopra il velo, allineato in basso.
+        if (overlay != null) Box(Modifier.fillMaxSize()) { overlay() }
+    }
+}
+
+/**
+ * Velo sopra la pagina mentre è aperto un menu flottante (il menu del pulsante +): la superficie al
+ * 60%, come su iOS e sul web (`.fab-scrim`). Un tocco sul velo chiude il menu; il velo non legge
+ * nulla allo screen reader (il menu si chiude anche con Indietro).
+ */
+@Composable
+fun MenuVeil(visible: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier, shape: Shape = RectangleShape) {
+    val dismiss by rememberUpdatedState(onDismiss)
+    AnimatedVisibility(
+        visible, modifier.fillMaxSize(),
+        enter = fadeIn(Theme.motion.defaultEffectsSpec()),
+        exit = fadeOut(Theme.motion.fastEffectsSpec()),
+    ) {
+        val color = Theme.scheme.surface.copy(alpha = 0.6f)
+        Box(
+            Modifier.fillMaxSize()
+                .drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), color) }
+                .pointerInput(Unit) { detectTapGestures { dismiss() } },
+        )
     }
 }
 
