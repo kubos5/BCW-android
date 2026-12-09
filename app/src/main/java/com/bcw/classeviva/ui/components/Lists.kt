@@ -131,7 +131,9 @@ fun Cell(
             onClick = { onClick?.invoke() },
         )
     }
-    Box(m.padding(padding).then(if (enabled) Modifier else Modifier.alpha(0.5f))) {
+    // Spenta a metà opacità, con la dissolvenza degli effetti (come `Motion.effects` di iOS 4.1).
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (enabled) 1f else 0.5f, Theme.motion.defaultEffectsSpec(), label = "cellEnabled")
+    Box(m.padding(padding).then(if (fade < 1f) Modifier.alpha(fade) else Modifier)) {
         CompositionLocalProvider(LocalContentColor provides if (selected) Theme.scheme.onSecondaryContainer else Theme.scheme.onSurface) {
             content()
         }

@@ -1,5 +1,19 @@
 package com.bcw.classeviva.ui.screens.onboarding
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.delay
+import com.bcw.classeviva.ui.components.SelectButton
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -42,6 +56,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -175,6 +190,10 @@ private enum class Step(val shape: String, val icon: String?, val size: Int) {
     done("verySunny", "check", 196),
 }
 
+/** Il passaggio aperto dice se è scorso, per lo sfondo della parte ferma in alto. */
+private val LocalReportScroll = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+private val NO_SCROLL_REPORT: (Boolean) -> Unit = {}
+
 private val SATELLITES_A = listOf("pill", "gem", "cookie6Sided", "pentagon", "sunny", "clover4Leaf", "puffyDiamond", "arch", "pill", "flower")
 private val SATELLITES_B = listOf("cookie9Sided", "pill", "sunny", "gem", "puffy", "softBoom", "pill", "cookie7Sided", "clover4Leaf", "clover8Leaf")
 
@@ -207,6 +226,15 @@ fun OnboardingScreen() {
     // "Salta" chiede conferma (iOS 4.1, richiesta dell'utente).
     var confirmingSkip by remember { mutableStateOf(false) }
     var rootOnScreen by remember { mutableStateOf(Offset.Zero) }
+    // Centro di "Salta" in alto: rivedendo l'introduzione con un accesso fatto il cerchio parte da lì.
+    var topSkipCenter by remember { mutableStateOf<Offset?>(null) }
+    // Le funzioni dell'account BCW attorno alla nuvola (forma in cima e spiegazione nel passaggio).
+    val orbit = rememberBCWOrbit()
+    // Altezza di cui ha bisogno il passaggio dell'account BCW sotto l'orbita (titolo, spiegazione, card
+    // e azioni): l'orbita prende solo lo spazio che resta. E la misura della colonna sotto la barra.
+    var bcwPageHeight by remember { mutableStateOf(0.dp) }
+    var column by remember { mutableStateOf(DpSize.Zero) }
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val steps = Step.entries.filter {
         it != Step.timetable || (prefs.showsTimetableTab && model.phase == Phase.signedIn && !hasTimetable)
@@ -253,10 +281,36 @@ fun OnboardingScreen() {
         }
     }
 
-    /** "Salta" (in alto) e "Salta introduzione" (accoglienza) chiedono prima conferma. */
-    fun skip() {
+    /**
+     * "Salta" (in alto) e "Salta introduzione" (accoglienza) chiedono prima conferma, tranne quando
+     * l'introduzione è rivista con un accesso già fatto (iOS 4.1, richiesta dell'utente): allora il
+     * cerchio dei colori parte subito dal pulsante toccato (`center`). Rivista dall'accesso, o alla
+     * prima apertura, la conferma resta.
+     */
+    fun skip(center: Offset?) {
+        if (ui.onboardingReplay && (model.phase == Phase.signedIn || model.isCloud)) {
+            finish(center)
+            return
+        }
         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
         confirmingSkip = true
+    }
+
+    // L'orbita dell'account BCW si vede nel suo passaggio, senza account BCW e senza il modulo aperto.
+    val bcwSignedIn = model.isCloud || OnboardingDebug.bcwUser != null
+    val showsOrbit = current == Step.bcw && !bcwSignedIn && !orbit.hidden
+
+    /**
+     * Diametro dell'orbita sul telefono: la pagina sotto non deve scorrere, quindi l'orbita prende lo
+     * spazio lasciato da barra (56), margini della forma (8 + 8) e pagina, con un punto di scarto per gli
+     * arrotondamenti; al massimo il 38% dell'altezza e 330 dp. Sotto i 180 dp (schermi piccoli) la
+     * pagina scorre. Solo con le misure vere: un diametro provvisorio farebbe cambiare tutto subito dopo.
+     */
+    fun narrowOrbit(): Dp? {
+        if (!showsOrbit || bcwPageHeight <= 0.dp || column == DpSize.Zero) return null
+        val fit = column.height - 16.dp - bcwPageHeight - 1.dp
+        val d = maxOf(180.dp, minOf(column.width - 40.dp, (column.height + 56.dp) * 0.38f, 330.dp, fit))
+        return kotlin.math.floor(d.value).dp
     }
 
     BackHandler(enabled = index > 0) {
@@ -267,37 +321,79 @@ fun OnboardingScreen() {
     }
 
     val reduced = Theme.reducedMotion
+    // Barra e forma restano ferme in alto e il passaggio scorre sotto (iOS 4.1, richiesta dell'utente):
+    // come la barra delle pagine diventano `surface-container` quando il passaggio è scorso. Lo sfondo
+    // va dal bordo dello schermo (sotto la barra di stato) al fondo della forma.
+    var pageScrolled by remember { mutableStateOf(false) }
+    val reportScroll: (Boolean) -> Unit = remember { { pageScrolled = it } }
+    LaunchedEffect(current) { pageScrolled = false }
+    var boxTop by remember { mutableFloatStateOf(0f) }
+    var barBottom by remember { mutableFloatStateOf(0f) }
+    var heroBottom by remember { mutableFloatStateOf(0f) }
+    var wideLayout by remember { mutableStateOf(false) }
+    val headerBackground = animateColorAsState(
+        if (pageScrolled && !wideLayout) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "obHeader",
+    )
     // L'introduzione copre l'app: i tocchi non arrivano alle pagine sotto.
-    BoxWithConstraints(Modifier.fillMaxSize().background(Theme.scheme.surface).noRippleClickable {}.onGloballyPositioned { rootOnScreen = it.positionOnScreen() }) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Theme.scheme.surface)
+            .drawBehind {
+                val bottom = (if (typing) barBottom else maxOf(barBottom, heroBottom)) - boxTop
+                if (bottom > 0f) drawRect(headerBackground.value, size = androidx.compose.ui.geometry.Size(size.width, bottom))
+            }
+            .noRippleClickable {}
+            .onGloballyPositioned { rootOnScreen = it.positionOnScreen(); boxTop = it.boundsInRoot().top },
+    ) {
         val wide = maxWidth >= 840.dp
+        SideEffect { wideLayout = wide }
+        // Sugli schermi larghi e alti (tablet) tutte le funzioni dell'account BCW in elenco: c'è lo spazio.
+        val roomy = wide && maxHeight >= 640.dp
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             if (current != Step.welcome && current != Step.done) {
-                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp).onGloballyPositioned { barBottom = it.boundsInRoot().bottom }.padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     IconButton(onClick = {
                         if (current == Step.timetable && draft != null) { dir = -1; draft = null } else go(-1)
                     }) { Icon("arrowBack", contentDescription = "Indietro") }
                     val progress by animateFloatAsState(index.toFloat() / maxOf(1, steps.size - 1), Theme.motion.defaultSpatialSpec(), label = "obProgress")
                     LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f))
-                    TextButton(onClick = ::skip) { Text("Salta") }
+                    TextButton(onClick = { skip(topSkipCenter) }, modifier = Modifier.onGloballyPositioned { topSkipCenter = it.boundsInRoot().center }) { Text("Salta") }
                 }
-            } else Spacer(Modifier.height(56.dp))
+            } else Spacer(Modifier.height(56.dp).onGloballyPositioned { barBottom = it.boundsInRoot().bottom })
             val pageKey = if (current == Step.timetable && draft != null) "timetable-preview" else current.name
             val page = @Composable { key: String ->
-                StepContent(
-                    key = key, chosen = chosen, onChosen = { chosen = true }, draft = draft, onDraft = { dir = if (it != null) 1 else -1; draft = it },
-                    generation = generation, onGeneration = { generation = it }, onNext = { go(1) }, onFinish = ::finish, onSkip = ::skip,
-                )
+                // Solo il passaggio aperto dice se è scorso: quello che esce non conta più.
+                CompositionLocalProvider(LocalReportScroll provides if (key == pageKey) reportScroll else NO_SCROLL_REPORT) {
+                    StepContent(
+                        key = key, chosen = chosen, onChosen = { chosen = true }, draft = draft, onDraft = { dir = if (it != null) 1 else -1; draft = it },
+                        generation = generation, onGeneration = { generation = it }, onNext = { go(1) }, onFinish = ::finish, onSkip = ::skip,
+                        orbit = orbit, roomy = roomy, onBcwPageHeight = { if (!orbit.hidden) bcwPageHeight = it },
+                    )
+                }
             }
             if (wide) {
                 Row(Modifier.fillMaxSize().widthIn(max = 1100.dp).align(Alignment.CenterHorizontally).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { Hero(current, scale = 1.6f) }
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        // Sugli schermi larghi l'orbita riempie la colonna (al massimo 460 dp).
+                        val area = if (showsOrbit) maxOf(180.dp, minOf(maxWidth, maxHeight - 24.dp, 460.dp)) else null
+                        Hero(current, scale = 1.6f, orbit = orbit, orbitDiameter = area)
+                    }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         AnimatedContent(pageKey, transitionSpec = { Transitions.sharedAxisX(dir, reduced) }, label = "obPage") { page(it) }
                     }
                 }
             } else {
-                Column(Modifier.fillMaxSize().widthIn(max = 560.dp).align(Alignment.CenterHorizontally)) {
-                    if (!typing) Hero(current, scale = 1f)
+                Column(
+                    Modifier.fillMaxSize().widthIn(max = 560.dp).align(Alignment.CenterHorizontally)
+                        .onSizeChanged { column = with(density) { DpSize(it.width.toDp(), it.height.toDp()) } },
+                ) {
+                    if (!typing) {
+                        Box(Modifier.onGloballyPositioned { heroBottom = it.boundsInRoot().bottom }) {
+                            Hero(current, scale = 1f, orbit = orbit, orbitDiameter = narrowOrbit())
+                        }
+                    }
                     AnimatedContent(pageKey, transitionSpec = { Transitions.sharedAxisX(dir, reduced) }, label = "obPage", modifier = Modifier.weight(1f)) { page(it) }
                 }
             }
@@ -332,7 +428,7 @@ fun OnboardingScreen() {
 private fun StepContent(
     key: String, chosen: Boolean, onChosen: () -> Unit, draft: TimetableDraft?, onDraft: (TimetableDraft?) -> Unit,
     generation: GenerationSettings, onGeneration: (GenerationSettings) -> Unit, onNext: () -> Unit, onFinish: (Offset?) -> Unit,
-    onSkip: () -> Unit,
+    onSkip: (Offset?) -> Unit, orbit: BCWOrbitState, roomy: Boolean, onBcwPageHeight: (Dp) -> Unit,
 ) {
     when (key) {
         Step.welcome.name -> CenterPage(
@@ -340,7 +436,11 @@ private fun StepContent(
             "Better ClasseViVa: voti, compiti, orario e comunicazioni di Classeviva, in un'app fatta su misura per te.",
         ) { _ ->
             NextButton("Inizia", onClick = onNext)
-            TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Salta introduzione") }
+            var skipCenter by remember { mutableStateOf<Offset?>(null) }
+            TextButton(
+                onClick = { onSkip(skipCenter) },
+                modifier = Modifier.fillMaxWidth().height(48.dp).onGloballyPositioned { skipCenter = it.boundsInRoot().center },
+            ) { Text("Salta introduzione") }
         }
         Step.colors.name -> ColorsPage(chosen, onChosen, onNext)
         Step.appearance.name -> AppearancePage(onNext)
@@ -348,7 +448,7 @@ private fun StepContent(
         Step.features.name -> FeaturesPage(onNext)
         Step.notifications.name -> NotificationsPage(onNext)
         Step.classeviva.name -> ClassevivaPage(onNext)
-        Step.bcw.name -> BCWPage(onNext)
+        Step.bcw.name -> BCWPage(onNext, orbit, roomy, onBcwPageHeight)
         Step.timetable.name -> TimetableSetupPage(generation, onGeneration, onDraft, onNext)
         "timetable-preview" -> if (draft != null) TimetablePreviewPage(draft, onDraft, onNext)
         else -> DonePage(onFinish)
@@ -359,10 +459,27 @@ private fun StepContent(
 
 /** Titolo, spiegazione e contenuto che scorrono, con le azioni ferme in fondo. */
 @Composable
-private fun StepPage(title: String, subtitle: String, actions: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun StepPage(
+    title: String, subtitle: String, actions: @Composable ColumnScope.() -> Unit,
+    onNeededHeight: ((Dp) -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+) {
+    // Altezza di cui ha bisogno la pagina senza scorrere (contenuto e azioni), per chi la chiede.
+    val density = LocalDensity.current
+    var contentHeight by remember { mutableIntStateOf(0) }
+    var actionsHeight by remember { mutableIntStateOf(0) }
+    if (onNeededHeight != null && contentHeight > 0 && actionsHeight > 0) {
+        val needed = with(density) { (contentHeight + actionsHeight).toDp() }
+        LaunchedEffect(needed) { onNeededHeight(needed) }
+    }
+    val scroll = rememberScrollState()
+    val report = LocalReportScroll.current
+    val scrolled = scroll.canScrollBackward
+    LaunchedEffect(scrolled, report) { report(scrolled) }
     Column(Modifier.fillMaxSize()) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp),
+            // `wrapContentHeight`: con il `weight` il contenuto sarebbe alto almeno quanto lo spazio visibile.
+            Modifier.weight(1f).verticalScroll(scroll).wrapContentHeight(Alignment.Top).onSizeChanged { contentHeight = it.height }
+                .padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             // Titolo e spiegazione centrati, sotto la forma (iOS 4.1, richiesta dell'utente).
@@ -372,7 +489,10 @@ private fun StepPage(title: String, subtitle: String, actions: @Composable Colum
             }
             content()
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = actions)
+        Column(
+            Modifier.fillMaxWidth().onSizeChanged { actionsHeight = it.height }.padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), content = actions,
+        )
     }
 }
 
@@ -411,22 +531,48 @@ private fun NextButton(title: String = "Continua", enabled: Boolean = true, load
  * con l'icona al centro (nell'accoglienza il logo) e altre due forme più piccole attorno.
  */
 @Composable
-private fun Hero(step: Step, scale: Float) {
+private fun Hero(step: Step, scale: Float, orbit: BCWOrbitState? = null, orbitDiameter: Dp? = null) {
     val index = step.ordinal
     val side = if (index % 2 == 0) 1 else -1
     val big = step.size >= 190
     val a = if (big) Triple(0.56f * side, -0.42f, 0.24f) else Triple(0.62f * side, -0.42f, 0.3f)
     val b = if (big) Triple(-0.6f * side, 0.36f, 0.3f) else Triple(-0.66f * side, 0.34f, 0.38f)
-    val size by animateDpAsState((step.size * scale).dp, Theme.motion.slowSpatialSpec(), label = "heroSize")
-    val height by animateDpAsState(if (big) (step.size * scale * 1.3f).dp else (step.size * scale * 1.75f).dp, Theme.motion.slowSpatialSpec(), label = "heroHeight")
+    // Con l'orbita dell'account BCW la forma al centro ne è il 30% e le due forme piccole lasciano il
+    // posto alle orbite.
+    val orbiting = orbit != null && orbitDiameter != null
+    val sizeTarget = if (orbiting) kotlin.math.round(orbitDiameter!!.value * 0.3f).dp else (step.size * scale).dp
+    val heightTarget = when {
+        orbiting -> orbitDiameter!! + 16.dp
+        big -> (step.size * scale * 1.3f).dp
+        else -> (step.size * scale * 1.75f).dp
+    }
+    val size by animateDpAsState(sizeTarget, Theme.motion.slowSpatialSpec(), label = "heroSize")
+    val height by animateDpAsState(heightTarget, Theme.motion.slowSpatialSpec(), label = "heroHeight")
+    // L'ultimo diametro resta mentre l'orbita esce.
+    var lastDiameter by remember { mutableStateOf(orbitDiameter ?: 0.dp) }
+    if (orbitDiameter != null) lastDiameter = orbitDiameter
+    val diameter by animateDpAsState(lastDiameter, Theme.motion.defaultSpatialSpec(), label = "orbitDiameter")
     val reduced = Theme.reducedMotion
     val turn = rememberInfiniteTransition(label = "heroTurn")
     val angle by turn.animateFloat(0f, if (reduced) 0f else 360f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Restart), label = "angle")
     val s = Theme.scheme
     Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            orbiting,
+            enter = if (reduced) fadeIn() else fadeIn(Theme.motion.defaultEffectsSpec()) + scaleIn(Theme.motion.defaultSpatialSpec(), initialScale = 0.6f),
+            exit = if (reduced) fadeOut() else fadeOut(Theme.motion.fastEffectsSpec()) + scaleOut(Theme.motion.defaultSpatialSpec(), targetScale = 0.6f),
+        ) { if (orbit != null && diameter > 0.dp) BCWOrbit(diameter, orbit) }
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-            MorphShape(SATELLITES_A[index], s.tertiaryContainer, Modifier.offset { IntOffset((size * a.first).roundToPx(), (size * a.second).roundToPx()) }.size(size * a.third), -angle * 1.5f)
-            MorphShape(SATELLITES_B[index], s.secondaryContainer, Modifier.offset { IntOffset((size * b.first).roundToPx(), (size * b.second).roundToPx()) }.size(size * b.third), angle * 1.2f)
+            AnimatedVisibility(
+                !orbiting,
+                enter = if (reduced) fadeIn() else fadeIn(Theme.motion.defaultEffectsSpec()) + scaleIn(Theme.motion.defaultSpatialSpec(), initialScale = 0.3f),
+                exit = if (reduced) fadeOut() else fadeOut(Theme.motion.fastEffectsSpec()) + scaleOut(Theme.motion.defaultSpatialSpec(), targetScale = 0.3f),
+            ) {
+                Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                    MorphShape(SATELLITES_A[index], s.tertiaryContainer, Modifier.offset { IntOffset((size * a.first).roundToPx(), (size * a.second).roundToPx()) }.size(size * a.third), -angle * 1.5f)
+                    MorphShape(SATELLITES_B[index], s.secondaryContainer, Modifier.offset { IntOffset((size * b.first).roundToPx(), (size * b.second).roundToPx()) }.size(size * b.third), angle * 1.2f)
+                }
+            }
             MorphShape(step.shape, s.primaryContainer, Modifier.fillMaxSize(), angle)
             AnimatedContent(step.icon, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "heroCenter") { icon ->
                 if (icon == null) BCWLogo(height = size * 0.3f, stacked = true)
@@ -651,15 +797,38 @@ private fun DashboardPage(onNext: () -> Unit) {
         "È la prima cosa che vedi: i prossimi compiti, le verifiche e gli eventi. Si cambia anche dopo, in Impostazioni › Dashboard.",
         actions = { NextButton(onClick = onNext) },
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (m in DashboardMode.entries) {
-                PreviewChoice(
-                    if (m == DashboardMode.list) "Lista" else "Calendario", if (m == DashboardMode.list) "Vista compatta" else "Vista estesa",
-                    selected = mode == m, modifier = Modifier.weight(1f),
-                    onClick = { if (mode != m) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); p.set("dashboardMode", m.name) } },
-                ) { DashboardPreview(m) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (m in DashboardMode.entries) {
+                    PreviewChoice(
+                        if (m == DashboardMode.list) "Lista" else "Calendario", if (m == DashboardMode.list) "Vista compatta" else "Vista estesa",
+                        selected = mode == m, modifier = Modifier.weight(1f),
+                        onClick = { if (mode != m) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); p.set("dashboardMode", m.name) } },
+                    ) { DashboardPreview(m) }
+                }
+            }
+            // Il consiglio sotto la scelta (iOS 4.1, schema dell'utente): la Lista. iOS consiglia il
+            // Calendario sull'iPad, dove ha "Nei prossimi giorni" accanto; su Android quella vista non c'è.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (m in DashboardMode.entries) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (m == DashboardMode.list) RecommendationBadge("Consigliato")
+                    }
+                }
             }
         }
+    }
+}
+
+/** Il consiglio sotto una scelta: una pillola tonale piccola con il pollice in su. */
+@Composable
+private fun RecommendationBadge(title: String) {
+    Row(
+        Modifier.height(28.dp).clip(CircleShape).background(Theme.scheme.tertiaryContainer).padding(start = 10.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon("thumbsUp", size = 16.dp, tint = Theme.scheme.onTertiaryContainer)
+        Text(title, style = Theme.type.style(13, 600), color = Theme.scheme.onTertiaryContainer, maxLines = 1)
     }
 }
 
@@ -727,10 +896,27 @@ private fun FeaturesPage(onNext: () -> Unit) {
     val context = LocalContext.current
     val p = model.preferences
     val lockAvailable = Platform.lockAvailable(context)
+    val withPermission = rememberNotificationPermission()
     StepPage("Cosa ti serve?", "Puoi tenere tutto così com'è: ogni scelta si cambia in Impostazioni.", actions = { NextButton(onClick = onNext) }) {
         ListGroup(header = "Orario") {
-            item { ToggleRow("Scheda Orario", p.showsTimetableTab, { p.set("showsTimetableTab", it) }, icon = "timetable", subtitle = "Il tuo orario settimanale, tra Dashboard e Voti") }
-            item { ToggleRow("Verifiche nell'orario", p.timetableShowsTests, { p.set("timetableShowsTests", it) }, icon = "test", subtitle = "Segna nella lista le verifiche di Classeviva") }
+            item {
+                ToggleRow("Scheda Orario", p.showsTimetableTab, { on ->
+                    p.set("showsTimetableTab", on)
+                    com.bcw.classeviva.platform.LiveUpdates.refresh(context)
+                }, icon = "timetable", subtitle = "Il tuo orario settimanale, tra Dashboard e Voti")
+            }
+            // Senza la scheda Orario le due voci sotto sono spente e grigie (iOS 4.1, richiesta dell'utente).
+            val timetable = p.showsTimetableTab
+            item {
+                ToggleRow("Lezione in corso", p.liveUpdates && timetable, { on ->
+                    val apply = {
+                        p.set("liveUpdates", on)
+                        com.bcw.classeviva.platform.LiveUpdates.refresh(context)
+                    }
+                    if (on) withPermission(apply) else apply()
+                }, icon = "lockClock", subtitle = "Nelle notifiche e nella schermata di blocco", enabled = timetable)
+            }
+            item { ToggleRow("Verifiche nell'orario", p.timetableShowsTests, { p.set("timetableShowsTests", it) }, icon = "test", subtitle = "Segna nella lista le verifiche di Classeviva", enabled = timetable) }
         }
         ListGroup(header = "Sicurezza") {
             item {
@@ -791,6 +977,13 @@ private fun NotificationsPage(onNext: () -> Unit) {
                     if (on) withPermission { p.set("homeworkReminders", true); model.rescheduleReminders() }
                     else { p.set("homeworkReminders", false); model.rescheduleReminders() }
                 }, icon = "bell", subtitle = "La sera prima di compiti e verifiche")
+            }
+            // L'orario direttamente qui (iOS 4.1, richiesta dell'utente), come in Impostazioni › Notifiche ›
+            // Promemoria: sempre al suo posto, spento e grigio finché i promemoria sono spenti.
+            item {
+                ListRow("Orario", leading = { FormIcon("clock") }, enabled = p.homeworkReminders, trailing = {
+                    SelectButton((14..22).map { it to "$it:00" }, p.reminderHour, { p.set("reminderHour", it); model.rescheduleReminders() }, enabled = p.homeworkReminders)
+                })
             }
         }
     }
@@ -1086,16 +1279,28 @@ private fun CardDecoration(index: Int, large: Boolean, modifier: Modifier) {
 // MARK: - Account BCW
 
 /**
- * L'account BCW, facoltativo: a cosa serve, e crearlo o accedere. Chi è già dentro (schema dell'utente,
- * iOS 4.1) vede l'account in grande, "Rivedi impostazioni" (account e voci da sincronizzare, come in
- * Impostazioni › Account) e l'uscita.
+ * L'account BCW, facoltativo: a cosa serve, e crearlo o accedere. Le funzioni girano attorno alla nuvola
+ * in cima (`BCWOrbit`, iOS 4.1, richiesta dell'utente) e qui c'è la spiegazione di quella scelta; sugli
+ * schermi larghi e alti tutte le funzioni in elenco. Chi è già dentro (schema dell'utente, iOS 4.1) vede
+ * l'account in grande, "Rivedi impostazioni" (account e voci da sincronizzare, come in Impostazioni ›
+ * Account) e l'uscita.
  */
 @Composable
-private fun BCWPage(onNext: () -> Unit) {
+private fun BCWPage(onNext: () -> Unit, orbit: BCWOrbitState, roomy: Boolean, onPageHeight: (Dp) -> Unit) {
     val model = LocalModel.current
     val ui = LocalUi.current
     var choice by rememberSaveable { mutableStateOf("none") }
     var reviewing by remember { mutableStateOf(false) }
+    // L'orbita si vede senza il modulo aperto.
+    LaunchedEffect(choice) { orbit.hidden = choice != "none" }
+    // Finché non si tocca nulla le funzioni si alternano da sole (non con le animazioni ridotte). L'attesa
+    // riparte a ogni cambio, come la pillola dei puntini che si riempie.
+    val cycles = choice == "none" && !orbit.userPicked && autoAdvanceAllowed && !model.isCloud && OnboardingDebug.bcwUser == null
+    LaunchedEffect(orbit.selected, cycles) {
+        if (!cycles) return@LaunchedEffect
+        delay(BCWOrbitState.INTERVAL_MS)
+        orbit.show(orbit.selected.next, forward = true, byUser = false)
+    }
     val subtitle = "È facoltativo. Con un nome utente e una password ritrovi tutto su ogni dispositivo, anche nell'app per iPhone e iPad e sul web."
     // Nelle prove (solo build di prova) l'account BCW finto di `OnboardingDebug`.
     val previewUser = OnboardingDebug.bcwUser
@@ -1124,7 +1329,7 @@ private fun BCWPage(onNext: () -> Unit) {
         return
     }
     if (choice == "none") {
-        StepPage("Vuoi un account BCW?", subtitle, actions = {
+        StepPage("Crea un account BCW", subtitle, onNeededHeight = onPageHeight, actions = {
             Button(onClick = { choice = "create" }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Icon("userPlus", size = 20.dp)
                 Text("Crea un account BCW", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
@@ -1134,11 +1339,7 @@ private fun BCWPage(onNext: () -> Unit) {
                 TextButton(onClick = onNext, modifier = Modifier.weight(1f).height(48.dp)) { Text("No, grazie") }
             }
         }) {
-            ListGroup {
-                item { ListRow("Tutti i tuoi account insieme", subtitle = "Più account Classeviva, un solo accesso", leading = { FormIcon("users") }) }
-                item { ListRow("Orario e impostazioni ovunque", subtitle = "Nell'app per iPhone e iPad e nel browser", leading = { FormIcon("timetable") }) }
-                item { ListRow("Credenziali cifrate", subtitle = "Salvate cifrate sul server di BCW", leading = { FormIcon("lock") }) }
-            }
+            if (roomy) BCWFeatureList(orbit, autoAdvance = cycles) else BCWFeatureCard(orbit, autoAdvance = cycles)
         }
         return
     }

@@ -216,6 +216,16 @@ class AppUiTest {
         click("Prova la demo")
         settle(3000)
         shot("onboarding-08-bcw")
+        // 4.1: "Crea un account BCW" con le funzioni che girano attorno alla nuvola; toccando la card si
+        // passa alla funzione dopo e l'alternanza si ferma.
+        check(rule.onAllNodesWithText("Crea un account BCW").fetchSemanticsNodes().size >= 2) { "Manca il titolo «Crea un account BCW»" }
+        check(rule.onAllNodesWithText("Vuoi un account BCW?").fetchSemanticsNodes().isEmpty()) { "C'è ancora «Vuoi un account BCW?»" }
+        check(rule.onAllNodesWithText("Tocca le icone per saperne di più").fetchSemanticsNodes().isNotEmpty()) { "Manca la card delle funzioni" }
+        val shown = com.bcw.classeviva.ui.screens.onboarding.BCWFeature.entries.first { rule.onAllNodesWithText(it.title).fetchSemanticsNodes().isNotEmpty() }
+        click(shown.title)
+        settle(800)
+        shot("onboarding-08b-bcw-next")
+        check(rule.onAllNodesWithText(shown.next.title).fetchSemanticsNodes().isNotEmpty()) { "Toccando la card non si passa alla funzione dopo" }
         click("No, grazie")
         shot("onboarding-09-timetable")
         click("Crea l'anteprima")
@@ -351,6 +361,29 @@ class AppUiTest {
         settle(2000)
         shot("onboarding-replay-after-colors")
         check(!rule.activity.isFinishing)
+    }
+
+    /** 4.1: rivedendo l'introduzione con un accesso fatto, "Salta" chiude subito, senza conferma. */
+    @Test
+    fun onboardingReplaySkip() {
+        startDemo()
+        rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+        settle()
+        clickDescription("Impostazioni")
+        settle()
+        click("Generale")
+        waitForText("Sicurezza")
+        rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(5)
+        settle()
+        click("Rivedi l'introduzione")
+        settle(2500)
+        click("Inizia")
+        settle()
+        click("Salta")
+        settle(1500)
+        check(rule.onAllNodesWithText("Saltare l'introduzione?").fetchSemanticsNodes().isEmpty()) { "«Salta» chiede ancora conferma rivedendo l'introduzione" }
+        check(rule.onAllNodesWithText("Inizia").fetchSemanticsNodes().isEmpty() && rule.onAllNodesWithText("Continua").fetchSemanticsNodes().isEmpty()) { "L'introduzione non si è chiusa" }
+        shot("onboarding-replay-skip")
     }
 
     /** 4.1: Impostazioni › Notifiche (novità in alto, privacy) e la sottopagina Promemoria con l'anteprima. */
@@ -513,15 +546,19 @@ class AppUiTest {
     fun releaseNotesDark() {
         val installed = com.bcw.classeviva.data.versionParts(com.bcw.classeviva.BuildConfig.VERSION_NAME).joinToString(".")
         val body = "# BCW v$installed\n\nAggiornamento alla **$installed** (`v$installed`).\n\n> BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.\n\n## Cosa cambia\n\n**Introduzione**\n- Nuovo passaggio delle notifiche\n- «Sei già dentro» per gli account\n\n[Pagina su GitHub](https://github.com/kubos5/BCW-android)"
-        val json = kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.buildJsonObject {
-            put("tag_name", kotlinx.serialization.json.JsonPrimitive("v$installed"))
-            put("body", kotlinx.serialization.json.JsonPrimitive(body))
+        fun release(tag: String, date: String, text: String) = kotlinx.serialization.json.buildJsonObject {
+            put("tag_name", kotlinx.serialization.json.JsonPrimitive(tag))
+            put("body", kotlinx.serialization.json.JsonPrimitive(text))
             put("html_url", kotlinx.serialization.json.JsonPrimitive("https://github.com/kubos5/BCW-android"))
-            put("published_at", kotlinx.serialization.json.JsonPrimitive("2026-11-29T18:00:00Z"))
+            put("published_at", kotlinx.serialization.json.JsonPrimitive(date))
             put("draft", kotlinx.serialization.json.JsonPrimitive(false))
             put("prerelease", kotlinx.serialization.json.JsonPrimitive(false))
             put("assets", kotlinx.serialization.json.JsonArray(emptyList()))
-        }))
+        }
+        val json = kotlinx.serialization.json.JsonArray(listOf(
+            release("v9.9", "2026-12-20T10:00:00Z", "# BCW v9.9\n\nUna versione di prova più recente.\n\n## Cosa cambia\n\n**Orario**\n- Con una voce\n- E un'altra"),
+            release("v$installed", "2026-11-29T18:00:00Z", body),
+        ))
         val file = File(rule.activity.cacheDir, "releases.json").apply { writeText(json.toString()) }
         File(rule.activity.filesDir, "update-endpoint.txt").writeText(file.toURI().toString())
         try {
@@ -538,6 +575,14 @@ class AppUiTest {
             waitForText("Novità di BCW $installed")
             settle(1500)
             shot("release-notes-dark")
+            click("Continua")
+            settle(1000)
+            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(2)
+            settle()
+            click("Cerca aggiornamenti")
+            waitForText("È disponibile BCW 9.9")
+            settle(1500)
+            shot("release-update-dark")
         } finally {
             File(rule.activity.filesDir, "update-endpoint.txt").delete()
         }
