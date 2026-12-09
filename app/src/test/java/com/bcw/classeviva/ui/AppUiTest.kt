@@ -3,6 +3,12 @@ package com.bcw.classeviva.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -869,6 +875,36 @@ class AppUiTest {
         click("Mostra in Orario")
         settle()
         shot("link-05-timetable-day")
+    }
+
+    /**
+     * Barre e anelli ondulati (`WaveRamp`, iOS 4.1): dritti finché la parte piena è più corta di una
+     * lunghezza d'onda, poi l'onda cresce fino a 1,5 lunghezze d'onda; ondulati anche pieni.
+     */
+    @Test
+    fun waveRamp() {
+        settle(3000)
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                com.bcw.classeviva.ui.theme.BCWTheme(com.bcw.classeviva.ui.theme.ThemeSettings.from(model.preferences)) {
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier.fillMaxSize().background(com.bcw.classeviva.ui.theme.Theme.scheme.surface).padding(24.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp),
+                    ) {
+                        for (v in listOf(0.05f, 0.15f, 0.3f, 0.5f, 0.75f, 1f)) {
+                            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp)) {
+                                com.bcw.classeviva.ui.components.WavyProgress(v, androidx.compose.ui.Modifier.width(44.dp))
+                                com.bcw.classeviva.ui.components.WavyProgress(v, androidx.compose.ui.Modifier.width(280.dp))
+                            }
+                        }
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                            for (avg in listOf(0.4, 0.9, 1.6, 6.0, 10.0)) com.bcw.classeviva.ui.components.AverageRing(avg, size = 68.dp, lineWidth = 7.dp)
+                        }
+                    }
+                }
+            }
+        }
+        shot("wave-ramp", wait = 2500)
     }
 
     @Test

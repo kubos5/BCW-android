@@ -1,5 +1,7 @@
 package com.bcw.classeviva.ui.components
 
+import kotlin.math.PI
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -400,12 +402,41 @@ fun SegmentedSection(
 
 // MARK: - Avanzamento
 
-/** Barra di avanzamento lineare e ondulata di M3 Expressive. */
+/**
+ * Quanto è ondulata una barra d'avanzamento (0…1) secondo la lunghezza della parte piena (iOS 4.1,
+ * richiesta dell'utente): dritta fino a una lunghezza d'onda, poi l'onda cresce senza scatti fino
+ * all'ampiezza piena a 1,5 lunghezze d'onda. Per gli anelli conta la lunghezza dell'arco. Dipende solo
+ * dalla lunghezza: mentre la barra si allunga con la molla l'onda cresce con lei. Anche nei widget.
+ */
+object WaveRamp {
+    fun scale(length: Float, wavelength: Float): Float {
+        if (wavelength <= 0f) return 1f
+        val t = ((length - wavelength) / (wavelength * 0.5f)).coerceIn(0f, 1f)
+        return t * t * (3 - 2 * t)
+    }
+}
+
+/**
+ * Barra di avanzamento lineare e ondulata di M3 Expressive: dritta finché la parte piena è corta
+ * ([WaveRamp]), ondulata anche piena (come su iOS; quella di M3 si appiattiva sopra il 95%).
+ */
 @Composable
 fun WavyProgress(value: Float, modifier: Modifier = Modifier, color: Color = Theme.scheme.primary, trackColor: Color = Theme.scheme.secondaryContainer) {
     val p = value.coerceIn(0f, 1f)
     val animated by animateFloatAsState(p, Theme.motion.defaultSpatialSpec(), label = "progress")
-    LinearWavyProgressIndicator(progress = { animated }, modifier = modifier, color = color, trackColor = trackColor)
+    // 20 dp come su iOS (e come l'onda indeterminata di M3): con i 40 dp di serie le barre corte
+    // (44 dp nelle sezioni della Dashboard) restavano quasi dritte anche piene.
+    val wavelength = 20.dp
+    val wavelengthPx = with(LocalDensity.current) { wavelength.toPx() }
+    // Letta solo nel disegno: cambiare larghezza non ricompone.
+    val width = remember { floatArrayOf(0f) }
+    LinearWavyProgressIndicator(
+        progress = { animated },
+        modifier = modifier.onSizeChanged { width[0] = it.width.toFloat() },
+        color = color, trackColor = trackColor,
+        amplitude = { progress -> WaveRamp.scale(progress * width[0], wavelengthPx) },
+        wavelength = wavelength,
+    )
 }
 
 /** Anello che si riempie in proporzione alla media (su 10), ondulato, con la media al centro. */
@@ -416,12 +447,16 @@ fun AverageRing(value: Double?, size: Dp = 120.dp, lineWidth: Dp = 10.dp, showsL
     val animated by animateFloatAsState(p, Theme.motion.slowSpatialSpec(), label = "ring")
     val density = LocalDensity.current
     val stroke = with(density) { Stroke(width = lineWidth.toPx(), cap = StrokeCap.Round) }
+    val wavelength = maxOf(16.dp, size / 4)
+    val wavelengthPx = with(density) { wavelength.toPx() }
+    val circumference = with(density) { ((size - lineWidth) / 2).toPx() } * 2 * PI.toFloat()
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         CircularWavyProgressIndicator(
             progress = { animated }, modifier = Modifier.size(size), color = ts.color, trackColor = ts.container,
             stroke = stroke, trackStroke = stroke, gapSize = lineWidth * 0.6f,
-            amplitude = if (size >= 60.dp) WavyProgressIndicatorDefaults.indicatorAmplitude else { _ -> 0f },
-            wavelength = if (size >= 60.dp) maxOf(16.dp, size / 4) else WavyProgressIndicatorDefaults.CircularWavelength,
+            // Ondulato da 60 dp in su, con l'onda che cresce con la lunghezza dell'arco (`WaveRamp`).
+            amplitude = if (size >= 60.dp) { progress -> WaveRamp.scale(progress * circumference, wavelengthPx) } else { _ -> 0f },
+            wavelength = if (size >= 60.dp) wavelength else WavyProgressIndicatorDefaults.CircularWavelength,
         )
         if (showsLabel) Text(GradeFormat.average(value), style = Theme.type.numeral(size.value * 0.25f), color = Theme.scheme.onSurface)
     }
