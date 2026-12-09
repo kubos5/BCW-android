@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -818,7 +819,8 @@ class AppUiTest {
         rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://orario?giorno=$day")) }
         settle()
         shot("tt-08-list-day")
-        text(lesson.displayTitle).performClick()
+        // Nei gruppi di ore uguali ogni ora è un pulsante con la sua descrizione (il titolo è uno solo).
+        rule.onAllNodes((hasText(lesson.displayTitle, substring = true) or hasContentDescription(lesson.displayTitle, substring = true)) and hasClickAction()).onFirst().performClick()
         settle()
         shot("tt-09-detail")
         clickDescription("Modifica")

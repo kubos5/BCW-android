@@ -670,7 +670,10 @@ private fun DayList(
                         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                             clusters.forEachIndexed { index, cluster ->
                                 val shape = runShape(index == 0, index == clusters.lastIndex, content.isDraft)
-                                if (cluster.columns == 1) {
+                                if (cluster.columns == 1 && cluster.blocks[0].block.entries.size > 1) {
+                                    // Più ore uguali di seguito: una card sola con gli orari a sinistra (iOS 4.1).
+                                    EntryGroupCard(cluster.blocks[0].block.entries, content, now, shape, onOpen, onEdit, onSeries)
+                                } else if (cluster.columns == 1) {
                                     BlockCard(cluster.blocks[0].block, content, now, compact = false, shape = shape, onOpen, onEdit, onSeries)
                                 } else {
                                     // Eventi contemporanei: uno accanto all'altro.
@@ -791,8 +794,9 @@ private fun LiveUpdateToggle(color: Color) {
 }
 
 /** Menu tenendo premuto un evento: modifica, duplica, colora la giornata, elimina. */
+/** Menu di un evento (tenendolo premuto); `header` scrive in cima l'ora scelta (gruppi di ore uguali). */
 @Composable
-private fun EntryMenu(expanded: Boolean, onDismiss: () -> Unit, entry: TimetableEntry, onEdit: (TimetableEntry) -> Unit, onSeries: (Int) -> Unit) {
+internal fun EntryMenu(expanded: Boolean, onDismiss: () -> Unit, entry: TimetableEntry, onEdit: (TimetableEntry) -> Unit, onSeries: (Int) -> Unit, header: String? = null) {
     val ui = LocalUi.current
     val store = LocalModel.current.timetable
     BCWMenu(expanded, onDismiss, listOf(
@@ -801,7 +805,7 @@ private fun EntryMenu(expanded: Boolean, onDismiss: () -> Unit, entry: Timetable
         MenuItem("Colora la giornata…", "palette") { onSeries(entry.weekday) },
         null,
         MenuItem("Elimina", "trash", destructive = true) { deleteEntryDialog(ui, store, entry) },
-    ))
+    ), sections = if (header != null) mapOf(0 to header) else emptyMap())
 }
 
 /**
