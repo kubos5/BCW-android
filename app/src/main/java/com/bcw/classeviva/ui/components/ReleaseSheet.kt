@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -138,8 +136,8 @@ private fun ReleaseSheetLayout(
         release.publishedAt?.let { add("Pubblicata il ${Fmt.dayMonthYear(it.toLocalDate())}") }
     }.joinToString(" · ")
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Theme.scheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    BCWModalSheet(onDismissRequest = onDismiss, state = state) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(
                 Modifier.weight(1f, fill = false).widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 20.dp),

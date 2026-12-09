@@ -1,5 +1,6 @@
 package com.bcw.classeviva.ui.screens.login
 
+import com.bcw.classeviva.ui.components.BCWModalSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -30,7 +31,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -328,8 +328,8 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
 fun CloudLoginDialog(register: Boolean, onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var reg by remember { mutableStateOf(register) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Theme.scheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).imePadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    BCWModalSheet(onDismissRequest = onDismiss, state = state) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             BCWLogo(height = 36.dp, stacked = true)
             Text(if (reg) "Crea un account BCW" else "Accedi con un account BCW", style = Theme.type.style(20, 500, rounded = true), color = Theme.scheme.onSurface)
             CloudForm(reg, { reg = !reg }, compact = false, onDone = onDismiss)
@@ -341,8 +341,8 @@ fun CloudLoginDialog(register: Boolean, onDismiss: () -> Unit) {
 @Composable
 fun AddAccountSheet(onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Theme.scheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).imePadding()) {
+    BCWModalSheet(onDismissRequest = onDismiss, state = state) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             LoginContent(adding = true, onDone = onDismiss)
         }
     }

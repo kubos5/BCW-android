@@ -115,15 +115,33 @@ class AppUiTest {
     }
 
     @Suppress("UNCHECKED_CAST")
+    private fun rootViews(): List<View> {
+        val global = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)!!
+        val names = global.javaClass.getMethod("getViewRootNames").invoke(global) as Array<String>
+        return names.mapNotNull { global.javaClass.getMethod("getRootView", String::class.java).invoke(global, it) as? View }
+    }
+
+    /**
+     * Barre di sistema finte (in Robolectric sono alte 0): servono per vedere come si comportano
+     * fogli e pagine con la barra di stato e quella di navigazione di un telefono vero.
+     */
+    private fun fakeSystemBars(topDp: Int = 40, bottomDp: Int = 24) {
+        rule.runOnUiThread {
+            val d = rule.activity.resources.displayMetrics.density
+            val insets = androidx.core.view.WindowInsetsCompat.Builder()
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, (topDp * d).toInt(), 0, 0))
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, (bottomDp * d).toInt()))
+                .build().toWindowInsets()!!
+            for (view in rootViews()) view.dispatchApplyWindowInsets(insets)
+        }
+    }
+
     private fun capture(): Bitmap {
         val decor = rule.activity.window.decorView
         val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         rule.runOnUiThread {
-            val global = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)!!
-            val names = global.javaClass.getMethod("getViewRootNames").invoke(global) as Array<String>
-            for (n in names) {
-                val view = global.javaClass.getMethod("getRootView", String::class.java).invoke(global, n) as? View ?: continue
+            for (view in rootViews()) {
                 val location = IntArray(2)
                 view.getLocationOnScreen(location)
                 canvas.save()
@@ -922,6 +940,51 @@ class AppUiTest {
         click("Mostra in Orario")
         settle()
         shot("link-05-timetable-day")
+    }
+
+    /**
+     * Trascinamento di un foglio a tutto schermo (dettaglio di un evento) fotogramma per fotogramma:
+     * il foglio deve seguire il dito senza sparire o saltare. Salva i fotogrammi in `sheetdrag-NN`.
+     */
+    @Test
+    fun sheetDragFrames() {
+        startDemo()
+        rule.onNode(hasText("Orario") and hasClickAction()).performClick()
+        settle()
+        openFabMenu()
+        click("Genera dalle lezioni")
+        click("Crea l'anteprima")
+        waitForText("Anteprima dell'orario")
+        click("Applica")
+        settle()
+        val lesson = model.timetable.timetable.entries.first { !it.isBreak }
+        val day = (1L..7L).map { java.time.LocalDate.now().plusDays(it) }.first { it.dayOfWeek.value == lesson.weekday }
+        rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://orario?giorno=$day&evento=${lesson.id}")) }
+        waitFor("dettaglio dell'evento") { rule.onAllNodesWithContentDescription("Modifica").fetchSemanticsNodes().isNotEmpty() }
+        fakeSystemBars()
+        settle(1500)
+        shot("sheetdrag-00")
+        rule.mainClock.autoAdvance = false
+        val handle = rule.onAllNodesWithText("Fine").onFirst()
+        val positions = mutableListOf(handle.fetchSemanticsNode().positionInRoot.y)
+        handle.performTouchInput { down(center) }
+        var frame = 1
+        fun grab() {
+            rule.mainClock.advanceTimeByFrame()
+            positions += handle.fetchSemanticsNode().positionInRoot.y
+            save(capture(), "sheetdrag-%02d".format(frame++))
+        }
+        repeat(12) {
+            handle.performTouchInput { moveBy(Offset(0f, 40f)) }
+            grab()
+        }
+        repeat(6) {
+            handle.performTouchInput { moveBy(Offset(0f, -40f)) }
+            grab()
+        }
+        handle.performTouchInput { up() }
+        repeat(18) { grab() }
+        println("sheetdrag Fine y: " + positions.joinToString { it.toInt().toString() })
     }
 
     /**
