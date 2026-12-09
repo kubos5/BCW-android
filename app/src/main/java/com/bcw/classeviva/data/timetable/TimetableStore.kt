@@ -93,16 +93,43 @@ class TimetableStore(private val root: File) {
         draft = null
         saveError = null
         var loaded = Timetable()
+        var stored = false
         if (newOwner != null) {
             runCatching {
                 val f = documentFile(newOwner)
-                if (f.exists()) parseJson(f.readText())?.let { loaded = decodeTimetable(it) }
+                if (f.exists()) parseJson(f.readText())?.let {
+                    loaded = decodeTimetable(it)
+                    stored = true
+                }
             }
         }
         timetable = loaded
+        // Aggiornando alla 4.1 (come iOS): chi non aveva mai toccato le regole delle verifiche nascoste
+        // riceve quelle nuove, con le verifiche senza lezione nascoste. Senza orario salvato le regole
+        // nuove valgono già: l'account viene solo segnato.
+        if (newOwner != null && markTestRuleDefaults41(newOwner) && stored && loaded.testRules == TestRules.none) {
+            timetable = loaded.copy(testRules = TestRules())
+            save()
+        }
         reindex()
         removeUnreferencedFiles()
         if (switched) onChanged?.invoke()
+    }
+
+    /**
+     * Una volta per account (`testRuleDefaults41` di iOS): `true` la prima volta. Un orario della 4.0
+     * salvava sempre `unmatched: false`, quindi "mai toccate" = uguali a `TestRules.none`; un account
+     * senza orario viene segnato subito, così "Elimina tutte le regole" fatto dopo non torna indietro.
+     */
+    private fun markTestRuleDefaults41(owner: String): Boolean {
+        val file = File(root, "timetable/test-rules-41.txt")
+        val done = runCatching { file.readLines().filter { it.isNotBlank() }.toMutableSet() }.getOrDefault(mutableSetOf())
+        if (!done.add(safeName(owner))) return false
+        runCatching {
+            file.parentFile?.mkdirs()
+            file.writeText(done.sorted().joinToString("\n"))
+        }
+        return true
     }
 
     /** Cancella del tutto l'orario di un proprietario (es. quello della demo). */
