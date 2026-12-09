@@ -40,8 +40,6 @@ interface PlatformHooks {
     fun notify(title: String, body: String, tag: String, channel: String)
     fun rescheduleReminders(plan: List<ReminderPlanItem>)
     fun dataChanged()
-    /** L'orario è cambiato (`TimetableStore.onChanged`): l'unico momento in cui va all'orologio. */
-    fun timetableChanged() {}
 }
 
 data class ReminderPlanItem(val id: String, val fireAt: LocalDateTime, val title: String, val body: String)
@@ -152,11 +150,10 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             gradeBookCache = null
             hooks?.dataChanged()
         }
-        timetable.onSaved = { owner ->
-            sync.timetableChanged(owner)
-            hooks?.dataChanged()
-        }
-        timetable.onChanged = { hooks?.timetableChanged() }
+        timetable.onSaved = { owner -> sync.timetableChanged(owner) }
+        // Widget e notifica "Orario di oggi" seguono ogni cambio dell'orario mostrato, anche quello
+        // arrivato dall'account BCW (prima si ridisegnavano solo dopo un salvataggio su questo telefono).
+        timetable.onChanged = { hooks?.dataChanged() }
         timetable.remoteFile = { owner, name -> sync.fetchFile(owner, name) }
     }
 

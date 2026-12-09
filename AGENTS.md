@@ -66,16 +66,6 @@ app/src/main/java/com/bcw/classeviva/
 └── util/                 Dates.kt (orologio sostituibile nei test), Json.kt, Text.kt
 ```
 
-Il modulo `:wear` (app Wear OS, Kotlin e Compose Wear Material 3) ha la stessa struttura in piccolo:
-
-```
-wear/src/main/java/com/bcw/classeviva/wear/
-├── MainActivity.kt          Unica attività: carica i dati, chiede l'orario al telefono
-├── data/                    WatchPayload.kt (payload dal telefono), WatchData.kt (persistenza), Schedule.kt (lezione in corso e prossima), DemoSchedule.kt (orario di esempio)
-├── sync/WatchSyncService.kt Riceve l'orario dalla Data Layer di Wear OS
-└── ui/                      WearApp.kt (hero a tutto schermo + "Tutto l'orario"), theme/ (ColorEngine e tema Wear)
-```
-
 ### 3.2 Flusso dei dati
 
 1. `Api.kt` parla con Classeviva attraverso un `Transport`. In modalità demo il trasporto è `DemoTransport` (`Demo.kt`) e nessuna richiesta esce dal telefono.
@@ -84,7 +74,6 @@ wear/src/main/java/com/bcw/classeviva/wear/
 4. Dopo ogni aggiornamento `AppModel` alimenta anche widget, promemoria, notifiche delle novità e notifica "Orario di oggi".
 5. Con un account BCW, `CloudSync` unisce a tre vie le impostazioni elencate in `SYNCED_PREFERENCES` e l'orario di ogni account (vince il lato cambiato; se cambiano entrambi vince questo dispositivo; la prima volta il server).
 6. Il cambio di sessione (altro account, demo) sfuma l'interfaccia, cambia i dati mentre non si vede e la fa riapparire quando i dati ci sono (al massimo 3 secondi).
-7. L'orologio (modulo `:wear`) riceve l'orario dall'app del telefono tramite la Data Layer di Wear OS: il telefono mette un payload compatto (`/bcw/timetable`, versione 3: le lezioni senza note e allegati, con i colori già risolti, la palette delle materie, i ruoli di Material 3 del tema del telefono chiaro e scuro, compresi colori del sistema e contrasto, e `dark`, il tema in uso sul telefono, che l'orologio segue con "Automatico"). Per ridurre lavoro e batteria il telefono lo manda solo quando l'orario cambia davvero (`TimetableStore.onChanged`: salvataggio, orario arrivato dal server, cambio di account; non all'avvio né a ogni aggiornamento dei dati), da Impostazioni › Smartwatch ("Invia l'orario ora" e le scelte di aspetto dell'orologio) e quando l'orologio lo chiede aprendo BCW e risponde alla richiesta `/bcw/request` dell'orologio (`WearSync.kt`, `WearSyncService.kt`, `WatchSyncService.kt`). Il payload è un formato interno ad Android: non tocca i formati condivisi con iOS e web. Fino al primo arrivo l'orologio mostra un orario di esempio con il marchio "DEMO".
 
 ### 3.3 API Classeviva
 
@@ -160,21 +149,16 @@ Material 3 Expressive come sul web: stessi colori generati da un accento (predef
 Requisiti: JDK 17, Android SDK 36, Android Studio o solo la riga di comando. Minimo Android 8.0 (API 26); i Live Update richiedono Android 16.
 
 ```bash
-./gradlew :app:compileDebugKotlin     # compila l'app del telefono
-./gradlew :wear:compileDebugKotlin    # compila l'app Wear OS
-./gradlew :app:testDebugUnitTest      # prove dell'app del telefono
-./gradlew :wear:testDebugUnitTest     # prove dell'app Wear OS
+./gradlew :app:compileDebugKotlin     # compila l'app
+./gradlew :app:testDebugUnitTest      # prove automatiche
 ./gradlew :app:assembleDebug          # APK di debug
 ./gradlew :app:installDebug           # installa su telefono o emulatore
-./gradlew :wear:installDebug          # installa su orologio o emulatore Wear
 ./gradlew launchDebug                 # installa e avvia (serve sdk.dir in local.properties)
 ```
 
 La build debug ha ID `com.bcw.classeviva.debug`; la release `com.bcw.classeviva`. Per provare a mano usa "Prova la demo" (nessun account necessario).
 
-Le prestazioni (apertura, animazioni, cambio scheda) si giudicano sulla release, non sulla debug: la debug è `debuggable` e senza R8, e con Compose è 3-4 volte più lenta (misurato il 19/11/2026 sul Galaxy S24 Ultra: apertura a freddo circa 800 ms in debug, circa 200 ms in release, con lo stesso codice). La release è firmata con la chiave di debug, quindi si installa anche da Android Studio scegliendo la variante `release`. All'avvio non mettere lavoro pesante sul thread principale: i colori del tema si generano in background (`BCWApplication`) e l'invio all'orologio gira sempre in background (`WearSync`). Le schede principali aperte restano composte e quelle non ancora aperte si preparano da nascoste un secondo dopo l'avvio (`TabsContent` in `Shell.kt`): cambiare scheda non le ricostruisce.
-
-L'app Wear OS è un modulo `:wear` separato: stesso `applicationId` (serve alla Data Layer di Wear OS), `minSdk 30` (Wear OS 3) e Wear Compose Material 3. La sincronizzazione con il telefono non è provabile end-to-end su emulatore senza un telefono abbinato: con `adb shell run-as com.bcw.classeviva.debug` si può scrivere a mano il payload in `shared_prefs/bcw.wear.xml` per provare l'interfaccia.
+Le prestazioni (apertura, animazioni, cambio scheda) si giudicano sulla release, non sulla debug: la debug è `debuggable` e senza R8, e con Compose è 3-4 volte più lenta (misurato il 19/11/2026 sul Galaxy S24 Ultra: apertura a freddo circa 800 ms in debug, circa 200 ms in release, con lo stesso codice). La release è firmata con la chiave di debug, quindi si installa anche da Android Studio scegliendo la variante `release`. All'avvio non mettere lavoro pesante sul thread principale: i colori del tema si generano in background (`BCWApplication`). Le schede principali aperte restano composte e quelle non ancora aperte si preparano da nascoste un secondo dopo l'avvio (`TabsContent` in `Shell.kt`): cambiare scheda non le ricostruisce.
 
 ### Prove automatiche
 
@@ -183,7 +167,6 @@ L'app Wear OS è un modulo `:wear` separato: stesso `applicationId` (serve alla 
 - `TimetableParityTest`: lettura e scrittura dell'orario, layout, generatore, palette, backup e giorno predefinito coincidono con `js/timetable.js` (riferimento `tt-ref.json`).
 - `AppUiTest`: avvia l'app vera con Robolectric (SDK 35, schermo 411 x 891 dp), percorre introduzione, demo, schede e Orario, e salva gli screenshot in `app/build/screenshots/`. Guardali: sono il modo di vedere cosa ha fatto la modifica.
 - `ClassTimetableTest`: file di Class Timetable (lo stesso file d'esempio dell'autotest di iOS, una property list XML e una binaria) e importazione. `JustificationTest`: giustificazioni online, anche con la demo come account genitore. `NotificationTextsTest`: testi delle notifiche e dei promemoria con e senza "Nascondi i dettagli". `UpdatesTest`: versioni, release e testo delle note di rilascio.
-- Nel modulo `:wear`: `ScheduleTest` (lezione in corso, prossima, giorni successivi) e `PayloadTest` (parsing del payload dal telefono, con palette). Girano come `:wear:testDebugUnitTest` con `Europe/Rome`.
 
 Solo nelle build di prova ci sono degli appigli per vedere ciò che senza un account vero non si vede (come le opzioni di avvio `-BCW…` di iOS): `OnboardingDebug` (account, account BCW ed errori di accesso finti nell'introduzione, li imposta `AppUiTest`), un file `demo-parent` nei dati dell'app (la demo diventa un account genitore, per le giustificazioni) e `update-endpoint.txt` (un altro indirizzo per le release o, con `file:`, un file JSON locale: note di rilascio e aggiornamento senza pubblicare una release). `AppUiTest` spegne l'avviso delle versioni nuove, che con la rete aprirebbe il suo foglio sopra le schermate.
 
@@ -337,6 +320,7 @@ Chi contribuisce con un agente AI deve rileggere il lavoro prima della PR: l'age
 
 ## 9. Cose da sapere
 
+- Niente Wear OS: l'app per orologio (modulo `:wear`, sincronizzazione con la Data Layer e Impostazioni › Smartwatch) è stata tolta a dicembre 2026 su richiesta dell'utente. Non va rimessa senza chiedere.
 - Android non ha un `CLAUDE.md` proprio: questo file è la guida unica. Gli strumenti che leggono solo `CLAUDE.md` possono usare un file che contenga `@AGENTS.md`.
 - L'app è fatta per studenti e famiglie: la privacy conta. Niente analytics, niente invio di dati a terzi, `allowBackup` spento, credenziali solo nel `SecureStore`.
 - Lo stile di lavoro con l'autore: quando una scelta di design o di comportamento è una richiesta esplicita dell'utente, in iOS e nel web è annotata nel `CLAUDE.md` con la dicitura "richiesta dell'utente" o "scelta dell'utente". Su Android vanno rispettate come le altre.

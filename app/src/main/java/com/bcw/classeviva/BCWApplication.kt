@@ -8,7 +8,6 @@ import com.bcw.classeviva.platform.BackgroundRefresh
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Notifier
 import com.bcw.classeviva.platform.ReminderScheduler
-import com.bcw.classeviva.platform.WearSync
 import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.generatedTheme
 import com.bcw.classeviva.widget.Widgets
@@ -53,10 +52,6 @@ class BCWApplication : Application() {
                     BackgroundRefresh.schedule(this@BCWApplication, model)
                 }
             }
-
-            // L'orario va all'orologio solo quando cambia (o da Impostazioni › Smartwatch e quando
-            // l'orologio lo chiede aprendo BCW): niente invii all'avvio o a ogni aggiornamento dei dati.
-            override fun timetableChanged() = WearSync.timetableChanged(this@BCWApplication, model.timetable, model.preferences)
         }
         // All'avvio in background (widget, notifiche) solo la cache: l'aggiornamento parte aprendo l'app.
         model.bootstrap(refresh = false)

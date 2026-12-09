@@ -78,19 +78,14 @@ class Preferences(private val store: SharedPreferences) {
             "liveUpdates" to JsonPrimitive(true),
             // Come su iOS: avviso di una versione nuova su GitHub (Impostazioni › Generale). Non si sincronizza.
             "updateAlerts" to JsonPrimitive(true),
-            // Solo su Android, solo su questo dispositivo: Impostazioni › Smartwatch. Spenta la
-            // sincronizzazione, l'orologio usa l'aspetto scelto qui invece di quello di BCW.
-            "watchSyncAppearance" to JsonPrimitive(true),
-            "watchAppearance" to JsonPrimitive("system"),
-            "watchAccentColor" to JsonPrimitive("#a23e2f"),
-            "watchColorStyle" to JsonPrimitive("tonalSpot"),
-            "watchContrast" to JsonPrimitive("standard"),
             // Come su iOS (`showsPlusBanner`): banner in cima alle Impostazioni. Non si sincronizza.
             "showsPlusBanner" to JsonPrimitive(true),
             // Solo su questo dispositivo, come su iOS: compiti del modulo Compiti già presi da Classeviva.
             "classevivaDoneHomework" to JsonArray(emptyList()),
         )
         val appearanceKeys = listOf("accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText")
+        /** Chiavi solo di Android che non servono più (Impostazioni › Smartwatch, tolta con l'app Wear OS). */
+        private val obsoleteKeys = setOf("watchSyncAppearance", "watchAppearance", "watchAccentColor", "watchColorStyle", "watchContrast")
     }
 
     var values: Map<String, JsonElement> by mutableStateOf(defaults)
@@ -102,7 +97,8 @@ class Preferences(private val store: SharedPreferences) {
 
     init {
         val stored = (parseJson(store.getString(KEY, null) ?: "{}") as? JsonObject) ?: JsonObject(emptyMap())
-        values = defaults + stored
+        values = defaults + stored - obsoleteKeys
+        if (obsoleteKeys.any { it in stored }) persist()
     }
 
     operator fun get(key: String): JsonElement? = values[key]
@@ -171,7 +167,6 @@ class Preferences(private val store: SharedPreferences) {
     val dynamicColor: Boolean get() = bool("dynamicColor")
     val liveUpdates: Boolean get() = bool("liveUpdates")
     val updateAlerts: Boolean get() = bool("updateAlerts")
-    val watchSyncAppearance: Boolean get() = bool("watchSyncAppearance")
     val showsPlusBanner: Boolean get() = bool("showsPlusBanner")
 
     /** La voce si sincronizza con l'account BCW (scelta solo per questo dispositivo). */
