@@ -8,7 +8,7 @@ import kotlinx.coroutines.delay
 /**
  * Le build di BCW per Android, come su iOS (`BuildVariant`):
  * - GitHub, l'unica che esiste oggi: tutto sbloccato, con l'avviso delle nuove versioni su GitHub;
- * - Play Store, in arrivo: orario, widget e notifica "Orario di oggi" con BCW+ (acquisto unico),
+ * - Play Store, in arrivo: orario, widget e notifica "Lezione in corso" con BCW+ (acquisto unico),
  *   niente avviso delle nuove versioni (le installa il Play Store).
  *
  * Finché la build del Play Store non c'è, BCW+ resta inutilizzata (richiesta dell'utente, 4.1): la si
@@ -48,7 +48,7 @@ enum class PlusAvatarStyle(val title: String) {
 
 /**
  * BCW+ (come `PlusStore` di iOS): l'acquisto unico che nella build del Play Store sblocca la scheda
- * Orario (con la notifica "Orario di oggi") e i widget. Nella build GitHub è tutto sbloccato.
+ * Orario (con la notifica "Lezione in corso") e i widget. Nella build GitHub è tutto sbloccato.
  *
  * Su Android non c'è ancora Google Play Billing: lo stato viene dal menu di debug, dove acquisto,
  * ripristino e codici riescono dopo un secondo e cambiano solo la prova (`DebugOverrides.plus`). Tutto ciò
@@ -61,7 +61,7 @@ object PlusStore {
     /** Acquisto fatto (solo nella build del Play Store simulata). */
     val isPurchased: Boolean get() = DebugOverrides.plus == DebugOverrides.PlusState.playStoreUnlocked
 
-    /** Orario, widget e notifica "Orario di oggi" sono disponibili. */
+    /** Orario, widget e notifica "Lezione in corso" sono disponibili. */
     val isUnlocked: Boolean get() = !BuildVariant.isPlayStore || isPurchased
 
     /** Ha acquistato BCW+ (solo nella build del Play Store: in quella GitHub è tutto sbloccato senza acquisto). */

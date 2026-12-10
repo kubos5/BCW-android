@@ -158,7 +158,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             hooks?.dataChanged()
         }
         timetable.onSaved = { owner -> sync.timetableChanged(owner) }
-        // Widget e notifica "Orario di oggi" seguono ogni cambio dell'orario mostrato, anche quello
+        // Widget e notifica "Lezione in corso" seguono ogni cambio dell'orario mostrato, anche quello
         // arrivato dall'account BCW (prima si ridisegnavano solo dopo un salvataggio su questo telefono).
         timetable.onChanged = { hooks?.dataChanged() }
         timetable.remoteFile = { owner, name -> sync.fetchFile(owner, name) }

@@ -198,7 +198,7 @@ fun TimetableScreen() {
     // La Lista riparte dall'alto (la vista Giorno scorre da sola alla prima ora).
     LaunchedEffect(mode) { if (mode == TimetableMode.list) listState.scrollToItem(0) }
 
-    // Collegamenti (widget, notifica "Orario di oggi", "Mostra in Orario" della Dashboard): il giorno, con
+    // Collegamenti (widget, notifica "Lezione in corso", "Mostra in Orario" della Dashboard): il giorno, con
     // la transizione solo se l'Orario era già in vista; altrimenti la scheda compare già sul giorno, in
     // cima. `wasShown` è quello del disegno precedente: quando l'effetto parte la shell ha già scelto la
     // scheda.

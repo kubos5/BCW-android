@@ -68,7 +68,7 @@ class TimetableStore(private val root: File) {
     var onSaved: ((String) -> Unit)? = null
     /**
      * L'orario mostrato è cambiato davvero: salvataggio, orario arrivato dal server, passaggio a un
-     * altro account (non il primo caricamento all'avvio). Ridisegna widget e notifica "Orario di oggi".
+     * altro account (non il primo caricamento all'avvio). Ridisegna widget e notifica "Lezione in corso".
      */
     var onChanged: (() -> Unit)? = null
     /** Scarica dal server un file mancante (account BCW). */
