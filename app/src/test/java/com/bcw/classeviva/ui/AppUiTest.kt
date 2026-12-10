@@ -50,6 +50,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.launch
 
 /**
  * L'app vera (MainActivity) sulla JVM con Robolectric: introduzione, demo, schede e Orario in tutte
@@ -82,6 +83,7 @@ class AppUiTest {
     @org.junit.Before
     fun noUpdateAlerts() {
         rule.runOnUiThread { model.preferences.set("updateAlerts", false) }
+        com.bcw.classeviva.widget.Widgets.publishesPreviews = false
     }
 
     private fun settle(ms: Long = 1500) {
@@ -1459,5 +1461,190 @@ class AppUiTest {
     private companion object {
         /** Il file d'esempio di Class Timetable dell'utente (dall'autotest di iOS 4.1): 30 lezioni. */
         const val CLASS_TIMETABLE_SAMPLE = "UEsDBBQAAAgIAIcNfV2yE3K3zAMAAD4mAAAKAAAARXZlbnRzLnhtbOVa23LaMBB9Tr6C+j3IF/lCxyFDgXSYSROmkOn00QWFeGJsRlaS0q+vzM0SEcZqK5tJeQJ7rT1nz2p3beNf/ZxHjReE0zCJLzWjqWsNFE+SaRjPLrX78fWFp121z/0Pvbvu+Puw31hEYUoaw/tPN4NuQ7sAoLNYRAiA3rjXGN4MRuMGXQOA/q3W0B4JWXwE4PX1tRlkVs1JMs8MUzDEyQJhsryhi13QC5pTMtWom/XqHBx6dBpOSPv8zH9Cy3aHkGDyOEcxSX2QHaDHA4yDJdhajBAhFH1+enP5+mw3iRK8b5LbbJxggnbnNuuvvp75GAVRW2/qpgttveXpVss0bMdzTB+sTnFWlqO7HrQMyzVt2NKNlsjIza7OV2MX8kHuegWsvwgnQTEyx9VtzzMt22xBw3AdIS4Gd+bZExl5GWCGQBGu6zA9Cszk4+VCkVO4jlPuVoiMoQcpXacI2mcczOcBOQrP5WNiCNFxShm2ILhGEZZB/JDgMmBYcTJnwlgxebWOl8jI3INcKOMgnkUoPZL6EPIZdiCpeSuhjnv5wOfhG3BfAoLKxA5y6Q8dMb4Sant7obMK0SUkwWEhNLETnf8Ileb2IRW8sEYME5QWA8kKAFuVHCEy2+YLkxBZaw9ZYYy+oiic0cJ+JMH2/BpCx39t9AbdaBKi+NdRbAeFyCXla76wAvMFjCZsMTIcEvKMT7PAjv4s8V2+u0Bx4h/epgwOH3At/vZ5/gPhu4dvCD0xLT6MCZohnKHZft1ekVmieNoLlmkHo86EhC95HvgPQZSi1XgB2ElkHKRPXVqTZpQ+OjSMZEb9l4JpJXMtMlh55qeSabCk1JhAb2lYHKO1MaUzDudsNq8iZ9GY62wUs9NEZEjtBIYkYi1TgukYle+cze+d/SslJ4as8yLkApakrNdMeTvwVMfYLM/Y1mE5xtDxSjNez8TV8ZVJarFwAkNTGBgh311Dr44ylKAsZvLW0PTKSzyqnLGEyEqSuvptLKOxirTejfgnSRlaZknK4qJ+Ku1JgrKS9lQDZYn+pERl9vbwJFm/k5ItMXkdqMSlE0LImH2eUx1rozxrJRu6nuyWYK1E6+2jjOoYSxRuJQMJ84ikOtIyMqso3TXMJBJ1W0lmV303JcFXydhZfZ+S2MlKFK6nYkvcUCmZR2q4a5aoXkoocy91qqMtofR/WLTf0RCmS7BWkd813EtKbGklUxjzwqU60jIbWkXDqn7YlslsFUNJ9U//JBgrKdqb/49UR1hiJyuRuKbmLKGzkgL2TzvV7k3r9ogPVv/Tap//BlBLAQIVAxQAAAgIAIcNfV2yE3K3zAMAAD4mAAAKAAAAAAAAAAAAAACkgQAAAABFdmVudHMueG1sUEsFBgAAAAABAAEAOAAAAPQDAAAAAA=="
+    }
+
+    // MARK: - Widget
+
+    /**
+     * I widget veri (Glance) composti come li riceverebbe il launcher e disegnati in un foglio per tipo,
+     * alle misure della galleria, sullo sfondo della schermata Home chiara o scura (come la galleria dei
+     * widget di iOS). Stampa anche quanta memoria occupano le immagini di ogni widget.
+     */
+    private fun widgetSheet(name: String, kind: com.bcw.classeviva.widget.WidgetKind, preview: com.bcw.classeviva.widget.WidgetPreview, dark: Boolean) {
+        val context = rule.activity
+        val sizes = kind.sizes
+        val views = sizes.map { size ->
+            kotlinx.coroutines.runBlocking { com.bcw.classeviva.widget.Widgets.render(context, kind, preview, size) }
+        }
+        rule.runOnUiThread {
+            val config = android.content.res.Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    (if (dark) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
+            }
+            val themed = context.createConfigurationContext(config)
+            val density = context.resources.displayMetrics.density
+            val gap = (16 * density).toInt()
+            val widths = sizes.map { (it.width.value * density).toInt() }
+            val heights = sizes.map { (it.height.value * density).toInt() }
+            val bitmap = Bitmap.createBitmap(widths.sum() + gap * (sizes.size + 1), heights.max() + gap * 2, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(if (dark) 0xFF1C2430.toInt() else 0xFFC9D6E6.toInt())
+            var x = gap
+            sizes.forEachIndexed { index, _ ->
+                val remote = views[index]
+                val memory = runCatching { android.widget.RemoteViews::class.java.getMethod("estimateMemoryUsage").invoke(remote) as Int }.getOrNull()
+                println("Widget $name ${sizes[index]}: immagini ${memory?.let { it / 1024 }} KB")
+                val frame = android.widget.FrameLayout(themed)
+                val view = remote.apply(themed, frame)
+                frame.addView(view, android.widget.FrameLayout.LayoutParams(widths[index], heights[index]))
+                frame.measure(View.MeasureSpec.makeMeasureSpec(widths[index], View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(heights[index], View.MeasureSpec.EXACTLY))
+                frame.layout(0, 0, widths[index], heights[index])
+                canvas.save()
+                canvas.translate(x.toFloat(), gap.toFloat())
+                frame.draw(canvas)
+                canvas.restore()
+                x += widths[index] + gap
+            }
+            save(bitmap, name)
+        }
+    }
+
+    /** Lunedì 9 novembre 2026 alle 9:20: la seconda lezione dell'esempio è in corso. */
+    private val widgetMorning = java.time.LocalDateTime.of(2026, 11, 9, 9, 20)
+
+    @Test
+    fun widgetsSample() {
+        settle(3000)
+        val sample = com.bcw.classeviva.widget.WidgetSnapshot.sample(widgetMorning)
+        for (kind in com.bcw.classeviva.widget.WidgetKind.entries) {
+            for (dark in listOf(false, true)) {
+                widgetSheet("widget-${kind.name}-${if (dark) "dark" else "light"}", kind, com.bcw.classeviva.widget.WidgetPreview(sample), dark)
+            }
+            widgetSheet("widget-${kind.name}-theme", kind, com.bcw.classeviva.widget.WidgetPreview(sample, com.bcw.classeviva.widget.WidgetBackground.theme), false)
+        }
+        // Dopo le lezioni: l'orario di domani.
+        val evening = com.bcw.classeviva.widget.WidgetSnapshot.sample(widgetMorning.withHour(16).withMinute(30))
+        widgetSheet("widget-timetable-evening", com.bcw.classeviva.widget.WidgetKind.timetable, com.bcw.classeviva.widget.WidgetPreview(evening), false)
+        widgetSheet("widget-now-evening", com.bcw.classeviva.widget.WidgetKind.now, com.bcw.classeviva.widget.WidgetPreview(evening), false)
+    }
+
+    /**
+     * Le anteprime della scelta dei widget (Android 15+, `setWidgetPreview`): l'esempio fermo a lunedì
+     * alle 9:20, con il tempo che manca scritto invece del conto alla rovescia, pubblicate per ogni widget.
+     */
+    @Test
+    fun widgetPickerPreviews() {
+        settle(3000)
+        val context = rule.activity.applicationContext
+        val sample = com.bcw.classeviva.widget.WidgetSnapshot.sample(widgetMorning)
+        widgetSheet("widget-now-frozen", com.bcw.classeviva.widget.WidgetKind.now, com.bcw.classeviva.widget.WidgetPreview(sample, frozen = true), false)
+        val job = com.bcw.classeviva.widget.Widgets.model(context).scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            com.bcw.classeviva.widget.Widgets.publishPreviews(context, force = true)
+        }
+        waitFor("anteprime pubblicate", seconds = 60) { job.isCompleted }
+        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+        // Robolectric tiene un'anteprima per categoria: resta l'ultima pubblicata (Prossima verifica).
+        val provider = android.content.ComponentName(context, com.bcw.classeviva.widget.WidgetKind.nextTest.receiver)
+        val preview = manager.getWidgetPreview(provider, android.os.Process.myUserHandle(), android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
+        check(preview != null) { "Nessuna anteprima pubblicata" }
+        val stored = context.getSharedPreferences("widget-previews", android.content.Context.MODE_PRIVATE).getString("key", null)
+        check(stored != null) { "Le anteprime non risultano salvate" }
+    }
+
+    /**
+     * Impostazioni › Debug › Galleria dei widget (come la galleria di prova di iOS): i widget veri con
+     * l'esempio, in chiaro e in scuro, e con lo sfondo nel colore del tema.
+     */
+    @Test
+    fun widgetGallery() {
+        try {
+            startDemo()
+            rule.runOnUiThread { com.bcw.classeviva.data.DebugOverrides.menuVisible = true }
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle()
+            clickDescription("Impostazioni")
+            scrollTo("Debug")
+            click("Debug")
+            scrollTo("Galleria dei widget")
+            click("Galleria dei widget")
+            click("Esempio")
+            widgetsSettle()
+            shot("widget-gallery-1")
+            scrollTo("Compiti e verifiche")
+            widgetsSettle()
+            shot("widget-gallery-2")
+            scrollTo("Prossima verifica")
+            widgetsSettle()
+            shot("widget-gallery-3")
+            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(0)
+            settle()
+            click("Scuro")
+            click("Colore del tema")
+            widgetsSettle()
+            shot("widget-gallery-dark")
+        } finally {
+            rule.runOnUiThread {
+                com.bcw.classeviva.data.DebugOverrides.reset()
+                com.bcw.classeviva.data.DebugOverrides.menuVisible = false
+            }
+        }
+    }
+
+    /** I widget si compongono su un altro thread: qualche giro per lasciarli disegnare. */
+    private fun widgetsSettle() {
+        repeat(4) {
+            settle(600)
+            Thread.sleep(250)
+        }
+    }
+
+    /**
+     * Le opzioni di un widget (tieni premuto il widget › Personalizza), come "Modifica widget" di iOS:
+     * l'anteprima nel tema chiaro e nello scuro e lo sfondo, che "Fatto" salva nel widget.
+     */
+    @Test
+    fun widgetConfig() {
+        startDemo()
+        val context = rule.activity
+        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+        val info = android.appwidget.AppWidgetProviderInfo().apply {
+            provider = android.content.ComponentName(context, com.bcw.classeviva.widget.NowWidgetReceiver::class.java)
+        }
+        org.robolectric.Shadows.shadowOf(manager).addBoundWidget(42, info)
+        val intent = android.content.Intent(context, com.bcw.classeviva.widget.WidgetConfigActivity::class.java)
+            .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 42)
+        val controller = org.robolectric.Robolectric.buildActivity(com.bcw.classeviva.widget.WidgetConfigActivity::class.java, intent).setup()
+        val activity = controller.get()
+        fun capture(name: String) {
+            widgetsSettle()
+            val decor = activity.window.decorView
+            val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+            rule.runOnUiThread { decor.draw(Canvas(bitmap)) }
+            save(bitmap, name)
+        }
+        waitForText("Sfondo")
+        capture("widget-config")
+        rule.onAllNodesWithText("Colore del tema").onLast().performClick()
+        capture("widget-config-theme")
+        rule.onAllNodesWithText("Fatto").onLast().performClick()
+        waitFor("sfondo salvato") {
+            kotlinx.coroutines.runBlocking { com.bcw.classeviva.widget.Widgets.background(context, 42) } == com.bcw.classeviva.widget.WidgetBackground.theme
+        }
+        check(org.robolectric.Shadows.shadowOf(activity).resultCode == android.app.Activity.RESULT_OK) { "La configurazione non risponde OK" }
+        waitFor("configurazione chiusa") { activity.isFinishing }
+    }
+
+    @Test
+    fun widgetsStates() {
+        settle(3000)
+        val kinds = com.bcw.classeviva.widget.WidgetKind.entries
+        val states = mapOf(
+            "signedout" to com.bcw.classeviva.widget.WidgetSnapshot.signedOut(widgetMorning),
+            "empty" to com.bcw.classeviva.widget.WidgetSnapshot.empty(widgetMorning),
+            "locked" to com.bcw.classeviva.widget.WidgetSnapshot(signedIn = true, now = widgetMorning, locked = true, price = "2,99\u00A0€"),
+        )
+        for ((state, snapshot) in states) {
+            for (kind in kinds) widgetSheet("widget-$state-${kind.name}", kind, com.bcw.classeviva.widget.WidgetPreview(snapshot), state == "empty")
+        }
     }
 }

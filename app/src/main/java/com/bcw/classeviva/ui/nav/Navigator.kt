@@ -41,6 +41,8 @@ sealed interface Page {
     data object LiveUpdates : Page
     data object Account : Page
     data object HiddenTests : Page
+    /** Impostazioni › Debug › Galleria dei widget (come la galleria di prova di iOS). */
+    data object WidgetGallery : Page
 }
 
 /** Sezioni di Tu: titolo, icona e colore (come `sections-meta.js`). */

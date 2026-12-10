@@ -27,6 +27,7 @@ import androidx.graphics.shapes.toPath
 import com.bcw.classeviva.BCWApplication
 import com.bcw.classeviva.R
 import com.bcw.classeviva.data.AppModel
+import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.Phase
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.timetable.EntryTint
@@ -41,6 +42,7 @@ import com.bcw.classeviva.ui.theme.BCWColors
 import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.bcwColors
 import com.bcw.classeviva.util.Dates
+import com.bcw.classeviva.widget.WidgetKind
 import com.bcw.classeviva.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +93,7 @@ object LiveUpdates {
     private const val TAG = "bcw.live"
     private const val ACTION_PHASE = "com.bcw.classeviva.LIVE"
     private const val ACTION_TICK = "com.bcw.classeviva.LIVE_TICK"
+    private const val ACTION_WIDGETS = "com.bcw.classeviva.WIDGETS_TICK"
     private const val ACTION_DISMISSED = "com.bcw.classeviva.LIVE_DISMISSED"
     private const val ACTION_STOP = "com.bcw.classeviva.LIVE_STOP"
 
@@ -238,12 +241,15 @@ object LiveUpdates {
         val alarms = context.getSystemService(AlarmManager::class.java)
         alarms.cancel(broadcast(context, ACTION_PHASE, 7))
         alarms.cancel(broadcast(context, ACTION_TICK, 9))
+        alarms.cancel(broadcast(context, ACTION_WIDGETS, 11))
         val now = System.currentTimeMillis()
-        // I widget si ridisegnano all'inizio e alla fine di ogni evento di oggi.
+        // I widget si ridisegnano all'inizio e alla fine di ogni evento di oggi e a mezzanotte (il
+        // giorno dell'orario, "Oggi" e "Domani" nell'agenda, il conto alla rovescia della verifica).
         val midnight = LivePlan.dayStart(LocalDate.now())
-        val changes = if (model.phase == Phase.signedIn) {
-            model.timetable.entriesOn(LocalDate.now(), includingDraft = false).flatMap { listOf(it.start, it.end) }.map { midnight + it * 60_000L }.toMutableList()
-        } else mutableListOf()
+        val today = if (model.phase == Phase.signedIn) model.timetable.entriesOn(LocalDate.now(), includingDraft = false) else emptyList()
+        val changes = today.flatMap { listOf(it.start, it.end) }.map { midnight + it * 60_000L }.toMutableList()
+        val widgets = Widgets.installedCount(context) > 0
+        if (widgets) changes += Dates.epochMillis(LocalDate.now().plusDays(1).atStartOfDay())
         val source = source(context, model, now)
         var tick: Long? = null
         when {
@@ -265,6 +271,14 @@ object LiveUpdates {
         alarms.setWindow(AlarmManager.RTC_WAKEUP, at, 5_000L, broadcast(context, ACTION_PHASE, 7))
         // Barra e tempo nella barra di stato: aggiornati solo a schermo acceso (allarme che non sveglia).
         if (tick != null && (next == null || tick < next)) alarms.setWindow(AlarmManager.RTC, tick, 5_000L, broadcast(context, ACTION_TICK, 9))
+        // Durante una lezione la barra del widget "Lezione in corso" avanza ogni 5 minuti (il tempo che
+        // manca va avanti da solo), anche questa solo a schermo acceso.
+        if (widgets && Widgets.count(context, WidgetKind.now) > 0) {
+            val minute = Dates.minuteOfDay(Dates.now())
+            val inLesson = DebugOverrides.widgetNowLesson || today.any { !it.isBreak && it.start <= minute && minute < it.end }
+            val at = now + 5 * 60_000L
+            if (inLesson && (next == null || at < next)) alarms.setWindow(AlarmManager.RTC, at, 30_000L, broadcast(context, ACTION_WIDGETS, 11))
+        }
     }
 
     private fun hide(context: Context) {
@@ -488,6 +502,9 @@ object LiveUpdates {
     }
 
     internal fun isTick(action: String?) = action == ACTION_TICK
+
+    /** L'avanzamento del widget "Lezione in corso": ridisegna solo quello. */
+    internal fun isWidgetTick(action: String?) = action == ACTION_WIDGETS
 }
 
 /** I testi di una fase (`ActivityPhaseText` di iOS). */
@@ -560,7 +577,7 @@ class LiveUpdateReceiver : BroadcastReceiver() {
         val result = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                Widgets.updateAll(context)
+                if (LiveUpdates.isWidgetTick(intent.action)) Widgets.update(context, WidgetKind.now) else Widgets.updateAll(context)
             } finally {
                 result.finish()
             }

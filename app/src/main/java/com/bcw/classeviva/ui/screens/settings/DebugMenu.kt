@@ -31,12 +31,15 @@ import com.bcw.classeviva.ui.components.ButtonRow
 import com.bcw.classeviva.ui.components.FormIcon
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
+import com.bcw.classeviva.ui.components.NavigationRow
 import com.bcw.classeviva.ui.components.SelectButton
 import com.bcw.classeviva.ui.components.Stepper
 import com.bcw.classeviva.ui.components.ToggleRow
 import com.bcw.classeviva.ui.components.ValueRow
 import com.bcw.classeviva.ui.screens.timetable.TimeField
+import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.shell.LocalModel
+import com.bcw.classeviva.ui.shell.LocalNavigator
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.block
 import com.bcw.classeviva.util.Dates
@@ -203,6 +206,7 @@ private fun NetworkSection() {
 @Composable
 private fun WidgetsSection() {
     val ui = LocalUi.current
+    val nav = LocalNavigator.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var installed by remember { mutableStateOf<Int?>(null) }
@@ -216,6 +220,9 @@ private fun WidgetsSection() {
                 DebugOverrides.widgetNowLesson = on
                 scope.launch { Widgets.updateAll(context) }
             }, icon = "timer", subtitle = "La prima lezione di oggi è iniziata da 20 minuti")
+        }
+        item {
+            NavigationRow("Galleria dei widget", { nav.push(Page.WidgetGallery) }, subtitle = "Tutti i widget, in chiaro e scuro, con i dati o con l'esempio", leading = { FormIcon("widgets") })
         }
         item {
             ButtonRow("Ricarica i widget", "refresh", {

@@ -12,6 +12,7 @@ import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Platform
 import com.bcw.classeviva.ui.BCWRoot
 import com.bcw.classeviva.ui.LockState
+import com.bcw.classeviva.widget.Widgets
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -57,6 +58,7 @@ class MainActivity : FragmentActivity() {
         if (stoppedAt > 0 && model.preferences.useLock && Platform.lockAvailable(this) && SystemClock.elapsedRealtime() - stoppedAt > 2_000) lock.locked = true
         model.refreshIfStale()
         LiveUpdates.refresh(this)
+        Widgets.publishPreviewsLater(this)
     }
 
     override fun onStop() {

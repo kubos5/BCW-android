@@ -40,5 +40,6 @@ fun PageContent(page: Page) {
         Page.LiveUpdates -> com.bcw.classeviva.ui.screens.settings.LiveUpdateSettingsScreen()
         Page.Account -> AccountScreen()
         Page.HiddenTests -> HiddenTestsScreen()
+        Page.WidgetGallery -> com.bcw.classeviva.ui.screens.settings.WidgetGalleryScreen()
     }
 }
