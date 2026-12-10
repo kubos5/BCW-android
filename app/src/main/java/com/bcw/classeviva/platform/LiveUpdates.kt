@@ -47,6 +47,7 @@ import com.bcw.classeviva.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -585,15 +586,27 @@ class LiveUpdateReceiver : BroadcastReceiver() {
     }
 }
 
-/** Dopo il riavvio del telefono o un cambio d'ora gli allarmi vanno rifatti. */
+/**
+ * Dopo il riavvio del telefono, un cambio d'ora o di fuso o un aggiornamento dell'app gli allarmi vanno
+ * rifatti: promemoria e lezione in corso, con i dati salvati (l'attesa della cache tiene vivo il
+ * processo finché non sono rifatti, al massimo 8 secondi).
+ */
 class BootReceiver : BroadcastReceiver() {
     private val actions = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in actions) return
         val app = context.applicationContext as? BCWApplication ?: return
-        app.model.rescheduleReminders()
-        LiveUpdates.refresh(context)
+        val result = goAsync()
+        app.model.scope.launch {
+            try {
+                withTimeoutOrNull(8_000) { app.model.awaitCache() }
+                app.model.rescheduleAfterSystemChange()
+                LiveUpdates.refresh(context)
+            } finally {
+                result.finish()
+            }
+        }
     }
 }
 

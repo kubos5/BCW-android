@@ -137,6 +137,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         private set
     var lastError by mutableStateOf<String?>(null)
     private var refreshingClient: ClassevivaClient? = null
+    /** La cache della sessione è stata letta (o sono arrivati i dati di rete): i promemoria si possono rifare. */
+    private var cacheReady = false
 
     /** Collegamento da aprire (widget, notifiche). */
     var openedLink by mutableStateOf<OpenedLink?>(null)
@@ -183,6 +185,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         lastUpdated = null
         lastError = null
         refreshingClient = null
+        cacheReady = false
         gradeBookCache = null
     }
 
@@ -806,6 +809,10 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             if (calendarDays.isEmpty() && calendarC != null) calendarDays = calendarC
             gradeBookCache = null
         }
+        // Avviata in background (riavvio, aggiornamento dell'app, widget) i promemoria si rifanno con
+        // l'agenda salvata: prima di averla letta li avrebbe solo cancellati.
+        cacheReady = true
+        if (phase == Phase.signedIn) rescheduleReminders()
         hooks?.dataChanged()
     }
 
@@ -1005,6 +1012,21 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     /** Menu di debug: le ultime novità di ogni tipo tornano nuove al prossimo aggiornamento (`News.forgetLatest`). */
     fun forgetLatestNews(): Int = News.forgetLatest(this, defaults)
+
+    /**
+     * Dopo un riavvio, un cambio d'ora o di fuso o un aggiornamento dell'app (`BootReceiver`): i
+     * promemoria si rifanno solo con l'agenda già letta. Se la cache non è ancora pronta li rifà
+     * `loadFromCache` appena l'ha letta (prima l'agenda vuota li cancellava tutti fino al primo
+     * aggiornamento).
+     */
+    fun rescheduleAfterSystemChange() {
+        if (phase == Phase.signedIn && (cacheReady || lastUpdated != null)) rescheduleReminders()
+    }
+
+    /** Aspetta che la cache della sessione sia letta (subito senza account o con la demo, che non ne ha). */
+    suspend fun awaitCache() {
+        while (phase == Phase.signedIn && !isDemo && !cacheReady && lastUpdated == null) delay(50)
+    }
 
     fun rescheduleReminders() {
         val p = preferences
