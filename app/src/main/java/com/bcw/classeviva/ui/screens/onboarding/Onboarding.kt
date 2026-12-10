@@ -4,7 +4,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,6 +12,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.delay
+import com.bcw.classeviva.ui.components.MorphShape
+import com.bcw.classeviva.ui.components.WavyProgress
 import com.bcw.classeviva.ui.components.SelectButton
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -86,7 +87,6 @@ import com.bcw.classeviva.ui.screens.timetable.SheetCloseButton
 import com.bcw.classeviva.ui.screens.timetable.rememberSheetHandle
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -153,6 +153,7 @@ import com.bcw.classeviva.ui.screens.settings.contrastRow
 import com.bcw.classeviva.ui.screens.settings.rememberNotificationPermission
 import com.bcw.classeviva.ui.screens.timetable.GenerationFields
 import com.bcw.classeviva.ui.screens.timetable.makeTimetableDraft
+import com.bcw.classeviva.ui.shell.animateStateColor
 import com.bcw.classeviva.ui.shell.ConfirmRequest
 import com.bcw.classeviva.ui.shell.DialogAction
 import com.bcw.classeviva.ui.shell.LocalModel
@@ -331,9 +332,7 @@ fun OnboardingScreen() {
     var barBottom by remember { mutableFloatStateOf(0f) }
     var heroBottom by remember { mutableFloatStateOf(0f) }
     var wideLayout by remember { mutableStateOf(false) }
-    val headerBackground = animateColorAsState(
-        if (pageScrolled && !wideLayout) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "obHeader",
-    )
+    val headerBackground = animateStateColor(pageScrolled && !wideLayout, Theme.scheme.surface, Theme.scheme.surfaceContainer, label = "obHeader")
     // L'introduzione copre l'app: i tocchi non arrivano alle pagine sotto.
     BoxWithConstraints(
         Modifier.fillMaxSize().background(Theme.scheme.surface)
@@ -357,8 +356,8 @@ fun OnboardingScreen() {
                     IconButton(onClick = {
                         if (current == Step.timetable && draft != null) { dir = -1; draft = null } else go(-1)
                     }) { Icon("arrowBack", contentDescription = "Indietro") }
-                    val progress by animateFloatAsState(index.toFloat() / maxOf(1, steps.size - 1), Theme.motion.defaultSpatialSpec(), label = "obProgress")
-                    LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f))
+                    // La barra di iOS (`WavyProgress`): onda che cresce con la parte piena e si ferma con le animazioni ridotte.
+                    WavyProgress(index.toFloat() / maxOf(1, steps.size - 1), Modifier.weight(1f))
                     TextButton(onClick = { skip(topSkipCenter) }, modifier = Modifier.onGloballyPositioned { topSkipCenter = it.boundsInRoot().center }) { Text("Salta") }
                 }
             } else Spacer(Modifier.height(56.dp).onGloballyPositioned { barBottom = it.boundsInRoot().bottom })
@@ -579,33 +578,6 @@ private fun Hero(step: Step, scale: Float, orbit: BCWOrbitState? = null, orbitDi
                 else Icon(icon, size = size * 0.42f, tint = s.onPrimaryContainer)
             }
             if (step == Step.done && !reduced) ShapeBurst(size)
-        }
-    }
-}
-
-/** Una forma che si trasforma nella successiva con una molla (`Morph` delle forme di Material). */
-@Composable
-private fun MorphShape(name: String, color: Color, modifier: Modifier, rotation: Float) {
-    val target = ShapeNames.polygon(name)
-    var from by remember { mutableStateOf(target) }
-    var to by remember { mutableStateOf(target) }
-    val progress = remember { Animatable(1f) }
-    val reduced = Theme.reducedMotion
-    LaunchedEffect(name) {
-        if (to === target) return@LaunchedEffect
-        from = to
-        to = target
-        if (reduced) progress.snapTo(1f)
-        else {
-            progress.snapTo(0f)
-            progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 120f))
-        }
-    }
-    val morph = remember(from, to) { Morph(from, to) }
-    Canvas(modifier) {
-        val path = morph.toPath(progress.value.coerceIn(0f, 1f)).asComposePath()
-        rotate(rotation) {
-            scale(size.width, size.height, pivot = Offset.Zero) { drawPath(path, color) }
         }
     }
 }

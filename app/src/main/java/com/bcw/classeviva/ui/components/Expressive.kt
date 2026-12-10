@@ -436,6 +436,9 @@ fun WavyProgress(value: Float, modifier: Modifier = Modifier, color: Color = The
         color = color, trackColor = trackColor,
         amplitude = { progress -> WaveRamp.scale(progress * width[0], wavelengthPx) },
         wavelength = wavelength,
+        // Come su iOS (`MovingWave`): una lunghezza d'onda ogni 1,6 secondi (M3 di serie: ogni secondo),
+        // ferma con le animazioni ridotte.
+        waveSpeed = if (Theme.reducedMotion) 0.dp else wavelength / 1.6f,
     )
 }
 
@@ -457,6 +460,9 @@ fun AverageRing(value: Double?, size: Dp = 120.dp, lineWidth: Dp = 10.dp, showsL
             // Ondulato da 60 dp in su, con l'onda che cresce con la lunghezza dell'arco (`WaveRamp`).
             amplitude = if (size >= 60.dp) { progress -> WaveRamp.scale(progress * circumference, wavelengthPx) } else { _ -> 0f },
             wavelength = if (size >= 60.dp) wavelength else WavyProgressIndicatorDefaults.CircularWavelength,
+            // L'onda dell'anello sta ferma, come su iOS (`RingShape`): con quella di serie di M3, che
+            // scorre, la scheda Voti si ridisegnava a ogni fotogramma finché era in vista.
+            waveSpeed = 0.dp,
         )
         if (showsLabel) Text(GradeFormat.average(value), style = Theme.type.numeral(size.value * 0.25f), color = Theme.scheme.onSurface)
     }

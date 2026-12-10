@@ -1,6 +1,5 @@
 package com.bcw.classeviva.ui.shell
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.fadeOut
@@ -88,9 +87,9 @@ val LocalPageContext = compositionLocalOf<PageContext?> { null }
 /** Barra superiore: titolo grande nella riga dei pulsanti per le pagine principali, freccia indietro per le altre. */
 @Composable
 fun AppBar(title: String, isRoot: Boolean, scrolled: Boolean, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
-    val bg by animateColorAsState(if (scrolled) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "bar")
+    val bg = animateStateColor(scrolled, Theme.scheme.surface, Theme.scheme.surfaceContainer, label = "bar")
     Row(
-        Modifier.fillMaxWidth().background(bg).windowInsetsPadding(WindowInsets.statusBars).height(64.dp)
+        Modifier.fillMaxWidth().drawBehind { drawRect(bg.value) }.windowInsetsPadding(WindowInsets.statusBars).height(64.dp)
             .padding(start = if (onBack != null) 4.dp else 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -160,7 +159,7 @@ fun PageScaffold(
                 // La parte fissa (settimana o mese di Dashboard e Orario) è una superficie sola con la barra:
                 // diventa `surface-container` quando la pagina è scorsa, come la barra (iOS 4.1, richiesta
                 // dell'utente: prima restava sullo sfondo della pagina e il contenuto veniva tagliato di netto).
-                val fixedBackground = animateColorAsState(if (scrolled) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "fixed")
+                val fixedBackground = animateStateColor(scrolled, Theme.scheme.surface, Theme.scheme.surfaceContainer, label = "fixed")
                 Box(Modifier.fillMaxWidth().drawBehind { drawRect(fixedBackground.value) }) { fixed() }
             }
             var refreshing by remember { mutableStateOf(false) }

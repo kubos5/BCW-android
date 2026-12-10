@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,7 +63,7 @@ fun UpdateSheet(release: ReleaseInfo, onSnooze: () -> Unit, onDisableAlerts: () 
     var progress by remember { mutableFloatStateOf(-1f) }
     ReleaseSheetLayout(release, isUpdate = true, onDismiss = onDismiss) { close ->
         if (progress >= 0f) {
-            LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            WavyProgress(progress, Modifier.fillMaxWidth().padding(vertical = 8.dp))
             Text("Scarico l'aggiornamento…", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
             return@ReleaseSheetLayout
         }

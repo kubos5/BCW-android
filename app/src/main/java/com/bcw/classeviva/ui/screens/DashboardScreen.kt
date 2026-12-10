@@ -328,7 +328,7 @@ fun SearchAppBar(modeIcon: String, onSearch: () -> Unit, onMenu: () -> Unit, scr
     val model = LocalModel.current
     val ui = LocalUi.current
     // Come la barra delle altre pagine: `surface-container` quando la pagina è scorsa.
-    val background = androidx.compose.animation.animateColorAsState(if (scrolled) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "searchBar")
+    val background = com.bcw.classeviva.ui.shell.animateStateColor(scrolled, Theme.scheme.surface, Theme.scheme.surfaceContainer, label = "searchBar")
     Row(
         Modifier.fillMaxWidth().drawBehind { drawRect(background.value) }.windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

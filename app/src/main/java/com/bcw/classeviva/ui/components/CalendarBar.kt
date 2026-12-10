@@ -1,7 +1,6 @@
 package com.bcw.classeviva.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -31,6 +30,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import com.bcw.classeviva.ui.shell.animateStateColor
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -99,13 +100,7 @@ private fun DayButton(
             else -> r.l
         }, Theme.motion.fastSpatialSpec(), label = "dayRadius",
     )
-    val bg by animateColorAsState(
-        when {
-            selected -> Theme.scheme.primary
-            outside -> Theme.scheme.surfaceContainer
-            else -> Theme.scheme.surfaceContainerHigh
-        }, Theme.motion.defaultEffectsSpec(), label = "dayBg",
-    )
+    val bg = animateStateColor(selected, if (outside) Theme.scheme.surfaceContainer else Theme.scheme.surfaceContainerHigh, Theme.scheme.primary, label = "dayBg")
     val today = Dates.isToday(day)
     val fg = when {
         selected -> Theme.scheme.onPrimary
@@ -115,7 +110,7 @@ private fun DayButton(
     }
     val shape = RoundedCornerShape(radius)
     Column(
-        modifier.scale(scale).clip(shape).background(bg)
+        modifier.scale(scale).clip(shape).drawBehind { drawRect(bg.value) }
             .then(if (today && !selected) Modifier.border(1.5.dp, Theme.scheme.primary, shape) else Modifier)
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,

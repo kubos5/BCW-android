@@ -1,6 +1,15 @@
 package com.bcw.classeviva.ui.shell
 
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.bcw.classeviva.ui.theme.Theme
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -23,6 +32,20 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/**
+ * Colore che passa da [off] a [on] con l'animazione degli effetti quando cambia [active] (pagina scorsa,
+ * giorno scelto), ma che segue subito un cambio di tema (chiaro e scuro, accento, contrasto).
+ * `animateColorAsState` animava anche quello: per qualche fotogramma la barra in alto restava del tema
+ * di prima, un lampo chiaro sopra la pagina già scura. Va letto nel disegno (`drawBehind`), così
+ * l'animazione ridisegna senza ricomporre.
+ */
+@Composable
+fun animateStateColor(active: Boolean, off: Color, on: Color, label: String = "stateColor"): State<Color> {
+    val fraction = animateFloatAsState(if (active) 1f else 0f, Theme.motion.defaultEffectsSpec(), label = label)
+    val colors = rememberUpdatedState(off to on)
+    return remember { derivedStateOf { lerp(colors.value.first, colors.value.second, fraction.value) } }
+}
 
 /** Transizioni di Material 3 (asse condiviso, dissolvenza incrociata), come `Motion.swift` dell'app. */
 object Transitions {

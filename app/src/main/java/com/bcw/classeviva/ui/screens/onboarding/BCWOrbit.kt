@@ -1,7 +1,6 @@
 package com.bcw.classeviva.ui.screens.onboarding
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
@@ -76,6 +75,7 @@ import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.components.drawShapeOutline
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.Transitions
+import com.bcw.classeviva.ui.shell.animateStateColor
 import com.bcw.classeviva.ui.theme.Theme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -302,8 +302,8 @@ internal fun BCWOrbit(diameter: Dp, orbit: BCWOrbitState, modifier: Modifier = M
 private fun FeatureChip(feature: BCWFeature, size: Dp, selected: Boolean, inner: Boolean, modifier: Modifier) {
     val s = Theme.scheme
     val chosen by animateFloatAsState(if (selected) 1f else 0f, Theme.motion.defaultSpatialSpec(), label = "chipChosen")
-    val fill by animateColorAsState(if (selected) s.primary else if (inner) s.secondaryContainer else s.tertiaryContainer, Theme.motion.defaultEffectsSpec(), label = "chipFill")
-    val ink by animateColorAsState(if (selected) s.onPrimary else if (inner) s.onSecondaryContainer else s.onTertiaryContainer, Theme.motion.defaultEffectsSpec(), label = "chipInk")
+    val fill by animateStateColor(selected, if (inner) s.secondaryContainer else s.tertiaryContainer, s.primary, label = "chipFill")
+    val ink by animateStateColor(selected, if (inner) s.onSecondaryContainer else s.onTertiaryContainer, s.onPrimary, label = "chipInk")
     val outline = s.primary
     // Più grande della forma: il contorno della scelta (4 dp attorno) resta dentro il livello.
     Box(modifier.size(size + 16.dp), contentAlignment = Alignment.Center) {
@@ -518,8 +518,8 @@ private fun FeatureListRow(feature: BCWFeature, orbit: BCWOrbitState, autoAdvanc
     val first = feature == BCWFeature.entries.first()
     val last = feature == BCWFeature.entries.last()
     val shape = RoundedCornerShape(if (first) large else small, if (first) large else small, if (last) large else small, if (last) large else small)
-    val background by animateColorAsState(if (selected) s.secondaryContainer else s.surfaceContainerLow, Theme.motion.defaultEffectsSpec(), label = "featureRow")
-    val fill by animateColorAsState(if (selected) s.primary else s.surfaceContainerHighest, Theme.motion.defaultEffectsSpec(), label = "featureShape")
+    val background by animateStateColor(selected, s.surfaceContainerLow, s.secondaryContainer, label = "featureRow")
+    val fill by animateStateColor(selected, s.surfaceContainerHighest, s.primary, label = "featureShape")
     Row(
         Modifier.fillMaxWidth().clip(shape).background(background)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = androidx.compose.material3.ripple()) { orbit.show(feature) }
