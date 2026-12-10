@@ -1,7 +1,5 @@
 package com.bcw.classeviva.ui.components
 
-import kotlin.math.PI
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -334,16 +332,13 @@ fun StatusBanner(message: String, icon: String = "wifiOff", modifier: Modifier =
 }
 
 @Composable
-fun WarningBox(text: String, subtitle: String? = null) {
+fun WarningBox(text: String) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.l)).background(Theme.colors.poor.container).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon("alertCircleFill", size = 20.dp, tint = Theme.colors.poor.onContainer)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text, style = Theme.type.style(14, 600), color = Theme.colors.poor.onContainer)
-            if (subtitle != null) Text(subtitle, style = Theme.type.style(13), color = Theme.colors.poor.onContainer)
-        }
+        Text(text, style = Theme.type.style(14, 600), color = Theme.colors.poor.onContainer)
     }
 }
 
@@ -402,44 +397,12 @@ fun SegmentedSection(
 
 // MARK: - Avanzamento
 
-/**
- * Quanto è ondulata una barra d'avanzamento (0…1) secondo la lunghezza della parte piena (iOS 4.1,
- * richiesta dell'utente): dritta fino a una lunghezza d'onda, poi l'onda cresce senza scatti fino
- * all'ampiezza piena a 1,5 lunghezze d'onda. Per gli anelli conta la lunghezza dell'arco. Dipende solo
- * dalla lunghezza: mentre la barra si allunga con la molla l'onda cresce con lei. Anche nei widget.
- */
-object WaveRamp {
-    fun scale(length: Float, wavelength: Float): Float {
-        if (wavelength <= 0f) return 1f
-        val t = ((length - wavelength) / (wavelength * 0.5f)).coerceIn(0f, 1f)
-        return t * t * (3 - 2 * t)
-    }
-}
-
-/**
- * Barra di avanzamento lineare e ondulata di M3 Expressive: dritta finché la parte piena è corta
- * ([WaveRamp]), ondulata anche piena (come su iOS; quella di M3 si appiattiva sopra il 95%).
- */
+/** Barra di avanzamento lineare e ondulata di M3 Expressive. */
 @Composable
 fun WavyProgress(value: Float, modifier: Modifier = Modifier, color: Color = Theme.scheme.primary, trackColor: Color = Theme.scheme.secondaryContainer) {
     val p = value.coerceIn(0f, 1f)
     val animated by animateFloatAsState(p, Theme.motion.defaultSpatialSpec(), label = "progress")
-    // 20 dp come su iOS (e come l'onda indeterminata di M3): con i 40 dp di serie le barre corte
-    // (44 dp nelle sezioni della Dashboard) restavano quasi dritte anche piene.
-    val wavelength = 20.dp
-    val wavelengthPx = with(LocalDensity.current) { wavelength.toPx() }
-    // Letta solo nel disegno: cambiare larghezza non ricompone.
-    val width = remember { floatArrayOf(0f) }
-    LinearWavyProgressIndicator(
-        progress = { animated },
-        modifier = modifier.onSizeChanged { width[0] = it.width.toFloat() },
-        color = color, trackColor = trackColor,
-        amplitude = { progress -> WaveRamp.scale(progress * width[0], wavelengthPx) },
-        wavelength = wavelength,
-        // Come su iOS (`MovingWave`): una lunghezza d'onda ogni 1,6 secondi (M3 di serie: ogni secondo),
-        // ferma con le animazioni ridotte.
-        waveSpeed = if (Theme.reducedMotion) 0.dp else wavelength / 1.6f,
-    )
+    LinearWavyProgressIndicator(progress = { animated }, modifier = modifier, color = color, trackColor = trackColor)
 }
 
 /** Anello che si riempie in proporzione alla media (su 10), ondulato, con la media al centro. */
@@ -450,19 +413,12 @@ fun AverageRing(value: Double?, size: Dp = 120.dp, lineWidth: Dp = 10.dp, showsL
     val animated by animateFloatAsState(p, Theme.motion.slowSpatialSpec(), label = "ring")
     val density = LocalDensity.current
     val stroke = with(density) { Stroke(width = lineWidth.toPx(), cap = StrokeCap.Round) }
-    val wavelength = maxOf(16.dp, size / 4)
-    val wavelengthPx = with(density) { wavelength.toPx() }
-    val circumference = with(density) { ((size - lineWidth) / 2).toPx() } * 2 * PI.toFloat()
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         CircularWavyProgressIndicator(
             progress = { animated }, modifier = Modifier.size(size), color = ts.color, trackColor = ts.container,
             stroke = stroke, trackStroke = stroke, gapSize = lineWidth * 0.6f,
-            // Ondulato da 60 dp in su, con l'onda che cresce con la lunghezza dell'arco (`WaveRamp`).
-            amplitude = if (size >= 60.dp) { progress -> WaveRamp.scale(progress * circumference, wavelengthPx) } else { _ -> 0f },
-            wavelength = if (size >= 60.dp) wavelength else WavyProgressIndicatorDefaults.CircularWavelength,
-            // L'onda dell'anello sta ferma, come su iOS (`RingShape`): con quella di serie di M3, che
-            // scorre, la scheda Voti si ridisegnava a ogni fotogramma finché era in vista.
-            waveSpeed = 0.dp,
+            amplitude = if (size >= 60.dp) WavyProgressIndicatorDefaults.indicatorAmplitude else { _ -> 0f },
+            wavelength = if (size >= 60.dp) maxOf(16.dp, size / 4) else WavyProgressIndicatorDefaults.CircularWavelength,
         )
         if (showsLabel) Text(GradeFormat.average(value), style = Theme.type.numeral(size.value * 0.25f), color = Theme.scheme.onSurface)
     }
@@ -558,13 +514,13 @@ fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, canMinus: Bo
 
 /** Scelta da un elenco: un pulsante che apre un menu. */
 @Composable
-fun <T> SelectButton(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, maxLines: Int = 1, alignEnd: Boolean = false, enabled: Boolean = true) {
+fun <T> SelectButton(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, maxLines: Int = 1, alignEnd: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val current = options.firstOrNull { it.first == selected }?.second ?: ""
     // Con `alignEnd` il valore sta a destra dello spazio che ha (come i valori delle righe dei moduli).
     Box(modifier, contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.TopStart) {
         Row(
-            Modifier.clip(RoundedCornerShape(Theme.radii.s)).clickable(enabled = enabled) { open = true }.padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.clip(RoundedCornerShape(Theme.radii.s)).clickable { open = true }.padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(current, style = Theme.type.style(14, 550), color = Theme.scheme.primary, maxLines = maxLines, overflow = TextOverflow.Ellipsis,

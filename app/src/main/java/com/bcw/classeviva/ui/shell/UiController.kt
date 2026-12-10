@@ -48,15 +48,6 @@ class UiController(val context: Context, val scope: CoroutineScope) {
     var onboarding by mutableStateOf(false)
     /** BCW in bianco e nero durante l'introduzione, finché non si sceglie un colore. */
     var monochrome by mutableStateOf(false)
-    /** Il passaggio da cui parte l'introduzione (0 = il benvenuto; dal menu di debug anche gli altri). */
-    var onboardingStart = 0
-    /** Introduzione riaperta (dalle Impostazioni o dall'accesso): "Continua" tiene i colori di prima. */
-    var onboardingReplay by mutableStateOf(false)
-    /**
-     * Colore d'accento di prima, rivedendo l'introduzione: nella scelta dei colori il suo campione ha un
-     * contorno (iOS 4.1, richiesta dell'utente). `null` con i colori del sistema.
-     */
-    var previousAccent by mutableStateOf<String?>(null)
     /** Cambia il tema con un cerchio che si allarga da un punto (lo imposta `BCWRoot`). */
     internal var revealer: (Offset?, () -> Unit) -> Unit = { _, change -> change() }
     /** Account del dispositivo da abbinare dopo l'accesso all'account BCW. */
@@ -66,19 +57,6 @@ class UiController(val context: Context, val scope: CoroutineScope) {
     /** Una versione più recente su GitHub, da aggiornare (o rinviare) nel foglio. */
     var updateRelease by mutableStateOf<com.bcw.classeviva.data.ReleaseInfo?>(null)
     val updates = com.bcw.classeviva.data.UpdateCenter(context)
-    /** App bloccata (impronta, volto o blocco schermo): lo imposta `BCWRoot`, che conosce il blocco. */
-    internal var isLocked: () -> Boolean = { false }
-    /** App coperta dal blocco o dall'introduzione: il dettaglio di un collegamento aspetta (come `appIsBlocked` di iOS). */
-    val isBlocked: Boolean get() = isLocked() || onboarding
-
-    /**
-     * Un foglio o un dialogo di un'altra parte dell'app è aperto (cambio account, note di rilascio, una
-     * domanda, l'anteprima di un file): il dettaglio di un evento da un collegamento non ci va sopra
-     * (come `PresentedSheet` di iOS) e resta solo il giorno.
-     */
-    val hasOverlay: Boolean
-        get() = confirm != null || viewer != null || accountSwitcher || addAccount || releaseSheet != null ||
-            updateRelease != null || linkCandidates.isNotEmpty()
 
     fun toast(message: String) {
         scope.launch {
@@ -92,16 +70,9 @@ class UiController(val context: Context, val scope: CoroutineScope) {
     /** Applica `change` (colori, tema chiaro o scuro): i nuovi colori arrivano con un cerchio da `center`. */
     fun reveal(center: Offset?, change: () -> Unit) = revealer(center, change)
 
-    /**
-     * Riapre l'introduzione dalle Impostazioni o dall'accesso: un cerchio svuota BCW dei colori e sotto
-     * c'è l'introduzione. `accent` è il colore di prima (`null` con i colori del sistema). `fromStep` è il
-     * passaggio da cui parte (menu di debug, come `Onboarding.present(fromStep:)` di iOS 4.1).
-     */
-    fun presentOnboarding(accent: String?, fromStep: Int = 0) {
+    /** Riapre l'introduzione dalle Impostazioni: un cerchio svuota BCW dei colori e sotto c'è l'introduzione. */
+    fun presentOnboarding() {
         if (onboarding) return
-        onboardingStart = fromStep
-        onboardingReplay = true
-        previousAccent = accent
         reveal(null) {
             monochrome = true
             onboarding = true

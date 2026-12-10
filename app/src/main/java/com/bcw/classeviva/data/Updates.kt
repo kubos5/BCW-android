@@ -80,8 +80,7 @@ object GitHubReleases {
 
     /**
      * Nelle build di prova (`assembleDebug`) un file `update-endpoint.txt` nei dati dell'app può
-     * sostituire l'indirizzo: serve per provare l'aggiornamento senza pubblicare una release. Con un
-     * indirizzo `file:` le release si leggono da quel file JSON (le prove delle note di rilascio).
+     * sostituire l'indirizzo: serve per provare l'aggiornamento senza pubblicare una release.
      */
     fun endpoint(context: Context): String {
         if (!BuildConfig.DEBUG) return ENDPOINT
@@ -90,12 +89,6 @@ object GitHubReleases {
 
     /** Elenco delle release, o `null` se GitHub non risponde. */
     suspend fun list(url: String): List<ReleaseInfo>? = withContext(Dispatchers.IO) {
-        if (BuildConfig.DEBUG && url.startsWith("file:")) {
-            return@withContext runCatching {
-                val array = parseJson(File(java.net.URI(url)).readText()) as? JsonArray ?: return@runCatching null
-                array.mapNotNull { (it as? JsonObject)?.let(::parseRelease) }
-            }.getOrNull()
-        }
         runCatching {
             val request = Request.Builder().url(url)
                 .header("Accept", "application/vnd.github+json")
@@ -194,40 +187,21 @@ class UpdateCenter(private val context: Context) {
         return Result.success(releases.releaseFor(installed))
     }
 
-    /**
-     * "Cerca aggiornamenti": l'ultima versione più recente dell'installata, se c'è (`null` se BCW è
-     * aggiornata); un errore se GitHub non risponde, per dirlo invece di "BCW è aggiornata".
-     */
-    suspend fun latestUpdate(): Result<ReleaseInfo?> {
-        val releases = GitHubReleases.list(GitHubReleases.endpoint(context))
-            ?: return Result.failure(IllegalStateException("GitHub non risponde"))
+    /** "Cerca aggiornamenti": l'ultima versione più recente dell'installata, se c'è. */
+    suspend fun latestUpdate(): ReleaseInfo? {
+        val releases = GitHubReleases.list(GitHubReleases.endpoint(context)) ?: return null
         store.lastCheckAt = System.currentTimeMillis()
-        val newest = releases.published().firstOrNull() ?: return Result.success(null)
-        return Result.success(newest.takeIf { compareVersions(it.version, installed) > 0 })
+        val newest = releases.published().firstOrNull() ?: return null
+        return newest.takeIf { compareVersions(it.version, installed) > 0 }
     }
 
-    /** Il controllo automatico all'avvio: rispetta l'intervallo e il "Più tardi"; mai nella build del Play Store. */
+    /** Il controllo automatico all'avvio: rispetta l'intervallo e il "Più tardi". */
     suspend fun automaticCheck(alertsOn: Boolean, now: Long = System.currentTimeMillis()): ReleaseInfo? {
-        // Le versioni nuove della build del Play Store le installa il Play Store (come l'App Store su iOS).
-        if (!alertsOn || BuildVariant.isPlayStore) return null
+        if (!alertsOn) return null
         if (!checkDue(store.lastCheckAt, CHECK_INTERVAL_MS, now)) return null
-        val release = latestUpdate().getOrNull() ?: return null
+        val release = latestUpdate() ?: return null
         if (isSnoozed(release.tag, store.snoozedVersion, store.snoozedUntil, now)) return null
         return release
-    }
-
-    /**
-     * Menu di debug: le note di rilascio o l'avviso della versione nuova con l'ultima release di GitHub,
-     * anche se non è più recente dell'installata. `null` se GitHub non risponde o non ci sono release.
-     */
-    suspend fun debugLatestRelease(): ReleaseInfo? =
-        GitHubReleases.list(GitHubReleases.endpoint(context))?.published()?.firstOrNull()
-
-    /** Menu di debug: dimentica il "Più tardi" e l'ultimo controllo, così al prossimo avvio si controlla di nuovo. */
-    fun debugResetChecks() {
-        store.lastCheckAt = 0
-        store.snoozedVersion = null
-        store.snoozedUntil = 0
     }
 
     /** "Più tardi" nel foglio della versione nuova. */

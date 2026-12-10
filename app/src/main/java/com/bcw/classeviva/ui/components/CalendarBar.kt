@@ -1,6 +1,7 @@
 package com.bcw.classeviva.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -30,8 +31,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import com.bcw.classeviva.ui.shell.animateStateColor
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -100,7 +99,13 @@ private fun DayButton(
             else -> r.l
         }, Theme.motion.fastSpatialSpec(), label = "dayRadius",
     )
-    val bg = animateStateColor(selected, if (outside) Theme.scheme.surfaceContainer else Theme.scheme.surfaceContainerHigh, Theme.scheme.primary, label = "dayBg")
+    val bg by animateColorAsState(
+        when {
+            selected -> Theme.scheme.primary
+            outside -> Theme.scheme.surfaceContainer
+            else -> Theme.scheme.surfaceContainerHigh
+        }, Theme.motion.defaultEffectsSpec(), label = "dayBg",
+    )
     val today = Dates.isToday(day)
     val fg = when {
         selected -> Theme.scheme.onPrimary
@@ -110,7 +115,7 @@ private fun DayButton(
     }
     val shape = RoundedCornerShape(radius)
     Column(
-        modifier.scale(scale).clip(shape).drawBehind { drawRect(bg.value) }
+        modifier.scale(scale).clip(shape).background(bg)
             .then(if (today && !selected) Modifier.border(1.5.dp, Theme.scheme.primary, shape) else Modifier)
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -138,8 +143,7 @@ fun CalendarBar(
     onShift: (Int) -> Unit,
     onPick: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Falso per un giorno chiesto da un collegamento con la scheda non in vista: la settimana cambia senza transizione. */
-    animated: Boolean = true,
+    dir: Int = 0,
     dots: @Composable (LocalDate, Boolean) -> List<Color> = { day, sel -> agendaDots(model, day, sel) },
 ) {
     val haptics = LocalHapticFeedback.current
@@ -170,7 +174,7 @@ fun CalendarBar(
         val reduced = Theme.reducedMotion
         AnimatedContent(
             targetState = pageKey,
-            transitionSpec = { Transitions.dayChange(if (!animated) 0 else if (targetState > initialState) 1 else -1, reduced) },
+            transitionSpec = { Transitions.sharedAxisX(if (targetState > initialState) 1 else -1, reduced) },
             modifier = Modifier.fillMaxWidth().pointerInput(month) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragged = 0f },

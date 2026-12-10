@@ -394,34 +394,24 @@ fun GenerationFields(g: GenerationSettings, onChange: (GenerationSettings) -> Un
             })
         }
     }
-    TimetableBreaksGroup(g.breaks, suggestedStart = g.firstHourStart + g.hourLength * 3 - 10) { onChange(g.copy(breaks = it)) }
-}
-
-/**
- * Gli intervalli fissi da aggiungere ogni giorno di scuola: nella generazione dalle lezioni e
- * nell'importazione da Class Timetable (come `TimetableBreaksGroup` di iOS 4.1). `suggestedStart` è
- * l'inizio proposto per il primo; i successivi due ore dopo il precedente.
- */
-@Composable
-fun TimetableBreaksGroup(breaks: List<BreakRule>, suggestedStart: Int, onChange: (List<BreakRule>) -> Unit) {
     ListGroup(header = "Intervalli", footer = "Facoltativi: compaiono sopra le lezioni nei giorni in cui c'è scuola a quell'ora, senza cambiarne la durata. Per toglierne uno usa il pulsante rosso accanto.") {
-        breaks.forEachIndexed { i, b ->
+        g.breaks.forEachIndexed { i, b ->
             item(b.id) {
                 Cell(padding = PaddingValues(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             FormIcon("coffee")
                             Text("Intervallo ${i + 1}", style = Theme.type.style(16, 500), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { onChange(breaks.filterIndexed { j, _ -> j != i }) }) {
+                            IconButton(onClick = { onChange(g.copy(breaks = g.breaks.filterIndexed { j, _ -> j != i })) }) {
                                 Icon("minusCircle", tint = Theme.scheme.error, contentDescription = "Rimuovi l'intervallo")
                             }
                         }
                         Row(Modifier.padding(start = 40.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TimeField(b.start, { v -> onChange(breaks.map { if (it.id == b.id) it.copy(start = v) else it }) }, title = "Inizio dell'intervallo")
+                            TimeField(b.start, { v -> onChange(g.copy(breaks = g.breaks.map { if (it.id == b.id) it.copy(start = v) else it })) }, title = "Inizio dell'intervallo")
                             Spacer(Modifier.weight(1f))
                             Stepper("${b.duration} min",
-                                { onChange(breaks.map { if (it.id == b.id) it.copy(duration = maxOf(5, it.duration - 5)) else it }) },
-                                { onChange(breaks.map { if (it.id == b.id) it.copy(duration = minOf(60, it.duration + 5)) else it }) },
+                                { onChange(g.copy(breaks = g.breaks.map { if (it.id == b.id) it.copy(duration = maxOf(5, it.duration - 5)) else it })) },
+                                { onChange(g.copy(breaks = g.breaks.map { if (it.id == b.id) it.copy(duration = minOf(60, it.duration + 5)) else it })) },
                                 canMinus = b.duration > 5, canPlus = b.duration < 60)
                         }
                     }
@@ -430,12 +420,12 @@ fun TimetableBreaksGroup(breaks: List<BreakRule>, suggestedStart: Int, onChange:
         }
         item("add") {
             ButtonRow("Aggiungi intervallo", "coffee", {
-                val last = breaks.lastOrNull()
-                val start = (if (last != null) last.start + 120 else suggestedStart).coerceIn(0, 23 * 60)
-                onChange(breaks + BreakRule(newUUID(), start, 10))
+                val last = g.breaks.lastOrNull()
+                val start = minOf(if (last != null) last.start + 120 else g.firstHourStart + g.hourLength * 3 - 10, 23 * 60)
+                onChange(g.copy(breaks = g.breaks + BreakRule(newUUID(), start, 10)))
             })
         }
-        if (breaks.isNotEmpty()) item("clear") { ButtonRow("Rimuovi gli intervalli", "trash", { onChange(emptyList()) }, destructive = true) }
+        if (g.breaks.isNotEmpty()) item("clear") { ButtonRow("Rimuovi gli intervalli", "trash", { onChange(g.copy(breaks = emptyList())) }, destructive = true) }
     }
 }
 

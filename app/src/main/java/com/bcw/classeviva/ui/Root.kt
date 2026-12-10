@@ -1,6 +1,5 @@
 package com.bcw.classeviva.ui
 
-import com.bcw.classeviva.ui.components.BCWModalSheet
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -34,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,7 +89,6 @@ fun BCWRoot(model: AppModel, lock: LockState, onUnlock: () -> Unit, onSystemBars
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ui = remember { UiController(context, scope) }
-    ui.isLocked = { lock.locked }
     val navigator = remember { Navigator() }
     // Alla prima apertura l'introduzione parte in bianco e nero, già dal primo disegno.
     remember {
@@ -140,7 +139,6 @@ fun BCWRoot(model: AppModel, lock: LockState, onUnlock: () -> Unit, onSystemBars
                 }
                 if (ui.onboarding) OnboardingScreen()
                 Overlays()
-                OpenedTimetable(lock)
                 SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
                 if (lock.locked) LockScreen(onUnlock)
             }
@@ -264,11 +262,6 @@ private fun Overlays() {
         )
     }
     ui.viewer?.let { FileViewer(it) { ui.viewer = null } }
-    // BCW+ (build del Play Store, per ora solo simulata dal menu di debug): dal banner delle Impostazioni,
-    // dalla scheda Orario, dall'introduzione e dai widget bloccati. Sopra anche all'introduzione.
-    if (com.bcw.classeviva.data.PlusStore.isPaywallPresented) {
-        com.bcw.classeviva.ui.screens.plus.PlusPaywall { com.bcw.classeviva.data.PlusStore.isPaywallPresented = false }
-    }
     val candidates = ui.linkCandidates
     if (candidates.isNotEmpty() && model.isCloud) {
         val one = candidates.size == 1
@@ -293,37 +286,6 @@ private fun Overlays() {
     }
 }
 
-/**
- * Un orario di Class Timetable aperto da un'altra app ("Apri con BCW", come iOS 4.1): si importa
- * nell'account attivo, con l'anteprima, a app pronta (dopo l'avvio, il blocco e l'introduzione). Serve
- * un account.
- */
-@Composable
-private fun OpenedTimetable(lock: LockState) {
-    val model = LocalModel.current
-    val ui = LocalUi.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var request by remember { mutableStateOf<com.bcw.classeviva.ui.screens.timetable.ClassTimetableImportRequest?>(null) }
-    LaunchedEffect(model.openedFile, model.phase, lock.locked, ui.onboarding) {
-        val uri = model.openedFile ?: return@LaunchedEffect
-        if (model.phase == Phase.launching || lock.locked || ui.onboarding) return@LaunchedEffect
-        // Azzerarlo riavvia questo effetto: la lettura va nello scope della vista, che resta.
-        model.openedFile = null
-        if (model.phase != Phase.signedIn || model.timetable.owner == null) {
-            ui.ask("Importazione non riuscita", "Accedi a un account per importare l'orario.", "OK") {}
-            return@LaunchedEffect
-        }
-        // Senza BCW+ l'orario è bloccato (build del Play Store): al posto dell'importazione la schermata dell'acquisto.
-        if (!com.bcw.classeviva.data.PlusStore.isUnlocked) {
-            com.bcw.classeviva.data.PlusStore.presentPaywall()
-            return@LaunchedEffect
-        }
-        scope.launch { com.bcw.classeviva.ui.screens.timetable.openClassTimetable(ui, context, uri) { request = it } }
-    }
-    request?.let { com.bcw.classeviva.ui.screens.timetable.ClassTimetableImportSheet(it) { request = null } }
-}
-
 /** Popup degli account (dall'avatar della Dashboard, dal profilo e tenendo premuta la scheda Tu). */
 @Composable
 fun AccountSwitcherSheet(onDismiss: () -> Unit) {
@@ -331,7 +293,7 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     val state = rememberModalBottomSheetState()
-    BCWModalSheet(onDismissRequest = onDismiss, state = state) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Theme.scheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Account", style = Theme.type.style(22, 500, rounded = true), color = Theme.scheme.onSurface, modifier = Modifier.padding(horizontal = 8.dp))
             AccountsSection(showsHeader = false, onSwitched = onDismiss)
@@ -357,9 +319,8 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
                         }, destructive = true)
                     }
                 }
-            } else if (model.isDemo && model.accounts.isEmpty()) {
-                // Solo nella demo senza account (iOS 4.1): con un account salvato si esce toccandolo.
-                ListGroup(footer = model.demoExitMessage) {
+            } else if (model.isDemo) {
+                ListGroup {
                     item {
                         ButtonRow("Esci dalla demo", "logout", {
                             ui.ask("Vuoi uscire dalla demo?", model.demoExitMessage, "Esci", destructive = true) {

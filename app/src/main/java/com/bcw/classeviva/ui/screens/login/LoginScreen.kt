@@ -1,6 +1,5 @@
 package com.bcw.classeviva.ui.screens.login
 
-import com.bcw.classeviva.ui.components.BCWModalSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -31,6 +30,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,8 +60,6 @@ import com.bcw.classeviva.data.LoginChoice
 import com.bcw.classeviva.data.Phase
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
-import com.bcw.classeviva.ui.components.ErrorBox
-import com.bcw.classeviva.ui.components.SupportTopic
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalModel
@@ -136,7 +134,6 @@ fun LoginContent(adding: Boolean, onDone: () -> Unit) {
  */
 @Composable
 private fun LoginFooter() {
-    val model = LocalModel.current
     val ui = LocalUi.current
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -145,10 +142,10 @@ private fun LoginFooter() {
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.",
+            "BCW non è affiliato a Gruppo Spaggiari Parma S.p.A.",
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
-        TextButton(onClick = { ui.presentOnboarding(model.preferences.currentAccent) }) {
+        TextButton(onClick = { ui.presentOnboarding() }) {
             Icon("sparkles", size = 16.dp)
             Text("Rivedi l'introduzione", style = Theme.type.style(12), modifier = Modifier.padding(start = 6.dp))
         }
@@ -159,6 +156,17 @@ private fun LoginFooter() {
 private fun LoginArt() {
     Shaped("cookie12Sided", Theme.scheme.primaryContainer, 96.dp) {
         Icon("graduationCap", size = 44.dp, tint = Theme.scheme.onPrimaryContainer)
+    }
+}
+
+@Composable
+internal fun ErrorBox(text: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.l)).background(Theme.colors.poor.container).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon("alertCircleFill", size = 20.dp, tint = Theme.colors.poor.onContainer)
+        Text(text, style = Theme.type.style(14), color = Theme.colors.poor.onContainer)
     }
 }
 
@@ -183,10 +191,7 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
     val scope = rememberCoroutineScope()
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    // Nelle prove (solo build di prova) l'errore di `OnboardingDebug`, come `-BCWLoginError` di iOS.
-    var error by remember { mutableStateOf(com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.loginError?.first) }
-    // La domanda del sito di supporto per l'errore mostrato ("Hai bisogno di aiuto?", come iOS 4.1).
-    var help by remember { mutableStateOf(com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.loginError?.second) }
+    var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf<List<LoginChoice>>(emptyList()) }
     fun submit(ident: String? = null) {
@@ -201,14 +206,9 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
             } catch (e: APIError.NeedsProfileChoice) {
                 choices = e.choices
             } catch (e: CloudError) {
-                if (e.code == "needs_profile_choice" && e.choices.isNotEmpty()) choices = e.choices
-                else {
-                    error = e.message
-                    help = SupportTopic.forCloud(e)
-                }
+                if (e.code == "needs_profile_choice" && e.choices.isNotEmpty()) choices = e.choices else error = e.message
             } catch (e: Exception) {
                 error = e.message ?: "Accesso non riuscito."
-                help = SupportTopic.forClassevivaLogin(e)
             } finally {
                 busy = false
             }
@@ -217,7 +217,7 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Field(username, { username = it }, "Codice utente o email", "person")
         Field(password, { password = it }, "Password", "key", password = true, last = true) { submit() }
-        error?.let { ErrorBox(it, help) }
+        error?.let { ErrorBox(it) }
         Button(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
             if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text("Accedi", style = Theme.type.style(16, 600))
         }
@@ -264,13 +264,12 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var help by remember { mutableStateOf<SupportTopic?>(null) }
     var busy by remember { mutableStateOf(false) }
     var server by remember { mutableStateOf(false) }
     fun submit() {
         if (busy) return
-        if (register && password.length < 8) { error = "La password deve avere almeno 8 caratteri."; help = SupportTopic.bcwLocked; return }
-        if (register && password != confirm) { error = "Le due password non coincidono."; help = SupportTopic.bcwLocked; return }
+        if (register && password.length < 8) { error = "La password deve avere almeno 8 caratteri."; return }
+        if (register && password != confirm) { error = "Le due password non coincidono."; return }
         scope.launch {
             busy = true
             error = null
@@ -282,7 +281,6 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
                 onDone()
             } catch (e: Exception) {
                 error = e.message
-                help = SupportTopic.forCloud(e)
             } finally {
                 busy = false
             }
@@ -292,7 +290,7 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
         Field(username, { username = it.lowercase().trim() }, "Nome utente BCW", "person")
         Field(password, { password = it }, "Password", "key", password = true, last = !register) { submit() }
         AnimatedVisibility(register) { Field(confirm, { confirm = it }, "Ripeti la password", "key", password = true, last = true) { submit() } }
-        error?.let { ErrorBox(it, help) }
+        error?.let { ErrorBox(it) }
         Button(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
             if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text(if (register) "Crea l'account" else "Accedi", style = Theme.type.style(16, 600))
         }
@@ -307,15 +305,12 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
         }
     }
     if (server) {
-        var text by remember { mutableStateOf(BCWServer.editableAddress) }
+        var text by remember { mutableStateOf(if (BCWServer.isCustom) BCWServer.base else "") }
         AlertDialog(
             onDismissRequest = { server = false }, title = { Text("Server BCW") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Lascia vuoto per usare il server ufficiale di BCW, oppure inserisci l'indirizzo di un altro server.", style = Theme.type.style(14))
-                    OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text("https://bcw-api.esempio.workers.dev") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                }
+                OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text(BCWServer.DEFAULT_URL) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             },
             confirmButton = { Button(onClick = { if (BCWServer.set(text)) { ui.toast("Server BCW aggiornato."); server = false } else ui.toast("Non è un indirizzo valido.") }) { Text("Salva") } },
             dismissButton = { TextButton(onClick = { server = false }) { Text("Annulla") } },
@@ -328,8 +323,8 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
 fun CloudLoginDialog(register: Boolean, onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var reg by remember { mutableStateOf(register) }
-    BCWModalSheet(onDismissRequest = onDismiss, state = state) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Theme.scheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).imePadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             BCWLogo(height = 36.dp, stacked = true)
             Text(if (reg) "Crea un account BCW" else "Accedi con un account BCW", style = Theme.type.style(20, 500, rounded = true), color = Theme.scheme.onSurface)
             CloudForm(reg, { reg = !reg }, compact = false, onDone = onDismiss)
@@ -341,8 +336,8 @@ fun CloudLoginDialog(register: Boolean, onDismiss: () -> Unit) {
 @Composable
 fun AddAccountSheet(onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    BCWModalSheet(onDismissRequest = onDismiss, state = state) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Theme.scheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).imePadding()) {
             LoginContent(adding = true, onDone = onDismiss)
         }
     }

@@ -79,10 +79,6 @@ object ReminderScheduler {
             }
         }
 
-    /** I promemoria in programma (per il menu di debug). */
-    fun scheduledCount(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY, emptySet())?.size ?: 0
-
     fun reschedule(context: Context, plan: List<ReminderPlanItem>) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
