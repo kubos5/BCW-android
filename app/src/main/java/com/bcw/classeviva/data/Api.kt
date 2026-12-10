@@ -85,7 +85,6 @@ class HttpTransport(private val baseURL: String) : Transport {
     }
 
     override suspend fun send(method: String, path: String, body: String?, token: String?): HttpResult = withContext(Dispatchers.IO) {
-        DebugOverrides.simulateNetwork()
         val builder = Request.Builder().url(baseURL + path)
         for ((k, v) in defaultHeaders) builder.header(k, v)
         if (token != null) builder.header("Z-Auth-Token", token)
@@ -206,9 +205,6 @@ class DiskCache(val namespace: String) {
     }
 
     suspend fun load(path: String): String? = withContext(Dispatchers.IO) { runCatching { file(path).takeIf { it.exists() }?.readText() }.getOrNull() }
-
-    /** Svuota la cache di questo spazio (menu di debug). */
-    fun clear() { runCatching { dir.deleteRecursively() } }
 }
 
 // MARK: - Client
@@ -237,9 +233,6 @@ class ClassevivaClient(
     // Compiti del modulo Compiti: l'API dell'app, il sito con il token o il sito con la sua sessione.
     private enum class HomeworkRoute { app, siteToken, siteSession }
     @Volatile private var homeworkRoute: HomeworkRoute? = null
-
-    /** Da dove arrivano i compiti del modulo Compiti (`app`, `siteToken`, `siteSession`), per il menu di debug. */
-    val homeworkRouteName: String? get() = homeworkRoute?.name
     private val webSession by lazy { ClassevivaWebSession() }
 
     companion object {
@@ -323,18 +316,10 @@ class ClassevivaClient(
         ensureToken()
         val id = studentId ?: throw APIError.NotAuthenticated
         val path = "/students/$id/$studentPath"
-        val used = token
-        var result = transport.send(method, path, body, used)
+        var result = transport.send(method, path, body, token)
         if (result.status == 401 || result.status == 403) {
-            // Token rifiutato: si rinnova una volta sola. L'aggiornamento manda sette richieste insieme e
-            // prima ognuna azzerava il token e rifaceva l'accesso (anche quello appena rinnovato da
-            // un'altra); ora chi trova il rinnovo già fatto riprova con il token nuovo e chi lo trova in
-            // corso lo aspetta (`login` unisce gli accessi contemporanei).
-            val current = token
-            if (current == null || current == used) {
-                if (current == used) token = null
-                login()
-            }
+            token = null
+            login()
             result = transport.send(method, path, body, token)
         }
         if (result.status !in 200..299) {
@@ -379,19 +364,6 @@ class ClassevivaClient(
             }
         }
         return fallback ?: throw lastError
-    }
-
-    // MARK: Giustificazioni online
-
-    /** Configurazione delle giustificazioni online ("libretto web") della scuola. */
-    suspend fun justificationConfig(): JustificationConfig {
-        val result = raw("GET", "absences/librettowebconf")
-        return parseJustificationConfig(parseJson(result.text)) ?: throw APIError.Decoding
-    }
-
-    /** Invia una giustificazione (account genitore): POST JSON su `absences/librettoweb`, come il sito. */
-    suspend fun justify(request: JustificationRequest) {
-        raw("POST", "absences/librettoweb", request.toJson().toString())
     }
 
     // MARK: Compiti del modulo Compiti

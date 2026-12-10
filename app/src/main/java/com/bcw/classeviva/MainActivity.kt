@@ -12,7 +12,6 @@ import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Platform
 import com.bcw.classeviva.ui.BCWRoot
 import com.bcw.classeviva.ui.LockState
-import com.bcw.classeviva.widget.Widgets
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -45,11 +44,7 @@ class MainActivity : FragmentActivity() {
 
     private fun handle(intent: Intent?) {
         val uri = intent?.data ?: return
-        when (uri.scheme) {
-            "bcw" -> model.open(uri)
-            // Un orario di Class Timetable aperto da un'altra app (iOS 4.1: "Apri con BCW").
-            "content", "file" -> if (intent.action == Intent.ACTION_VIEW) model.openedFile = uri
-        }
+        if (uri.scheme == "bcw") model.open(uri)
     }
 
     override fun onStart() {
@@ -58,7 +53,6 @@ class MainActivity : FragmentActivity() {
         if (stoppedAt > 0 && model.preferences.useLock && Platform.lockAvailable(this) && SystemClock.elapsedRealtime() - stoppedAt > 2_000) lock.locked = true
         model.refreshIfStale()
         LiveUpdates.refresh(this)
-        Widgets.publishPreviewsLater(this)
     }
 
     override fun onStop() {

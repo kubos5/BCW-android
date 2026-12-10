@@ -127,21 +127,11 @@ private fun ProfileHero() {
     var turns by rememberSaveable { mutableIntStateOf(0) }
     val angle by animateFloatAsState(turns * 60f, Theme.motion.slowSpatialSpec(), label = "spin")
     val many = model.accounts.size > 1
-    val style = model.preferences.plusAvatarStyle
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Con BCW+ (build del Play Store) il bordo, che gira con la forma, e l'emblema, fermo e fuori dal
-        // pulsante (come iOS 4.1). Nella build GitHub l'avatar di sempre.
-        com.bcw.classeviva.ui.screens.plus.PlusEmblemDecoration(112.dp, enabled = style == com.bcw.classeviva.data.PlusAvatarStyle.emblem) {
-            androidx.compose.foundation.layout.Box(
-                Modifier.clickable(remember { MutableInteractionSource() }, null) { turns += 1; haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) },
-            ) {
-                com.bcw.classeviva.ui.screens.plus.PlusAvatarRing(
-                    "cookie12Sided", 112.dp, { angle },
-                    if (style == com.bcw.classeviva.data.PlusAvatarStyle.plain) com.bcw.classeviva.data.PlusAvatarStyle.plain else com.bcw.classeviva.data.PlusAvatarStyle.outline,
-                ) {
-                    Avatar(model.initials, 112.dp, shape = "cookie12Sided", rotation = angle)
-                }
-            }
+        androidx.compose.foundation.layout.Box(
+            Modifier.clickable(remember { MutableInteractionSource() }, null) { turns += 1; haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) },
+        ) {
+            Avatar(model.initials, 112.dp, shape = "cookie12Sided", rotation = angle)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(model.displayName, style = Theme.type.style(28, 500, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)

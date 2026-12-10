@@ -68,7 +68,7 @@ class TimetableStore(private val root: File) {
     var onSaved: ((String) -> Unit)? = null
     /**
      * L'orario mostrato è cambiato davvero: salvataggio, orario arrivato dal server, passaggio a un
-     * altro account (non il primo caricamento all'avvio). Ridisegna widget e notifica "Lezione in corso".
+     * altro account (non il primo caricamento all'avvio). Solo questo manda l'orario all'orologio.
      */
     var onChanged: (() -> Unit)? = null
     /** Scarica dal server un file mancante (account BCW). */
@@ -93,43 +93,16 @@ class TimetableStore(private val root: File) {
         draft = null
         saveError = null
         var loaded = Timetable()
-        var stored = false
         if (newOwner != null) {
             runCatching {
                 val f = documentFile(newOwner)
-                if (f.exists()) parseJson(f.readText())?.let {
-                    loaded = decodeTimetable(it)
-                    stored = true
-                }
+                if (f.exists()) parseJson(f.readText())?.let { loaded = decodeTimetable(it) }
             }
         }
         timetable = loaded
-        // Aggiornando alla 4.1 (come iOS): chi non aveva mai toccato le regole delle verifiche nascoste
-        // riceve quelle nuove, con le verifiche senza lezione nascoste. Senza orario salvato le regole
-        // nuove valgono già: l'account viene solo segnato.
-        if (newOwner != null && markTestRuleDefaults41(newOwner) && stored && loaded.testRules == TestRules.none) {
-            timetable = loaded.copy(testRules = TestRules())
-            save()
-        }
         reindex()
         removeUnreferencedFiles()
         if (switched) onChanged?.invoke()
-    }
-
-    /**
-     * Una volta per account (`testRuleDefaults41` di iOS): `true` la prima volta. Un orario della 4.0
-     * salvava sempre `unmatched: false`, quindi "mai toccate" = uguali a `TestRules.none`; un account
-     * senza orario viene segnato subito, così "Elimina tutte le regole" fatto dopo non torna indietro.
-     */
-    private fun markTestRuleDefaults41(owner: String): Boolean {
-        val file = File(root, "timetable/test-rules-41.txt")
-        val done = runCatching { file.readLines().filter { it.isNotBlank() }.toMutableSet() }.getOrDefault(mutableSetOf())
-        if (!done.add(safeName(owner))) return false
-        runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(done.sorted().joinToString("\n"))
-        }
-        return true
     }
 
     /** Cancella del tutto l'orario di un proprietario (es. quello della demo). */
@@ -523,26 +496,6 @@ class TimetableStore(private val root: File) {
                 base.copy(entries = base.entries + additions, generation = settings)
             }
         }
-        removeUnreferencedFiles()
-    }
-
-    /**
-     * Importa gli eventi di un altro orario (Class Timetable, iOS 4.1): sostituisce gli eventi o aggiunge
-     * solo quelli che non si sovrappongono, come la bozza. Con orari fuori dalle mezz'ore passa da sé
-     * all'allineamento libero, che li tiene esatti. Colori, palette, regole delle verifiche e impostazioni
-     * della generazione restano.
-     */
-    fun importEntries(entries: List<TimetableEntry>, replacing: Boolean) {
-        val current = timetable.entries
-        val added = if (replacing) entries else entries.filter { n ->
-            current.none { o -> o.weekday == n.weekday && o.isBreak == n.isBreak && o.start < n.end && n.start < o.end }
-        }
-        val needsFree = alignment == Alignment.automatic && added.any { !it.isAutoAligned }
-        mutate { t ->
-            val base = if (needsFree) t.copy(alignment = Alignment.free) else t
-            if (replacing) base.copy(entries = added, occurrences = emptyMap()) else base.copy(entries = base.entries + added)
-        }
-        draft = null
         removeUnreferencedFiles()
     }
 

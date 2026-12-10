@@ -245,7 +245,7 @@ private fun RulesSheet(onDismiss: () -> Unit) {
         }
         if (rules.count > 0) {
             FilledTonalButton(
-                onClick = { store.setTestRules(TestRules.none) }, modifier = Modifier.fillMaxWidth(),
+                onClick = { store.setTestRules(TestRules()) }, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.filledTonalButtonColors(contentColor = Theme.scheme.error),
             ) {
                 Icon("trash", size = 18.dp)

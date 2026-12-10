@@ -6,17 +6,15 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import android.util.TypedValue
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
-import androidx.graphics.shapes.toPath
 import com.bcw.classeviva.R
-import com.bcw.classeviva.ui.components.ShapeNames
 import com.bcw.classeviva.ui.icons.IconPaths
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -27,113 +25,59 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Ciò che i widget disegnano come immagine. Android non carica i caratteri dell'app nei widget (il
- * contesto in cui il launcher li gonfia è ristretto e `TextView` ignora `@font`), quindi i testi in
- * Google Sans Flex sono disegnati qui, come le forme di Material 3 Expressive, l'anello della media e
- * la barra della lezione. Tutto esce come maschera `ALPHA_8` (un byte per pixel) che il widget colora
- * con `ColorFilter.tint`: lo stesso disegno vale per il tema chiaro e per lo scuro, e pesa un quarto di
- * un'immagine a colori. Le misure sono in dp, senza la scala del testo del sistema (come i widget di
- * iOS: lo spazio del widget è fisso).
+ * Ciò che i widget disegnano come immagine. Android non carica i font dell'app nei widget (il
+ * contesto in cui il launcher li gonfia è ristretto e `TextView` ignora `@font`), quindi titoli e
+ * numeri in Google Sans Flex sono disegnati qui. Testo e icone escono come maschere `ALPHA_8`
+ * (un byte per pixel) che il widget colora con `ColorFilter.tint`: lo stesso disegno vale per il tema
+ * chiaro e per lo scuro, e pesa un quarto di un'immagine a colori.
  */
 object WidgetArt {
-    /** Un testo disegnato, con le sue misure in dp e se è entrato senza puntini. */
-    class Drawn(val bitmap: Bitmap, val widthDp: Float, val heightDp: Float, val fits: Boolean)
+    private const val RING_WAVES = 11
+    private const val LOBES = 9
 
-    @Volatile private var typeface: Typeface? = null
+    /** Un testo disegnato e le sue misure in dp (per dare all'immagine la dimensione giusta). */
+    class Drawn(val bitmap: Bitmap, val widthDp: Float, val heightDp: Float)
+
+    private var typeface: Typeface? = null
 
     private fun typeface(context: Context): Typeface =
         typeface ?: (ResourcesCompat.getFont(context, R.font.google_sans_flex) ?: Typeface.DEFAULT).also { typeface = it }
 
-    private fun density(context: Context) = context.resources.displayMetrics.density
-
-    private fun paint(context: Context, sizeDp: Float, weight: Int, rond: Int, tabular: Boolean, tracking: Float) =
-        TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            typeface = typeface(context)
-            textSize = sizeDp * density(context)
-            fontVariationSettings = "'wght' $weight, 'ROND' $rond, 'opsz' ${sizeDp.coerceIn(6f, 144f)}"
-            if (tabular) fontFeatureSettings = "tnum"
-            if (tracking != 0f) letterSpacing = tracking / sizeDp
-            color = android.graphics.Color.WHITE
-        }
-
-    private fun layout(text: CharSequence, paint: TextPaint, width: Int, maxLines: Int, center: Boolean): StaticLayout =
-        StaticLayout.Builder.obtain(text, 0, text.length, paint, max(1, width))
-            .setAlignment(if (center) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
-            .setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END)
-            .setIncludePad(false).setLineSpacing(0f, 1f).build()
-
-    private fun StaticLayout.fits(maxLines: Int): Boolean =
-        lineCount <= maxLines && (0 until lineCount).none { getEllipsisCount(it) > 0 }
-
     /**
      * Testo in Google Sans Flex con gli assi dell'app (`wght`, `ROND`, `opsz`), a capo entro
-     * `maxWidthDp` e con i puntini dopo `maxLines` righe. Se non entra si rimpicciolisce fino a
-     * `minScale` (come `minimumScaleFactor` di iOS) prima di troncarlo.
+     * `maxWidthDp` e con i puntini dopo `maxLines` righe.
      */
     fun text(
-        context: Context, text: String, sizeDp: Float, weight: Int, rond: Int, maxWidthDp: Float,
-        maxLines: Int = 1, center: Boolean = false, tabular: Boolean = false, tracking: Float = 0f,
-        strike: Boolean = false, minScale: Float = 1f, tight: Boolean = false,
+        context: Context, text: String, sizeSp: Float, weight: Int, rond: Int, maxWidthDp: Float,
+        maxLines: Int = 1, center: Boolean = false, tabular: Boolean = false,
     ): Drawn {
-        val density = density(context)
-        val maxWidth = max(1, (maxWidthDp * density).toInt())
-        var scale = 1f
-        var paint = paint(context, sizeDp, weight, rond, tabular, tracking)
-        var layout = layout(text, paint, maxWidth, maxLines, center)
-        while (!layout.fits(maxLines) && scale - 0.05f >= minScale - 0.001f) {
-            scale -= 0.05f
-            paint = paint(context, sizeDp * scale, weight, rond, tabular, tracking)
-            layout = layout(text, paint, maxWidth, maxLines, center)
+        val metrics = context.resources.displayMetrics
+        val density = metrics.density
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            typeface = typeface(context)
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, metrics)
+            fontVariationSettings = "'wght' $weight, 'ROND' $rond, 'opsz' ${sizeSp.coerceIn(6f, 144f)}"
+            if (tabular) fontFeatureSettings = "tnum"
+            color = android.graphics.Color.WHITE
         }
-        paint.isStrikeThruText = strike
-        val fits = layout.fits(maxLines)
+        val maxWidth = max(1, (maxWidthDp * density).roundToInt())
+        val natural = ceil(Layout.getDesiredWidth(text, paint)).toInt() + 2
+        val width = min(maxWidth, max(1, natural))
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+            .setAlignment(if (center) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
+            .setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END)
+            .setIncludePad(false).setLineSpacing(0f, 1.05f).build()
         val lineWidth = (0 until layout.lineCount).maxOfOrNull { ceil(layout.getLineWidth(it)).toInt() } ?: 1
-        val w = min(maxWidth, max(1, lineWidth + 2))
-        // Stretto (numeri dentro una forma): solo l'altezza dei segni, senza lo spazio sopra e sotto.
-        var top = 0
-        var h = max(1, layout.height)
-        if (tight && layout.lineCount == 1) {
-            val bounds = android.graphics.Rect()
-            paint.getTextBounds(text, 0, text.length, bounds)
-            val baseline = layout.getLineBaseline(0)
-            top = (baseline + bounds.top).coerceIn(0, h - 1)
-            h = max(1, (baseline + bounds.bottom).coerceAtMost(h) - top)
-        }
-        // Centrato: si ridisegna largo quanto il testo, così l'immagine si centra da sola.
-        val drawn = if (center && w < maxWidth) layout(text, paint, w, maxLines, true) else layout
+        val w = if (center) width else min(width, max(1, lineWidth + 2))
+        val h = max(1, layout.height)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-        val canvas = Canvas(bitmap)
-        canvas.translate(0f, -top.toFloat())
-        drawn.draw(canvas)
-        return Drawn(bitmap, w / density, h / density, fits)
-    }
-
-    /** Larghezza naturale di un testo su una riga, in dp. */
-    fun width(context: Context, text: String, sizeDp: Float, weight: Int, rond: Int, tabular: Boolean = false, tracking: Float = 0f): Float =
-        (Layout.getDesiredWidth(text, paint(context, sizeDp, weight, rond, tabular, tracking)) + 2) / density(context)
-
-    /** Quanto scende il testo sotto la linea di base, in dp (per allineare testi di misure diverse). */
-    fun descent(context: Context, sizeDp: Float, weight: Int, rond: Int): Float =
-        paint(context, sizeDp, weight, rond, false, 0f).fontMetrics.descent / density(context)
-
-    /** Altezza di una riga di testo, in dp (come la disegna `text`). */
-    fun lineHeight(context: Context, sizeDp: Float, weight: Int, rond: Int): Float {
-        val metrics = paint(context, sizeDp, weight, rond, false, 0f).fontMetrics
-        return (metrics.descent - metrics.ascent) / density(context)
-    }
-
-    /** Altezza di una riga nel carattere di sistema in grassetto (il tempo che manca, un `Chronometer`), in dp. */
-    fun systemLineHeight(context: Context, sizeDp: Float): Float {
-        val metrics = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.DEFAULT_BOLD
-            textSize = sizeDp * density(context)
-        }.fontMetrics
-        return (metrics.descent - metrics.ascent) / density(context)
+        layout.draw(Canvas(bitmap))
+        return Drawn(bitmap, w / density, h / density)
     }
 
     /** Un'icona Material Symbols dagli stessi tracciati dell'app (riquadro 0 -960 960 960). */
     fun icon(context: Context, name: String, sizeDp: Float): Bitmap {
-        val px = max(1, (sizeDp * density(context)).roundToInt())
+        val px = max(1, (sizeDp * context.resources.displayMetrics.density).roundToInt())
         val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ALPHA_8)
         val data = IconPaths.paths[name] ?: return bitmap
         val path = runCatching { PathParser.createPathFromPathData(data) }.getOrNull() ?: return bitmap
@@ -147,132 +91,53 @@ object WidgetArt {
             matrix.postScale(px / 960f, px / 960f)
         }
         path.transform(matrix)
-        Canvas(bitmap).drawPath(path, fill())
-        return bitmap
-    }
-
-    /** Una forma di Material 3 Expressive ("cookie9Sided", "sunny"…), piena, grande `sizeDp`. */
-    fun shape(context: Context, name: String, sizeDp: Float): Bitmap {
-        val px = max(1, (sizeDp * density(context)).roundToInt())
-        val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ALPHA_8)
-        val path = ShapeNames.polygon(name).toPath(Path())
-        path.transform(Matrix().apply { setScale(px.toFloat(), px.toFloat()) })
-        Canvas(bitmap).drawPath(path, fill())
-        return bitmap
-    }
-
-    /** Un rettangolo con gli angoli `radiusDp` (per una pillola, metà dell'altezza). */
-    fun roundRect(context: Context, widthDp: Float, heightDp: Float, radiusDp: Float): Bitmap {
-        val density = density(context)
-        val w = max(1, (widthDp * density).roundToInt())
-        val h = max(1, (heightDp * density).roundToInt())
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-        val r = min(radiusDp * density, min(w, h) / 2f)
-        Canvas(bitmap).drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, fill())
+        Canvas(bitmap).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
         return bitmap
     }
 
     /**
-     * L'anello della media come `RingShape` di iOS (indicatore circolare di M3 Expressive): con
-     * `track` la traccia dopo lo spazio, altrimenti l'arco dell'avanzamento (0..1) dall'alto in senso
-     * orario, ondulato se abbastanza lungo e liscio agli estremi.
+     * Anello ondulato come `AverageRing` della app, come maschera: con `progress` 1 la traccia intera,
+     * altrimenti il tratto dell'avanzamento (0..1) dall'alto in senso orario.
      */
-    fun ring(context: Context, sizeDp: Float, lineDp: Float, progress: Float, track: Boolean, wavy: Boolean = true): Bitmap {
-        val density = density(context)
-        val px = max(1, (sizeDp * density).roundToInt())
+    fun ringMask(progress: Float, px: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ALPHA_8)
-        val size = sizeDp.toDouble()
-        val line = lineDp.toDouble()
-        val r = (size - line) / 2 - if (size >= 60) 3 else 0
-        val start = -PI / 2
-        val gap = (line * 1.1 + 4) / r
-        val end = start + progress.coerceIn(0f, 1f) * 2 * PI
-        val path = Path()
-        fun point(angle: Double, radius: Double) = Pair(((size / 2 + radius * cos(angle)) * density).toFloat(), ((size / 2 + radius * sin(angle)) * density).toFloat())
-        fun arc(from: Double, to: Double) {
-            val steps = max(8, ((to - from) * r / 1.5).toInt())
-            for (i in 0..steps) {
-                val (x, y) = point(from + (to - from) * i / steps, r)
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
+        if (progress <= 0f) return bitmap
+        val stroke = px * 0.09f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+            color = android.graphics.Color.WHITE
         }
-        if (track) {
-            if (progress >= 0.999f) return bitmap
-            val from = if (progress > 0) end + gap else start
-            val to = start + 2 * PI - if (progress > 0) gap else 0.0
-            if (to <= from) return bitmap
-            arc(from, to)
-        } else {
-            if (progress <= 0f) return bitmap
-            val to = if (progress >= 0.999f) start + 2 * PI else end
-            val wavelength = max(16.0, size / 4)
-            val length = (to - start) * r
-            val ramp = if (wavy) waveRamp(length, wavelength) else 0.0
-            if (ramp <= 0) {
-                arc(start, to)
-            } else {
-                val amplitude = min(3.0, size / 40) * ramp
-                val steps = max(8, ceil(length / 1.5).toInt())
-                for (i in 0..steps) {
-                    val t = start + (to - start) * i / steps
-                    val s = (t - start) * r
-                    val fade = minOf(1.0, s / wavelength, (length - s) / wavelength)
-                    val (x, y) = point(t, r + amplitude * fade * sin(s / wavelength * 2 * PI))
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-            }
-        }
-        Canvas(bitmap).drawPath(path, stroke(lineDp * density))
+        val center = px / 2f
+        val base = center - stroke - px * 0.02f
+        val amp = px * 0.03f
+        Canvas(bitmap).drawPath(wavy(center, base, amp, RING_WAVES, 0.0, 2 * PI * progress.coerceAtMost(1f), (240 * progress).toInt().coerceAtLeast(8)), paint)
         return bitmap
     }
 
-    /**
-     * La barra di avanzamento lineare di M3 Expressive, larga `widthDp`: con `track` la traccia
-     * dopo lo spazio, altrimenti l'indicatore ondulato fino a `progress` (0..1).
-     */
-    fun bar(context: Context, widthDp: Float, lineDp: Float, progress: Float, track: Boolean): Bitmap {
-        val density = density(context)
-        val amplitude = 1.6
-        val heightDp = lineDp + amplitude * 2 + 1
-        val w = max(1, (widthDp * density).roundToInt())
-        val h = max(1, (heightDp * density).roundToInt())
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-        val p = progress.coerceIn(0f, 1f).toDouble()
-        val inset = lineDp / 2.0
-        val length = widthDp - lineDp.toDouble()
-        val end = inset + length * p
-        val center = heightDp / 2
-        val path = Path()
-        if (track) {
-            val from = if (p > 0) end + lineDp + 3 else inset
-            if (from >= inset + length) return bitmap
-            path.moveTo((from * density).toFloat(), (center * density).toFloat())
-            path.lineTo(((inset + length) * density).toFloat(), (center * density).toFloat())
-        } else {
-            if (p <= 0) return bitmap
-            val wavelength = 14.0
-            val span = end - inset
-            val ramp = waveRamp(span, wavelength)
-            val steps = max(4, ceil(span / 1.0).toInt())
-            for (i in 0..steps) {
-                val s = span * i / steps
-                val fade = minOf(1.0, s / wavelength, (span - s) / wavelength)
-                val y = center + amplitude * ramp * fade * sin(s / wavelength * 2 * PI)
-                val x = ((inset + s) * density).toFloat()
-                if (i == 0) path.moveTo(x, (y * density).toFloat()) else path.lineTo(x, (y * density).toFloat())
-            }
-        }
-        Canvas(bitmap).drawPath(path, stroke(lineDp * density))
+    /** Biscotto a nove lobi (o cerchio), come maschera da colorare. */
+    fun badge(context: Context, sizeDp: Float, lobed: Boolean): Bitmap {
+        val px = max(1, (sizeDp * context.resources.displayMetrics.density).roundToInt())
+        val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ALPHA_8)
+        val center = px / 2f
+        val base = px / 2f * 0.9f
+        val amp = if (lobed) base * 0.07f else 0f
+        Canvas(bitmap).drawPath(
+            wavy(center, base, amp, if (lobed) LOBES else 1, 0.0, 2 * PI, 240, closed = true),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = android.graphics.Color.WHITE },
+        )
         return bitmap
     }
 
-    /** L'onda cresce tra 1 e 1,5 lunghezze d'onda (`WaveRamp` di iOS): un tratto corto resta liscio. */
-    private fun waveRamp(length: Double, wavelength: Double): Double = ((length / wavelength - 1) / 0.5).coerceIn(0.0, 1.0)
-
-    private fun fill() = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = android.graphics.Color.WHITE }
-
-    private fun stroke(width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = width; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-        color = android.graphics.Color.WHITE
+    private fun wavy(cx: Float, base: Float, amp: Float, waves: Int, from: Double, to: Double, steps: Int, closed: Boolean = false): Path {
+        val path = Path()
+        for (i in 0..steps) {
+            val t = from + (to - from) * i / steps
+            val r = base + amp * sin(waves * t).toFloat()
+            val x = cx + r * cos(t - PI / 2).toFloat()
+            val y = cx + r * sin(t - PI / 2).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        if (closed) path.close()
+        return path
     }
 }
