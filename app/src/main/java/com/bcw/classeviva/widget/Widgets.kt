@@ -52,6 +52,7 @@ import com.bcw.classeviva.ui.theme.bcwColors
 import com.bcw.classeviva.util.Dates
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -288,13 +289,16 @@ object Widgets {
      * Android ne accetta poche all'ora, quindi se ne rifiuta una si riprova alla prossima apertura.
      */
     fun publishPreviewsLater(context: Context) {
-        if (Build.VERSION.SDK_INT < 35) return
+        // Una sola attesa alla volta: tornando spesso nell'app non se ne accumulano altre.
+        if (Build.VERSION.SDK_INT < 35 || previewJob?.isActive == true) return
         val app = context.applicationContext
-        model(app).scope.launch {
+        previewJob = model(app).scope.launch {
             delay(10_000)
             if (publishesPreviews) runCatching { publishPreviews(app) }
         }
     }
+
+    private var previewJob: Job? = null
 
     /** Pubblica le anteprime se sono cambiate versione o tema; `force` le rifà comunque (prove). */
     suspend fun publishPreviews(context: Context, force: Boolean = false) {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.bcw.classeviva.util.parseJson
 import com.bcw.classeviva.util.str
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -400,6 +401,10 @@ class CloudSync(private val model: AppModel, private val prefs: SharedPreference
             }
             status = if (e.isOffline) SyncStatus.offline else SyncStatus.error
             message = e.message
+        } catch (e: CancellationException) {
+            // Un'operazione annullata non è un errore da mostrare nelle impostazioni.
+            pending -= 1
+            throw e
         } catch (e: Exception) {
             pending -= 1
             status = SyncStatus.error

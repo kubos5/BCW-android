@@ -152,7 +152,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         // genitore, per provare le giustificazioni (come `-BCWDemoParent YES` di iOS).
         if (com.bcw.classeviva.BuildConfig.DEBUG && File(appContext.filesDir, "demo-parent").exists()) DemoTransport.parentDemo = true
         preferences.onPersist = { sync.settingsChanged() }
-        // Un cambio d'impostazioni (es. marchio dei widget) ridisegna anche i widget.
+        // Un cambio d'impostazioni (es. il tema o la media) ridisegna anche i widget.
         preferences.onChange = {
             gradeBookCache = null
             hooks?.dataChanged()
