@@ -65,7 +65,7 @@ import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.components.ToggleRow
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.screens.plus.drawSpinningShape
-import com.bcw.classeviva.ui.screens.plus.rememberSpin
+import com.bcw.classeviva.ui.shell.rememberSpin
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.theme.Theme
@@ -228,7 +228,7 @@ private fun BannerCard(
     content: @Composable RowScope.() -> Unit,
 ) {
     // Letta solo nel disegno: la rotazione ridisegna la card senza ricomporla (ferma con le animazioni ridotte).
-    val angle = rememberSpin(60)
+    val angle = rememberSpin(60_000)
     val big = ShapeNames.shape(decoration)
     val small = ShapeNames.shape("clover4Leaf")
     val radius by androidx.compose.animation.core.animateDpAsState(if (pressed) Theme.radii.l else Theme.radii.xl, Theme.motion.fastSpatialSpec(), label = "bannerRadius")

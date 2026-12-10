@@ -1,7 +1,6 @@
 package com.bcw.classeviva.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -126,7 +125,8 @@ private fun ReleaseSheetLayout(
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val reduced = Theme.reducedMotion
     val shown = remember { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(Unit) { if (!reduced) shown.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 180f)) }
+    val appear = Theme.motion.slowSpatialSpec<Float>()
+    LaunchedEffect(Unit) { if (!reduced) shown.animateTo(1f, appear) }
     fun close() {
         ui.scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
     }

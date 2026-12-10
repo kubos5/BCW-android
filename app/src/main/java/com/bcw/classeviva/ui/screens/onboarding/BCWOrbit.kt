@@ -5,10 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -77,6 +74,7 @@ import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.shell.animateStateColor
 import com.bcw.classeviva.ui.theme.Theme
+import com.bcw.classeviva.ui.shell.rememberSpin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -207,9 +205,8 @@ internal fun BCWOrbit(diameter: Dp, orbit: BCWOrbitState, modifier: Modifier = M
             }
         }
     }
-    val spin = rememberInfiniteTransition(label = "orbitSpin")
-    val innerTurn = spin.animateFloat(0f, if (reduced) 0f else 360f, infiniteRepeatable(tween(BCWOrbitState.INNER_PERIOD_MS, easing = LinearEasing)), label = "inner")
-    val outerTurn = spin.animateFloat(0f, if (reduced) 0f else -360f, infiniteRepeatable(tween(BCWOrbitState.OUTER_PERIOD_MS, easing = LinearEasing)), label = "outer")
+    val innerTurn = rememberSpin(BCWOrbitState.INNER_PERIOD_MS)
+    val outerTurn = rememberSpin(BCWOrbitState.OUTER_PERIOD_MS, reverse = true)
 
     val canResume = orbit.userPicked && autoAdvanceAllowed
     val resumeAllowed by rememberUpdatedState(autoAdvanceAllowed)

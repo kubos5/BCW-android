@@ -19,14 +19,8 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -166,6 +160,7 @@ import com.bcw.classeviva.data.DEFAULT_ACCENT
 import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.ui.theme.normalizeHex
 import com.bcw.classeviva.util.plural
+import com.bcw.classeviva.ui.shell.rememberSpin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
@@ -553,8 +548,7 @@ private fun Hero(step: Step, scale: Float, orbit: BCWOrbitState? = null, orbitDi
     if (orbitDiameter != null) lastDiameter = orbitDiameter
     val diameter by animateDpAsState(lastDiameter, Theme.motion.defaultSpatialSpec(), label = "orbitDiameter")
     val reduced = Theme.reducedMotion
-    val turn = rememberInfiniteTransition(label = "heroTurn")
-    val angle by turn.animateFloat(0f, if (reduced) 0f else 360f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Restart), label = "angle")
+    val angle by rememberSpin(24_000)
     val s = Theme.scheme
     Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         AnimatedVisibility(

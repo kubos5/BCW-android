@@ -10,13 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -133,6 +127,7 @@ import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.plural
+import com.bcw.classeviva.ui.shell.rememberSpin
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -560,9 +555,7 @@ private fun TimetableExtras(store: TimetableStore, editing: Boolean, unmatched: 
 private fun DraftHeader(store: TimetableStore) {
     val draft = store.draft ?: return
     val lessons = draft.entries.count { !it.isBreak }
-    val reduced = Theme.reducedMotion
-    val turn = rememberInfiniteTransition(label = "draftArt")
-    val angle by turn.animateFloat(0f, if (reduced) 0f else 360f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Restart), label = "angle")
+    val angle by rememberSpin(14_000)
     val c = Theme.scheme.onTertiaryContainer
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.xl)).background(Theme.scheme.tertiaryContainer).padding(horizontal = 12.dp, vertical = 10.dp),

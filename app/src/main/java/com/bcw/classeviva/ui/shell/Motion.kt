@@ -4,6 +4,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,6 +29,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.KeyframesSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.scaleOut
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.Dp
@@ -45,6 +49,18 @@ fun animateStateColor(active: Boolean, off: Color, on: Color, label: String = "s
     val fraction = animateFloatAsState(if (active) 1f else 0f, Theme.motion.defaultEffectsSpec(), label = label)
     val colors = rememberUpdatedState(off to on)
     return remember { derivedStateOf { lerp(colors.value.first, colors.value.second, fraction.value) } }
+}
+
+/**
+ * Rotazione infinita e lenta, in gradi (un giro ogni `periodMillis`), per le forme decorative: va letta
+ * nel disegno, così la forma gira senza ricomporre niente. Con le animazioni ridotte resta ferma a 0 e
+ * non c'è nessuna animazione che chiede fotogrammi a vuoto.
+ */
+@Composable
+fun rememberSpin(periodMillis: Int, reverse: Boolean = false): State<Float> {
+    if (Theme.reducedMotion) return remember { mutableFloatStateOf(0f) }
+    val turn = rememberInfiniteTransition(label = "spin")
+    return turn.animateFloat(0f, if (reverse) -360f else 360f, infiniteRepeatable(tween(periodMillis, easing = LinearEasing)), label = "spin")
 }
 
 /** Transizioni di Material 3 (asse condiviso, dissolvenza incrociata), come `Motion.swift` dell'app. */

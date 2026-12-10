@@ -3,12 +3,7 @@ package com.bcw.classeviva.ui.screens.plus
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -98,6 +93,7 @@ import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.PageScaffold
+import com.bcw.classeviva.ui.shell.rememberSpin
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.theme.Fonts
 import com.bcw.classeviva.ui.theme.TextRole
@@ -122,17 +118,6 @@ import kotlin.math.sin
 // del Play Store (richiesta dell'utente, 4.1), in attesa della versione del Play Store.
 
 // MARK: - Pezzi
-
-/**
- * Rotazione infinita e lenta (un giro ogni `period` secondi), da leggere solo nel disegno: la forma gira
- * senza ricomporre niente. Ferma con le animazioni ridotte, senza un'animazione che gira a vuoto.
- */
-@Composable
-fun rememberSpin(period: Int, reverse: Boolean = false): State<Float> {
-    if (Theme.reducedMotion) return remember { mutableFloatStateOf(0f) }
-    val turn = rememberInfiniteTransition(label = "spin")
-    return turn.animateFloat(0f, if (reverse) -360f else 360f, infiniteRepeatable(tween(period * 1000, easing = LinearEasing)), label = "spin")
-}
 
 /** Disegna una forma di Material grande `side`, con il centro spostato di (`dx`, `dy`) dal centro dell'area. */
 fun DrawScope.drawSpinningShape(shape: Shape, side: Dp, dx: Dp, dy: Dp, angle: Float, color: Color) {
@@ -351,9 +336,9 @@ private fun PlusHero(appeared: () -> Float, modifier: Modifier = Modifier) {
     val cookie = ShapeNames.shape("cookie12Sided")
     val flower = ShapeNames.shape("flower")
     val clover = ShapeNames.shape("clover4Leaf")
-    val big = rememberSpin(40)
-    val middle = rememberSpin(55, reverse = true)
-    val small = rememberSpin(30)
+    val big = rememberSpin(40_000)
+    val middle = rememberSpin(55_000, reverse = true)
+    val small = rememberSpin(30_000)
     val top = SHEET_RADIUS - SHEET_INSET
     val bottom = Theme.radii.xli
     Column(

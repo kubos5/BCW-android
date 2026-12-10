@@ -52,7 +52,13 @@ fun DraftWeekGlance(entries: List<TimetableEntry>, modifier: Modifier = Modifier
     val height = hourHeight * ((last - first) / 60f)
     val appear = remember { Animatable(0f) }
     val background = Theme.scheme.surfaceContainerLow
-    LaunchedEffect(entries) {
+    val reduced = Theme.reducedMotion
+    LaunchedEffect(entries, reduced) {
+        // Con le animazioni ridotte la settimana c'è subito, senza le lezioni che crescono.
+        if (reduced) {
+            appear.snapTo(1f)
+            return@LaunchedEffect
+        }
         appear.snapTo(0f)
         delay(150)
         appear.animateTo(1f, tween(900))
