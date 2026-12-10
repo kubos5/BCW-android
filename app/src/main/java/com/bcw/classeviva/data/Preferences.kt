@@ -76,6 +76,10 @@ class Preferences(private val store: SharedPreferences) {
             // Solo su Android, solo su questo dispositivo.
             "dynamicColor" to JsonPrimitive(false),
             "liveUpdates" to JsonPrimitive(true),
+            // Come su iOS 4.1 (Impostazioni › Orario › Lezione in corso), solo su questo dispositivo: tempo
+            // compatto nella barra di stato ("Ora estesa" spento) e cosa fa un tocco sulla notifica.
+            "liveActivityExtendedTime" to JsonPrimitive(false),
+            "liveActivityTapAction" to JsonPrimitive("timetable"),
             // Come su iOS: avviso di una versione nuova su GitHub (Impostazioni › Generale). Non si sincronizza.
             "updateAlerts" to JsonPrimitive(true),
             // Come su iOS (`showsPlusBanner`): banner in cima alle Impostazioni. Non si sincronizza.

@@ -535,11 +535,12 @@ private fun DashboardPane() {
 private fun TimetablePane() {
     val model = LocalModel.current
     val ui = LocalUi.current
+    val nav = LocalNavigator.current
     val p = model.preferences
     val store = model.timetable
     val synced = model.isCloud && p.syncs(SyncCategory.timetable)
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        ListGroup(header = "Scheda", footer = "Nascosta, la scheda sparisce dalla barra, ma widget e lezione in corso continuano a usare l'orario. Per riaverla torna qui.") {
+        ListGroup(header = "Scheda", footer = "Nascosta, la scheda sparisce dalla barra e la lezione in corso nelle notifiche si spegne; i widget continuano a usare l'orario. Per riaverla torna qui.") {
             item { ToggleRow("Mostra la scheda Orario", p.showsTimetableTab, { p.set("showsTimetableTab", it) }, icon = "timetable") }
         }
         ListGroup(header = "Vista e allineamento", footer = "Automatico: gli eventi iniziano all'ora o alla mezz'ora e durano 30 o 60 minuti. Libero: qualsiasi orario e durata. Le verifiche nascoste sono nel menu ⋯ dell'orario.") {
@@ -552,7 +553,7 @@ private fun TimetablePane() {
         }
         ListGroup(header = "Oggi", footer = "La card mostra l'evento in corso o il prossimo, con il tempo che manca. Nascosta, la lezione in corso parte comunque da sola se è attiva qui sotto.") {
             item { ToggleRow("Card dell'evento in corso", p.timetableShowsNowCard, { p.set("timetableShowsNowCard", it) }, icon = "schedule", subtitle = "In cima all'orario di oggi") }
-            item { ToggleRow("Lezione in corso nelle notifiche", p.liveUpdates, { on -> p.set("liveUpdates", on); com.bcw.classeviva.platform.LiveUpdates.refresh(ui.context) }, icon = "timer", subtitle = "Solo su questo dispositivo") }
+            item { NavigationRow("Lezione in corso", { nav.push(Page.LiveUpdates) }, subtitle = liveUpdateSummary(), leading = { FormIcon("timer") }) }
         }
         TimetableBackupSection()
         // Da un'altra app (iOS 4.1, richiesta dell'utente): gli orari esportati da Class Timetable.

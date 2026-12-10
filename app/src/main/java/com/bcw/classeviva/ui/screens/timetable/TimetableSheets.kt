@@ -643,7 +643,7 @@ private fun liveFooter(d: TimetableEntry): String {
         else "La notifica della lezione in corso segue questo evento anche con l'impostazione spenta: compare mezz'ora prima."
         LiveActivityChoice.hide -> if (d.isBreak) "La notifica della lezione in corso salta l'intervallo: al suo posto resta la lezione o il tempo che manca alla successiva."
         else "La notifica della lezione in corso salta questo evento: se è tra altri eventi, al suo posto mostra il tempo che manca al successivo."
-        null -> "Come in Impostazioni › Orario › Lezione in corso nelle notifiche: con l'impostazione attiva $what compare nelle notifiche e nella schermata di blocco."
+        null -> "Come in Impostazioni › Orario › Lezione in corso: con l'impostazione attiva $what compare nelle notifiche e nella schermata di blocco."
     }
 }
 

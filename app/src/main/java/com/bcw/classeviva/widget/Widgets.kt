@@ -62,8 +62,8 @@ import com.bcw.classeviva.data.timetable.TimeOfDay
 import com.bcw.classeviva.data.timetable.Weekday
 import com.bcw.classeviva.data.timetable.defaultTimetableDay
 import com.bcw.classeviva.data.timetable.timetableLayout
-import com.bcw.classeviva.platform.LivePhase
-import com.bcw.classeviva.platform.LivePlan
+import com.bcw.classeviva.platform.LiveUpdates
+import com.bcw.classeviva.data.timetable.LivePlan
 import com.bcw.classeviva.ui.theme.BCWColors
 import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.ToneColors
@@ -541,14 +541,25 @@ class NowWidget : GlanceAppWidget() {
     }
 }
 
+/** Una lezione del widget, in minuti dalla mezzanotte. */
+private class NowLesson(val title: String, val room: String, val teacher: String, val start: Int, val end: Int, val tint: EntryTint)
+
 /** Cosa mostra "Lezione in corso": la lezione, l'etichetta in alto, quella dopo e se è in corso. */
-private class NowState(val lesson: LivePhase, val label: String, val current: Boolean, val following: LivePhase?, val minute: Int)
+private class NowState(val lesson: NowLesson, val label: String, val current: Boolean, val following: NowLesson?, val minute: Int)
+
+/** Le lezioni di un giorno (ore uguali di seguito unite), come nella notifica "Lezione in corso". */
+private fun nowLessons(model: AppModel, day: java.time.LocalDate): List<NowLesson> {
+    val midnight = LivePlan.dayStart(day)
+    return LivePlan.of(LiveUpdates.items(model, day, true))?.lessons.orEmpty().map {
+        NowLesson(it.title, it.room, it.teacher, ((it.start - midnight) / 60_000L).toInt(), ((it.end - midnight) / 60_000L).toInt(), it.tint)
+    }
+}
 
 private fun nowState(model: AppModel): NowState? {
     if (model.phase != Phase.signedIn || model.timetable.isEmpty) return null
     val today = Dates.today()
     val minute = Dates.nowMinute()
-    val todayLessons = LivePlan.phases(model, today, true).filter { !it.isBreak }
+    val todayLessons = nowLessons(model, today)
     todayLessons.firstOrNull { it.start <= minute && minute < it.end }?.let { current ->
         return NowState(current, "Adesso", true, todayLessons.firstOrNull { it.start >= current.end }, minute)
     }
@@ -556,7 +567,7 @@ private fun nowState(model: AppModel): NowState? {
         return NowState(next, "Tra ${TimeOfDay.duration(next.start - minute)}", false, todayLessons.firstOrNull { it.start >= next.end }, minute)
     }
     val day = defaultTimetableDay({ model.timetable.entries(it, false) })
-    val lessons = LivePlan.phases(model, day, true).filter { !it.isBreak }
+    val lessons = nowLessons(model, day)
     val first = lessons.firstOrNull() ?: return null
     val label = if (Dates.isTomorrow(day)) "Domani" else Weekday.name(Weekday.of(day))
     return NowState(first, label, false, lessons.firstOrNull { it.start >= first.end }, minute)

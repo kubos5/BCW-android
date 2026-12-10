@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -143,5 +146,74 @@ fun NewsPreview(grades: Boolean, notices: Boolean, hidingDetails: Boolean) {
     NotificationBackdrop {
         NotificationMock(grade.first, grade.second, Modifier.previewState(grades))
         NotificationMock(notice.first, notice.second, Modifier.previewState(notices), time = "5 min fa")
+    }
+}
+
+/**
+ * Anteprima della notifica "Lezione in corso" (Impostazioni › Orario › Lezione in corso): in alto la
+ * pillola della barra di stato con il tempo (compatto o, con "Ora estesa", il conto alla rovescia), sotto
+ * la notifica con la forma della materia, il tempo che manca e la giornata divisa nei colori delle materie.
+ */
+@Composable
+fun LiveUpdatePreview(extended: Boolean, enabled: Boolean, showsChip: Boolean) {
+    val s = Theme.scheme
+    val c = Theme.colors
+    val reduced = Theme.reducedMotion
+    val math = c.subject(2).color
+    NotificationBackdrop {
+        if (showsChip) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).previewState(enabled), verticalAlignment = Alignment.CenterVertically) {
+                Text("9:35", style = Theme.type.style(13, 600), color = s.onSurface)
+                androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                Row(
+                    Modifier.clip(CircleShape).background(math).padding(start = 4.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Shaped("cookie12Sided", s.surface, 16.dp) {}
+                    AnimatedContent(if (extended) "24:59" else "25min", transitionSpec = { Transitions.fadeThrough(reduced) }, label = "liveChip") {
+                        Text(it, style = Theme.type.numeral(12, 650), color = s.surface)
+                    }
+                }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().previewState(enabled).clip(RoundedCornerShape(24.dp))
+                .background(s.surfaceContainerLowest.copy(alpha = if (Theme.isDark) 0.86f else 0.92f))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Image(painterResource(R.drawable.ic_notification), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(s.primary))
+                Text("BCW · Adesso · 1 di 3 · 24:59", style = Theme.type.style(12), color = s.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Matematica", style = Theme.type.style(15, 600), color = s.onSurface, maxLines = 1)
+                    Text("2B · Rossi Giorgio", style = Theme.type.style(14), color = s.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Shaped("cookie12Sided", math, 40.dp) {
+                    Text("Ma", style = Theme.type.style(15, 700, rounded = true), color = s.surface)
+                }
+            }
+            LiveDayBar(listOf(2f to math, 1f to c.breakTint, 2f to c.subject(3).color, 2f to c.subject(1).color), progress = 0.3f, tracker = math)
+        }
+    }
+}
+
+/** La giornata nella barra della notifica: tratti nei colori delle materie, il passato pieno e la forma che avanza. */
+@Composable
+private fun LiveDayBar(segments: List<Pair<Float, androidx.compose.ui.graphics.Color>>, progress: Float, tracker: androidx.compose.ui.graphics.Color) {
+    val total = segments.sumOf { it.first.toDouble() }.toFloat()
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            var start = 0f
+            for ((length, color) in segments) {
+                val done = start / total < progress
+                Box(Modifier.weight(length).fillMaxHeight().clip(CircleShape).background(if (done) color else color.copy(alpha = 0.35f)))
+                start += length
+            }
+        }
+        val side = 18.dp
+        Shaped("cookie12Sided", tracker, side, Modifier.offset(x = (maxWidth * progress - side / 2).coerceIn(0.dp, maxWidth - side))) {}
     }
 }

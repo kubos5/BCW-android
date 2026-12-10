@@ -37,6 +37,8 @@ sealed interface Page {
     data class SettingsPane(val pane: String) : Page
     /** Impostazioni › Notifiche › Promemoria (iOS 4.1). */
     data object Reminders : Page
+    /** Impostazioni › Orario › Lezione in corso (come "Attività in diretta" di iOS 4.1). */
+    data object LiveUpdates : Page
     data object Account : Page
     data object HiddenTests : Page
 }
