@@ -707,7 +707,7 @@ class AppUiTest {
             shot("plus-timetable-locked")
             click("Scopri BCW+")
             waitForText(unlockLabel)
-            settle(1500)
+            widgetsSettle()
             shot("plus-paywall")
             click(unlockLabel)
             waitForText("Grazie!", seconds = 10)
@@ -743,7 +743,7 @@ class AppUiTest {
             settle()
             rule.runOnUiThread { com.bcw.classeviva.data.PlusStore.debugPresentPaywall(thanks = false) }
             waitForText(unlockLabel)
-            settle(1500)
+            widgetsSettle()
             shot("plus-paywall-dark")
             rule.runOnUiThread { com.bcw.classeviva.data.PlusStore.isPaywallPresented = false }
             settle()

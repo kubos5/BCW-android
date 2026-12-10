@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -101,6 +102,12 @@ import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.theme.Fonts
 import com.bcw.classeviva.ui.theme.TextRole
 import com.bcw.classeviva.ui.theme.Theme
+import com.bcw.classeviva.util.Dates
+import com.bcw.classeviva.widget.RenderedWidget
+import com.bcw.classeviva.widget.WidgetKind
+import com.bcw.classeviva.widget.WidgetPreview
+import com.bcw.classeviva.widget.WidgetSnapshot
+import com.bcw.classeviva.widget.rememberWidgetViews
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -380,33 +387,42 @@ private fun PlusHero(appeared: () -> Float, modifier: Modifier = Modifier) {
 }
 
 /**
- * Due widget d'esempio (Orario piccolo e Lezione in corso piccolo) con i colori del tema, inclinati e
- * accavallati come carte (come i widget veri di `widget/Widgets.kt`, che con Glance non si possono
- * disegnare dentro l'app).
+ * I widget veri Orario e Lezione in corso, piccoli, con i dati d'esempio all'ora attuale e i colori del
+ * tema, inclinati e accavallati come carte (`PlusWidgetShowcase` di iOS). Compaiono insieme, con una
+ * dissolvenza, quando sono pronti.
  */
 @Composable
 private fun PlusWidgetShowcase(modifier: Modifier = Modifier) {
+    val dark = Theme.colors.isDark
+    val preview = remember { WidgetPreview(WidgetSnapshot.sample(Dates.now())) }
+    val timetable = rememberWidgetViews(WidgetKind.timetable, preview, WidgetKind.SMALL, dark)
+    val now = rememberWidgetViews(WidgetKind.now, preview, WidgetKind.SMALL, dark)
+    val shown by animateFloatAsState(if (timetable != null && now != null) 1f else 0f, Theme.motion.defaultEffectsSpec(), label = "showcase")
     Box(modifier.height(150.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         Row(
-            Modifier.graphicsLayer { scaleX = 0.82f; scaleY = 0.82f },
+            Modifier.graphicsLayer { scaleX = 0.82f; scaleY = 0.82f; alpha = shown },
             horizontalArrangement = Arrangement.spacedBy((-26).dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ShowcaseCard(WidgetPreviews.timetableBackground(), Modifier.graphicsLayer { rotationZ = -6f; translationY = 6.dp.toPx() }) { WidgetPreviews.Timetable() }
-            ShowcaseCard(WidgetPreviews.nowBackground(), Modifier.graphicsLayer { rotationZ = 5f; translationY = (-4).dp.toPx() }) { WidgetPreviews.Now() }
+            ShowcaseCard(Modifier.graphicsLayer { rotationZ = -6f; translationY = 6.dp.toPx() }) {
+                RenderedWidget(timetable, WidgetKind.timetable, WidgetKind.SMALL, dark, cornerRadius = SHOWCASE_RADIUS)
+            }
+            ShowcaseCard(Modifier.graphicsLayer { rotationZ = 5f; translationY = (-4).dp.toPx() }) {
+                RenderedWidget(now, WidgetKind.now, WidgetKind.SMALL, dark, cornerRadius = SHOWCASE_RADIUS)
+            }
         }
     }
 }
 
+private val SHOWCASE_RADIUS = 26.dp
+
+/** Una carta della vetrina: sempre alla misura del widget piccolo, anche se esce dai 150 dp della fila. */
 @Composable
-private fun ShowcaseCard(background: Color, modifier: Modifier, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
+private fun ShowcaseCard(modifier: Modifier, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(SHOWCASE_RADIUS)
     Box(
-        modifier.size(164.dp)
-            .dropShadow(shape, Shadow(radius = 14.dp, color = Theme.colors.shadow.copy(alpha = 0.18f), offset = DpOffset(0.dp, 8.dp)))
-            .clip(shape)
-            .background(background)
-            .padding(16.dp),
+        modifier.requiredSize(WidgetKind.SMALL)
+            .dropShadow(shape, Shadow(radius = 14.dp, color = Theme.colors.shadow.copy(alpha = 0.18f), offset = DpOffset(0.dp, 8.dp))),
     ) { content() }
 }
 
