@@ -165,9 +165,18 @@ data class TestRules(
     val weekdays: List<Int> = emptyList(),
     val periods: List<RulePeriod> = emptyList(),
     val keywords: List<String> = emptyList(),
-    val unmatched: Boolean = false,
+    /**
+     * Verifiche di materie che quel giorno non sono nell'orario. Di serie sì, come su iOS 4.1
+     * (richiesta dell'utente): di solito sono verifiche segnate nel giorno sbagliato.
+     */
+    val unmatched: Boolean = true,
 ) {
     val count: Int get() = teachers.size + subjects.size + weekdays.size + periods.size + keywords.size + if (unmatched) 1 else 0
+
+    companion object {
+        /** Nessuna regola, neanche quella delle verifiche senza lezione ("Elimina tutte le regole"). */
+        val none = TestRules(unmatched = false)
+    }
 }
 
 data class BreakRule(val id: String = newUUID(), val start: Int, val duration: Int)
@@ -422,7 +431,8 @@ private fun decodeRules(v: JsonElement?): TestRules {
         if (s == null || e == null) null
         else RulePeriod(po?.get("id").stringOrNull() ?: newUUID(), s.atZone(ZoneId.systemDefault()).toLocalDate(), e.atZone(ZoneId.systemDefault()).toLocalDate())
     } ?: emptyList()
-    return TestRules(o["teachers"].strings(), o["subjects"].strings(), weekdays, periods, o["keywords"].strings(), o["unmatched"].boolOrNull() == true)
+    // Senza il campo vale la regola di serie (accesa, come su iOS 4.1).
+    return TestRules(o["teachers"].strings(), o["subjects"].strings(), weekdays, periods, o["keywords"].strings(), o["unmatched"].boolOrNull() ?: true)
 }
 
 private fun decodeGeneration(v: JsonElement?): GenerationSettings {

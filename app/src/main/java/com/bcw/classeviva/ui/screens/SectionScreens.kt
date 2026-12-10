@@ -18,6 +18,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import com.bcw.classeviva.data.Absence
+import com.bcw.classeviva.data.JustificationConfig
+import com.bcw.classeviva.data.isRejected
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -157,6 +162,15 @@ fun AbsencesScreen() {
     val list = model.absences.filter { (kind == null || it.kind == kind || (kind == AbsenceKind.late && it.kind == AbsenceKind.shortLate)) && (!onlyPending || !it.isJustified) }
     fun count(vararg k: AbsenceKind) = model.absences.count { it.kind in k }
     val pending = model.unjustifiedAbsences.size
+    // Account genitore: le giustificazioni online, se la scuola le ha attivate (iOS 4.1, richiesta dell'utente).
+    var justification by remember { mutableStateOf<JustificationConfig?>(null) }
+    var justifying by remember { mutableStateOf<Absence?>(null) }
+    val parent = model.isParentAccount
+    LaunchedEffect(model.activeAccountID, model.isDemo, parent) {
+        justification = if (parent) model.justificationConfig() else null
+    }
+    /** L'evento si può giustificare da qui (account genitore, tipo attivo, entro i giorni della scuola). */
+    fun canJustify(e: Absence) = parent && justification?.allows(e) == true
     PageScaffold(title = "Assenze e ritardi", onRefresh = { model.loadAbsences() }, gap = 18.dp) {
         block("counters") {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -165,7 +179,14 @@ fun AbsencesScreen() {
                 StatTile("Uscite", count(AbsenceKind.earlyExit).toString(), AbsenceKind.earlyExit.icon, Theme.colors.neutral.color, "cookie6Sided", Modifier.weight(1f), corners = "r", vertical = true)
             }
         }
-        if (pending > 0) block("warning") { WarningBox(if (pending == 1) "Hai un evento da giustificare" else "Hai $pending eventi da giustificare") }
+        if (pending > 0) block("warning") {
+            WarningBox(
+                if (pending == 1) "Hai un evento da giustificare" else "Hai $pending eventi da giustificare",
+                subtitle = if (model.unjustifiedAbsences.any(::canJustify)) {
+                    if (pending == 1) "Puoi giustificarlo da qui, con «Giustifica»." else "Puoi giustificarli da qui, con «Giustifica»."
+                } else null,
+            )
+        }
         block("chips") {
             ChipRow {
                 BCWFilterChip("Da giustificare", onlyPending, { onlyPending = !onlyPending }, icon = "alertCircle")
@@ -189,11 +210,25 @@ fun AbsencesScreen() {
                                 }
                                 AbsenceRow(e, showsReason = true, modifier = Modifier.weight(1f))
                             }
+                            if (canJustify(e)) {
+                                FilledTonalButton(
+                                    onClick = { justifying = e },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(start = 54.dp, top = 10.dp).heightIn(min = 36.dp),
+                                ) {
+                                    Icon("signature", size = 18.dp)
+                                    Text(if (e.isRejected) "Giustifica di nuovo" else "Giustifica", style = Theme.type.style(14, 600), modifier = Modifier.padding(start = 6.dp))
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+    val config = justification
+    justifying?.let { event ->
+        if (config != null) JustificationSheet(event, config) { justifying = null }
     }
 }
 

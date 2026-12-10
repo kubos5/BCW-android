@@ -13,8 +13,8 @@ android {
         applicationId = "com.bcw.classeviva"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40001
-        versionName = "4.0-WEAROS"
+        versionCode = 40100
+        versionName = "4.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -86,7 +86,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.materialkolor.mcu)
-    implementation(libs.play.services.wearable)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

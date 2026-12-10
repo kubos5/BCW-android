@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.Grade
 import com.bcw.classeviva.data.GradeBook
 import com.bcw.classeviva.data.HypotheticalGrade
+import com.bcw.classeviva.data.TrendPoint
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.GradeFormat
 import com.bcw.classeviva.util.byName
@@ -66,6 +67,7 @@ import com.bcw.classeviva.ui.components.StatusChip
 import com.bcw.classeviva.ui.components.StatusLine
 import com.bcw.classeviva.ui.components.Stepper
 import com.bcw.classeviva.ui.components.SubjectTag
+import com.bcw.classeviva.ui.components.TrendSelection
 import com.bcw.classeviva.ui.components.Tone
 import com.bcw.classeviva.ui.components.TrendChart
 import com.bcw.classeviva.ui.components.gradeColor
@@ -230,25 +232,38 @@ private fun AverageHero(book: GradeBook, period: Int?, onPeriod: (Int?) -> Unit)
     }
 }
 
+/**
+ * Andamento della media. Toccando o trascinando sul grafico si legge la media di quel giorno (in
+ * grande sopra il grafico), come su iOS; lasciando torna l'ultimo voto.
+ */
 @Composable
 private fun TrendCard(book: GradeBook, period: Int?, subjectId: Long?) {
     val points = book.runningAverage(subjectId, period)
     if (points.size < 2) return
-    val last = points.last()
-    val delta = last.value - points.first().value
+    // Altri voti (periodo, materia): la scelta vecchia non vale più.
+    val selection = remember(points) { TrendSelection() }
     Card {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text("Andamento della media", style = Theme.type.style(14, 600), color = Theme.scheme.onSurfaceVariant)
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(GradeFormat.average(last.value), style = Theme.type.numeral(34), color = Theme.scheme.onSurface)
-                    Text("ultimo voto", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
-                }
-            }
-            StatusChip("${if (delta >= 0) "+" else "−"}${GradeFormat.average(kotlin.math.abs(delta))}", if (delta >= 0) "trendingUp" else "trendingDown", if (delta >= 0) Tone.good else Tone.poor)
-        }
+        TrendHeader(points, points.last().value - points.first().value, selection)
         Spacer(Modifier.height(12.dp))
-        TrendChart(points)
+        TrendChart(points, selection = selection)
+    }
+}
+
+/** Media del punto scelto (o dell'ultimo voto) e variazione nel periodo: solo questa parte cambia trascinando. */
+@Composable
+private fun TrendHeader(points: List<TrendPoint>, delta: Double, selection: TrendSelection) {
+    val index = selection.index?.takeIf { it < points.size }
+    val shown = points[index ?: points.lastIndex]
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Text("Andamento della media", style = Theme.type.style(14, 600), color = Theme.scheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(GradeFormat.average(shown.value), style = Theme.type.numeral(34), color = Theme.scheme.onSurface)
+                Text(if (index == null) "ultimo voto" else Fmt.longDay(shown.date), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 6.dp))
+            }
+        }
+        StatusChip("${if (delta >= 0) "+" else "−"}${GradeFormat.average(kotlin.math.abs(delta))}", if (delta >= 0) "trendingUp" else "trendingDown", if (delta >= 0) Tone.good else Tone.poor)
     }
 }
 

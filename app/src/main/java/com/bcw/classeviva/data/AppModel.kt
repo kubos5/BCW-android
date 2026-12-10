@@ -32,16 +32,19 @@ import java.time.LocalDateTime
 
 enum class Phase { launching, signedOut, signedIn }
 
-/** Collegamenti dai widget e dalle notifiche (`bcw://orario?giorno=…`, `bcw://dashboard?giorno=…`, `bcw://voti`). */
-data class OpenedLink(val tab: String, val day: LocalDate?, val id: Long = System.nanoTime())
+/**
+ * Collegamenti dai widget, dalle notifiche e da "Mostra in Orario" / "Mostra in Dashboard"
+ * (`bcw://orario?giorno=…`, `bcw://orario?giorno=…&evento=…`, `bcw://dashboard?giorno=…`, `bcw://voti`).
+ * La shell sceglie la scheda; il giorno (e il dettaglio dell'evento) li apre la scheda, che poi lo
+ * cancella (`AppModel.openedLink = null`), come `DeepLink` di iOS.
+ */
+data class OpenedLink(val tab: String, val day: LocalDate?, val event: String? = null, val id: Long = System.nanoTime())
 
 /** Ganci verso Android (notifiche, promemoria, widget), impostati dall'applicazione. */
 interface PlatformHooks {
     fun notify(title: String, body: String, tag: String, channel: String)
     fun rescheduleReminders(plan: List<ReminderPlanItem>)
     fun dataChanged()
-    /** L'orario è cambiato (`TimetableStore.onChanged`): l'unico momento in cui va all'orologio. */
-    fun timetableChanged() {}
 }
 
 data class ReminderPlanItem(val id: String, val fireAt: LocalDateTime, val title: String, val body: String)
@@ -134,24 +137,30 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         private set
     var lastError by mutableStateOf<String?>(null)
     private var refreshingClient: ClassevivaClient? = null
+    /** La cache della sessione è stata letta (o sono arrivati i dati di rete): i promemoria si possono rifare. */
+    private var cacheReady = false
 
     /** Collegamento da aprire (widget, notifiche). */
     var openedLink by mutableStateOf<OpenedLink?>(null)
+    /** File aperto da un'altra app ("Apri con BCW": un orario di Class Timetable, iOS 4.1). */
+    var openedFile by mutableStateOf<android.net.Uri?>(null)
 
     init {
         DiskCache.init(appContext)
         BCWServer.prefs = defaults
+        // Solo nelle build di prova: un file `demo-parent` nei dati dell'app fa della demo un account
+        // genitore, per provare le giustificazioni (come `-BCWDemoParent YES` di iOS).
+        if (com.bcw.classeviva.BuildConfig.DEBUG && File(appContext.filesDir, "demo-parent").exists()) DemoTransport.parentDemo = true
         preferences.onPersist = { sync.settingsChanged() }
-        // Un cambio d'impostazioni (es. marchio dei widget) ridisegna anche i widget.
+        // Un cambio d'impostazioni (es. il tema o la media) ridisegna anche i widget.
         preferences.onChange = {
             gradeBookCache = null
             hooks?.dataChanged()
         }
-        timetable.onSaved = { owner ->
-            sync.timetableChanged(owner)
-            hooks?.dataChanged()
-        }
-        timetable.onChanged = { hooks?.timetableChanged() }
+        timetable.onSaved = { owner -> sync.timetableChanged(owner) }
+        // Widget e notifica "Lezione in corso" seguono ogni cambio dell'orario mostrato, anche quello
+        // arrivato dall'account BCW (prima si ridisegnavano solo dopo un salvataggio su questo telefono).
+        timetable.onChanged = { hooks?.dataChanged() }
         timetable.remoteFile = { owner, name -> sync.fetchFile(owner, name) }
     }
 
@@ -176,6 +185,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         lastUpdated = null
         lastError = null
         refreshingClient = null
+        cacheReady = false
         gradeBookCache = null
     }
 
@@ -217,6 +227,14 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     }
 
     val activeAccount: SavedAccount? get() = accounts.firstOrNull { it.id == activeAccountID }
+
+    /**
+     * Account genitore (il codice comincia con "G", come `isParentAccount` di iOS 4.1): l'introduzione
+     * non saluta per nome, perché il nome sulla tessera è quello dello studente, e nelle Assenze ci sono
+     * le giustificazioni online.
+     */
+    val isParentAccount: Boolean
+        get() = card?.let { it.usrType == "G" } ?: (activeAccount?.credentials?.ident?.uppercase()?.startsWith("G") == true)
 
     /** Con `refresh = false` (avvio in background per un widget o una notifica) mostra solo la cache. */
     fun bootstrap(refresh: Boolean = true) {
@@ -449,6 +467,17 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         if (!wasActive) return
         val next = accounts.firstOrNull()
         if (next != null) changeSession { activate(next) } else endSession()
+    }
+
+    /**
+     * Esce da tutti gli account salvati sul dispositivo ("Esci da tutti" dell'introduzione, come iOS
+     * 4.1), senza passare dall'uno all'altro. Non con l'account BCW (lì si scollega) né nella demo.
+     */
+    fun removeAllAccounts() {
+        if (cloud != null || isDemo) return
+        val active = activeAccountID
+        for (account in accounts.filter { it.id != active }) removeAccount(account.id)
+        if (active != null && accounts.any { it.id == active }) removeAccount(active) else endSession()
     }
 
     private fun endSession() {
@@ -780,6 +809,10 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             if (calendarDays.isEmpty() && calendarC != null) calendarDays = calendarC
             gradeBookCache = null
         }
+        // Avviata in background (riavvio, aggiornamento dell'app, widget) i promemoria si rifanno con
+        // l'agenda salvata: prima di averla letta li avrebbe solo cancellati.
+        cacheReady = true
+        if (phase == Phase.signedIn) rescheduleReminders()
         hooks?.dataChanged()
     }
 
@@ -813,15 +846,17 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
                     lastError = e.message
                     return@launch
                 }
+                // Le notifiche delle novità di ogni tipo partono appena arrivano i suoi dati
+                // (`loadThenNotify`, come iOS 4.1), senza aspettare le altre richieste.
                 listOf(
-                    async { loadCard() }, async { loadGrades() }, async { loadAgenda() }, async { loadAbsences() },
-                    async { loadNotices() }, async { loadNotes() }, async { loadCalendar() },
+                    async { loadCard() }, async { loadThenNotify(NewsKind.grades, c) }, async { loadThenNotify(NewsKind.agenda, c) },
+                    async { loadThenNotify(NewsKind.absences, c) }, async { loadThenNotify(NewsKind.notices, c) },
+                    async { loadThenNotify(NewsKind.notes, c) }, async { loadCalendar() },
                 ).awaitAll()
                 if (c !== client) return@launch
                 lessonsByDay = emptyMap()
                 loadedLessonDays = emptySet()
                 lastUpdated = LocalDateTime.now()
-                if (!isDemo) News.process(this@AppModel, defaults)
             } finally {
                 if (refreshingClient === c) {
                     refreshingClient = null
@@ -889,12 +924,36 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         gradeBookCache = null
     }
 
-    suspend fun loadAgenda() {
+    /** Scarica i dati di un tipo di novità e, se l'account è ancora quello, manda le sue notifiche. */
+    private suspend fun loadThenNotify(kind: NewsKind, c: ClassevivaClient) {
+        when (kind) {
+            NewsKind.grades -> loadGrades()
+            NewsKind.agenda -> loadAgenda(notifyingFor = c)
+            NewsKind.absences -> loadAbsences()
+            NewsKind.notices -> loadNotices()
+            NewsKind.notes -> loadNotes()
+        }
+        if (c !== client || isDemo) return
+        News.process(this, defaults, setOf(kind))
+    }
+
+    suspend fun loadAgenda() = loadAgenda(notifyingFor = null)
+
+    /**
+     * Agenda e compiti del modulo Compiti. Con `notifyingFor` le notifiche dei compiti e delle verifiche
+     * dell'agenda partono appena arriva l'agenda: i compiti del modulo Compiti possono metterci di più
+     * (fino a tre strade, con l'accesso al sito) e le loro partono dopo (`loadThenNotify`).
+     */
+    private suspend fun loadAgenda(notifyingFor: ClassevivaClient?) {
         scope.async {
-            listOf(
-                async { run(::parseAgendaResponse, agendaPath) { list -> updateAgenda(events = list) } },
-                async { loadHomework() },
-            ).awaitAll()
+            val homework = async { loadHomework() }
+            run(::parseAgendaResponse, agendaPath) { list -> updateAgenda(events = list) }
+            if (notifyingFor != null && notifyingFor === client && !isDemo) {
+                // Solo se le novità dell'agenda sono già state viste almeno una volta: la prima volta si
+                // ricordano tutte insieme, compiti compresi (altrimenti questi sembrerebbero nuovi).
+                News.process(this@AppModel, defaults, setOf(NewsKind.agenda), establishingBaseline = false)
+            }
+            homework.await()
         }.await()
         rescheduleReminders()
     }
@@ -925,6 +984,25 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     }
 
     suspend fun loadAbsences() = run(::parseAbsencesResponse, "absences/details") { list -> absences = list.sortedByDescending { it.date } }
+
+    // MARK: Giustificazioni (account genitore)
+
+    /** Configurazione delle giustificazioni online della scuola (`null` senza account o se non risponde). */
+    suspend fun justificationConfig(): JustificationConfig? {
+        val c = client ?: return null
+        return try {
+            c.justificationConfig().takeIf { c === client }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Invia una giustificazione e ricarica le assenze (lo stato diventa "in approvazione"). */
+    suspend fun justify(request: JustificationRequest) {
+        val c = client ?: throw APIError.NotAuthenticated
+        c.justify(request)
+        loadAbsences()
+    }
     suspend fun loadNotices() = run(::parseNoticeboardResponse, "noticeboard") { notices = sortedNotices(it) }
     suspend fun loadNotes() = run(::parseNotesResponse, "notes/all") { notes = it }
     suspend fun loadDidactics() = run(::parseDidacticsResponse, "didactics", global = false) { didactics = it }
@@ -932,9 +1010,27 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     suspend fun loadCalendar() = run(::parseCalendarResponse, "calendar/all") { calendarDays = it }
     suspend fun loadSchoolbooks() = run(::parseSchoolbooksResponse, "schoolbooks", global = false) { schoolbooks = it }
 
+    /** Menu di debug: le ultime novità di ogni tipo tornano nuove al prossimo aggiornamento (`News.forgetLatest`). */
+    fun forgetLatestNews(): Int = News.forgetLatest(this, defaults)
+
+    /**
+     * Dopo un riavvio, un cambio d'ora o di fuso o un aggiornamento dell'app (`BootReceiver`): i
+     * promemoria si rifanno solo con l'agenda già letta. Se la cache non è ancora pronta li rifà
+     * `loadFromCache` appena l'ha letta (prima l'agenda vuota li cancellava tutti fino al primo
+     * aggiornamento).
+     */
+    fun rescheduleAfterSystemChange() {
+        if (phase == Phase.signedIn && (cacheReady || lastUpdated != null)) rescheduleReminders()
+    }
+
+    /** Aspetta che la cache della sessione sia letta (subito senza account o con la demo, che non ne ha). */
+    suspend fun awaitCache() {
+        while (phase == Phase.signedIn && !isDemo && !cacheReady && lastUpdated == null) delay(50)
+    }
+
     fun rescheduleReminders() {
         val p = preferences
-        hooks?.rescheduleReminders(if (p.homeworkReminders) Reminders.plan(agenda, p.reminderHour, p.completed) else emptyList())
+        hooks?.rescheduleReminders(if (p.homeworkReminders) Reminders.plan(agenda, p.reminderHour, p.completed, hidingDetails = p.notificationsHideDetails) else emptyList())
     }
 
     // MARK: Lezioni
@@ -1118,7 +1214,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         return index.second[day]
     }
 
-    val unjustifiedAbsences: List<Absence> get() = absences.filter { !it.isJustified }
+    /** Da giustificare: non quelle già giustificate online, in attesa che la scuola approvi. */
+    val unjustifiedAbsences: List<Absence> get() = absences.filter { !it.isJustified && !it.isAwaitingApproval }
 
     /** Tutte le materie dell'anno, più quelle che compaiono solo nei voti. */
     fun allSubjectNames(): List<Pair<Long, String>> {
@@ -1130,18 +1227,29 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     // MARK: Collegamenti
 
-    /** `bcw://orario?giorno=AAAA-MM-GG`, `bcw://dashboard?giorno=…`, `bcw://voti`. */
+    /**
+     * `bcw://orario?giorno=AAAA-MM-GG` (con `&evento=<id>` il dettaglio dell'evento, solo con il giorno),
+     * `bcw://dashboard?giorno=…`, `bcw://voti`, `bcw://tu`. `bcw://app` (tocco sulla notifica "Orario di
+     * oggi" con "Apri BCW") apre BCW e basta, senza cambiare scheda.
+     */
     fun open(uri: android.net.Uri) {
-        if (uri.scheme != "bcw") return
+        if (uri.scheme?.lowercase() != "bcw") return
+        // `bcw://plus` (widget bloccati): la schermata di BCW+, anche senza account. Solo nella build del
+        // Play Store (per ora simulata dal menu di debug): nella build GitHub non fa nulla.
+        if (uri.host?.lowercase() == "plus") {
+            PlusStore.presentPaywall()
+            return
+        }
         val day = uri.getQueryParameter("giorno")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val tab = when (uri.host) {
+        val tab = when (uri.host?.lowercase()) {
             "orario" -> "timetable"
             "dashboard" -> "dashboard"
             "voti" -> "grades"
             "tu" -> "you"
             else -> return
         }
-        openedLink = OpenedLink(tab, day)
+        val event = if (tab == "timetable" && day != null) uri.getQueryParameter("evento")?.takeIf { it.isNotBlank() } else null
+        openedLink = OpenedLink(tab, day, event)
     }
 
     /** File temporaneo per l'anteprima o la condivisione. */

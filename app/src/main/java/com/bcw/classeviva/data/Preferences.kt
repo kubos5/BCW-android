@@ -22,9 +22,6 @@ enum class AppearanceMode(val title: String) { system("Automatico"), light("Chia
 
 enum class TitleAbbreviation(val title: String) { automatic("Automatica"), always("Sempre"), never("Mai") }
 
-/** Marchio BCW in alto a destra dei widget: icona e nome, solo icona, o nascosto. */
-enum class WidgetBrand(val title: String) { full("Icona e BCW"), icon("Solo icona"), hidden("Nascosto") }
-
 /** Tipi di novità che si possono notificare (Impostazioni › Notifiche › Novità). */
 enum class NewsKind(val title: String, val icon: String) {
     grades("Nuovi voti", "graduationCap"),
@@ -67,27 +64,30 @@ class Preferences(private val store: SharedPreferences) {
             "timetableShowsNowCard" to JsonPrimitive(true),
             "showsTimetableTab" to JsonPrimitive(true),
             "newsNotifications" to JsonArray(emptyList()),
+            // Come su iOS 4.1: notifiche senza voti, testi e docenti (anche nei promemoria). Solo su
+            // questo dispositivo, come le notifiche: non è in `SYNCED_PREFERENCES`.
+            "notificationsHideDetails" to JsonPrimitive(false),
             "unsyncedCategories" to JsonArray(emptyList()),
             "titleAbbreviation" to JsonPrimitive("automatic"),
-            "widgetBrand" to JsonPrimitive("full"),
             // Solo su Android, solo su questo dispositivo.
             "dynamicColor" to JsonPrimitive(false),
             "liveUpdates" to JsonPrimitive(true),
+            // Come su iOS 4.1 (Impostazioni › Orario › Lezione in corso), solo su questo dispositivo: tempo
+            // compatto nella barra di stato ("Ora estesa" spento) e cosa fa un tocco sulla notifica.
+            "liveActivityExtendedTime" to JsonPrimitive(false),
+            "liveActivityTapAction" to JsonPrimitive("timetable"),
             // Come su iOS: avviso di una versione nuova su GitHub (Impostazioni › Generale). Non si sincronizza.
             "updateAlerts" to JsonPrimitive(true),
-            // Solo su Android, solo su questo dispositivo: Impostazioni › Smartwatch. Spenta la
-            // sincronizzazione, l'orologio usa l'aspetto scelto qui invece di quello di BCW.
-            "watchSyncAppearance" to JsonPrimitive(true),
-            "watchAppearance" to JsonPrimitive("system"),
-            "watchAccentColor" to JsonPrimitive("#a23e2f"),
-            "watchColorStyle" to JsonPrimitive("tonalSpot"),
-            "watchContrast" to JsonPrimitive("standard"),
             // Come su iOS (`showsPlusBanner`): banner in cima alle Impostazioni. Non si sincronizza.
             "showsPlusBanner" to JsonPrimitive(true),
             // Solo su questo dispositivo, come su iOS: compiti del modulo Compiti già presi da Classeviva.
             "classevivaDoneHomework" to JsonArray(emptyList()),
+            // Come su iOS 4.1: aspetto dell'immagine profilo in Tu con BCW+ (si sincronizza, come su iOS).
+            "plusAvatarStyle" to JsonPrimitive("emblem"),
         )
         val appearanceKeys = listOf("accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText")
+        /** Chiavi solo di Android che non servono più (Impostazioni › Smartwatch, tolta con l'app Wear OS). */
+        private val obsoleteKeys = setOf("watchSyncAppearance", "watchAppearance", "watchAccentColor", "watchColorStyle", "watchContrast")
     }
 
     var values: Map<String, JsonElement> by mutableStateOf(defaults)
@@ -99,7 +99,8 @@ class Preferences(private val store: SharedPreferences) {
 
     init {
         val stored = (parseJson(store.getString(KEY, null) ?: "{}") as? JsonObject) ?: JsonObject(emptyMap())
-        values = defaults + stored
+        values = defaults + stored - obsoleteKeys
+        if (obsoleteKeys.any { it in stored }) persist()
     }
 
     operator fun get(key: String): JsonElement? = values[key]
@@ -149,7 +150,6 @@ class Preferences(private val store: SharedPreferences) {
     val dashboardMode: DashboardMode get() = runCatching { DashboardMode.valueOf(string("dashboardMode")) }.getOrDefault(DashboardMode.list)
     val appearance: AppearanceMode get() = runCatching { AppearanceMode.valueOf(string("appearance")) }.getOrDefault(AppearanceMode.system)
     val titleAbbreviation: TitleAbbreviation get() = runCatching { TitleAbbreviation.valueOf(string("titleAbbreviation")) }.getOrDefault(TitleAbbreviation.automatic)
-    val widgetBrand: WidgetBrand get() = runCatching { WidgetBrand.valueOf(string("widgetBrand")) }.getOrDefault(WidgetBrand.full)
     val hideCompletedHomework: Boolean get() = bool("hideCompletedHomework")
     val showUpcomingDays: Boolean get() = bool("showUpcomingDays")
     val timetableMode: com.bcw.classeviva.data.timetable.TimetableMode
@@ -159,12 +159,17 @@ class Preferences(private val store: SharedPreferences) {
     val showsTimetableTab: Boolean get() = bool("showsTimetableTab")
     val homeworkReminders: Boolean get() = bool("homeworkReminders")
     val reminderHour: Int get() = int("reminderHour")
+    /** Il colore d'accento in uso (`null` con i colori del sistema), per "Rivedi l'introduzione". */
+    val currentAccent: String?
+        get() = if (dynamicColor) null else (string("accentColor").trim().lowercase().takeIf { Regex("^#[0-9a-f]{6}$").matches(it) } ?: DEFAULT_ACCENT)
+    /** Notifiche che dicono solo cosa c'è di nuovo, senza voti, testi o docenti (Impostazioni › Notifiche › Privacy). */
+    val notificationsHideDetails: Boolean get() = bool("notificationsHideDetails")
     val useLock: Boolean get() = bool("useLock")
     val dynamicColor: Boolean get() = bool("dynamicColor")
     val liveUpdates: Boolean get() = bool("liveUpdates")
     val updateAlerts: Boolean get() = bool("updateAlerts")
-    val watchSyncAppearance: Boolean get() = bool("watchSyncAppearance")
     val showsPlusBanner: Boolean get() = bool("showsPlusBanner")
+    val plusAvatarStyle: PlusAvatarStyle get() = PlusAvatarStyle.of(string("plusAvatarStyle"))
 
     /** La voce si sincronizza con l'account BCW (scelta solo per questo dispositivo). */
     fun syncs(category: SyncCategory): Boolean = category.name !in strings("unsyncedCategories")

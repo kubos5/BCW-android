@@ -196,15 +196,18 @@ private fun LinksSection() {
 
 private enum class CloudDialog { login, register, password, delete, server }
 
-/** Account BCW: chi ha effettuato l'accesso, la sincronizzazione e le azioni sull'account. */
+/**
+ * Account BCW: chi ha effettuato l'accesso, la sincronizzazione e le azioni sull'account. Senza
+ * `showsSignOut` niente "Esci da BCW" (il foglio "Rivedi impostazioni" dell'introduzione, iOS 4.1).
+ */
 @Composable
-private fun CloudSection() {
+fun CloudSection(showsSignOut: Boolean = true) {
     val model = LocalModel.current
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<CloudDialog?>(null) }
     val serverRow: com.bcw.classeviva.ui.components.ListGroupScope.() -> Unit = {
-        item { ListRow("Server BCW", subtitle = BCWServer.host, leading = { FormIcon("server") }, onClick = { dialog = CloudDialog.server }, trailing = { ChevronRight() }) }
+        item { ListRow("Server BCW", subtitle = BCWServer.displayName, leading = { FormIcon("server") }, onClick = { dialog = CloudDialog.server }, trailing = { ChevronRight() }) }
     }
     if (!model.isCloud) {
         ListGroup(header = "Account BCW", footer = "Con un account BCW ritrovi i tuoi account Classeviva, le impostazioni e l'orario su ogni dispositivo e sul web. Dopo l'accesso potrai abbinare gli account di questo dispositivo.") {
@@ -227,7 +230,7 @@ private fun CloudSection() {
                 item { ButtonRow("Sincronizza ora", "refresh", { scope.launch { syncNow(model) } }, enabled = sync.status != SyncStatus.syncing) }
                 item { ButtonRow("Cambia password…", "key", { dialog = CloudDialog.password }) }
                 serverRow()
-                item {
+                if (showsSignOut) item {
                     ButtonRow("Esci da BCW", "logout", {
                         ui.ask("Uscire dall'account BCW?", "Gli account abbinati, le loro cache e i loro orari spariranno da questo dispositivo (restano sul server). Torneranno gli account salvati prima su questo dispositivo.", "Esci", destructive = true) {
                             scope.launch { model.cloudSignOut() }
@@ -317,22 +320,22 @@ private fun DeleteDialog(onDismiss: () -> Unit) {
 @Composable
 private fun ServerDialog(onDismiss: () -> Unit) {
     val ui = LocalUi.current
-    var text by remember { mutableStateOf(if (BCWServer.isCustom) BCWServer.base else "") }
+    var text by remember { mutableStateOf(BCWServer.editableAddress) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Server BCW") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("L'indirizzo del server degli account BCW (BCW-api). Lascia vuoto per quello predefinito (${BCWServer.DEFAULT_URL.removePrefix("https://")}).", style = Theme.type.style(14))
-                OutlinedTextField(text, { text = it; error = null }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(BCWServer.DEFAULT_URL) },
+                Text("Il server BCW (BCW-api) conserva gli account BCW, gli account Classeviva abbinati e le impostazioni e gli orari sincronizzati. Lascia vuoto per usare il server ufficiale di BCW, oppure inserisci l'indirizzo di un altro server.", style = Theme.type.style(14))
+                OutlinedTextField(text, { text = it; error = null }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("https://bcw-api.esempio.workers.dev") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                 error?.let { Text(it, color = Theme.scheme.error, style = Theme.type.style(13)) }
             }
         },
         confirmButton = {
             Button(onClick = {
-                if (BCWServer.set(text)) { ui.toast("Server BCW: ${BCWServer.host}"); onDismiss() } else error = "Non è un indirizzo valido."
+                if (BCWServer.set(text)) { ui.toast("Server BCW: ${BCWServer.displayName}"); onDismiss() } else error = "Non è un indirizzo valido."
             }) { Text("Salva") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },

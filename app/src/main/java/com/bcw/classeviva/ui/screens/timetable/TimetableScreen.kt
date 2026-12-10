@@ -1,18 +1,16 @@
 package com.bcw.classeviva.ui.screens.timetable
 
+import androidx.compose.runtime.SideEffect
+import com.bcw.classeviva.ui.shell.LocalPageContext
+import com.bcw.classeviva.data.DebugOverrides
+import com.bcw.classeviva.data.OpenedLink
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -60,6 +58,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -128,6 +127,7 @@ import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.plural
+import com.bcw.classeviva.ui.shell.rememberSpin
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -145,7 +145,10 @@ sealed interface TimetableSheet {
 /** Nome del giorno predefinito sul pulsante che ci riporta: "Oggi", "Domani" o "Lunedì". */
 fun jumpTitle(day: LocalDate): String = if (Dates.isToday(day) || Dates.isTomorrow(day)) Fmt.relativeDayName(day) else Fmt.weekdayLong(day)
 
-/** L'ora attuale, aggiornata ogni 30 secondi (il pulsante del giorno predefinito, la lezione in corso, la linea di adesso). */
+/**
+ * L'ora attuale, aggiornata ogni 30 secondi (il pulsante del giorno predefinito, la lezione in corso, la
+ * linea di adesso). Con l'ora simulata del menu di debug, oggi a quel minuto (come su iOS).
+ */
 @Composable
 fun rememberNow(): LocalDateTime {
     val now by produceState(Dates.now()) {
@@ -154,7 +157,8 @@ fun rememberNow(): LocalDateTime {
             value = Dates.now()
         }
     }
-    return now
+    val simulated = DebugOverrides.nowMinute ?: return now
+    return now.toLocalDate().atStartOfDay().plusMinutes(simulated.toLong())
 }
 
 /**
@@ -193,10 +197,77 @@ fun TimetableScreen() {
 
     // La Lista riparte dall'alto (la vista Giorno scorre da sola alla prima ora).
     LaunchedEffect(mode) { if (mode == TimetableMode.list) listState.scrollToItem(0) }
-    LaunchedEffect(model.openedLink) {
-        val link = model.openedLink ?: return@LaunchedEffect
-        if (link.tab == "timetable") link.day?.let { select(it) }
+
+    // Collegamenti (widget, notifica "Lezione in corso", "Mostra in Orario" della Dashboard): il giorno, con
+    // la transizione solo se l'Orario era già in vista; altrimenti la scheda compare già sul giorno, in
+    // cima. `wasShown` è quello del disegno precedente: quando l'effetto parte la shell ha già scelto la
+    // scheda.
+    val page = LocalPageContext.current
+    val isCurrent = page?.isCurrent == true
+    val shownBefore = remember { BooleanArray(1) }
+    val wasShown = shownBefore[0]
+    SideEffect { shownBefore[0] = isCurrent }
+    // Il dettaglio aperto ha modifiche da applicare anche agli altri eventi: un collegamento non lo chiude.
+    var detailPending by remember { mutableStateOf(false) }
+    // Dettaglio di un evento chiesto da un collegamento (`&evento=`), in attesa di potersi aprire.
+    var pendingDetail by remember { mutableStateOf<TimetableSheet.Detail?>(null) }
+
+    /**
+     * Il dettaglio dell'evento di `bcw://orario?giorno=…&evento=…`. Se l'evento non c'è più (eliminato, o
+     * di un altro account) resta solo il giorno. Un foglio senza nulla in sospeso (selettore della data,
+     * un altro dettaglio) lascia il posto al dettaglio; uno con lavoro da non perdere (editor, colori,
+     * "Sposta gli orari", generatore, dettaglio con modifiche da applicare agli altri eventi) resta aperto.
+     */
+    fun openEventDetail(link: OpenedLink) {
+        pendingDetail = null
+        val linkDay = link.day ?: return
+        val entry = link.event?.let { store.entry(it) }
+            ?.takeIf { !store.isDraftEntry(it.id) && it.weekday == Weekday.of(linkDay) } ?: return
+        // La notifica unisce le ore uguali di seguito e porta l'evento della prima: oggi, se è in corso
+        // un'ora successiva dello stesso gruppo, si apre quella.
+        var shown = entry
+        if (!entry.isBreak && Dates.isToday(linkDay)) {
+            val minute = Dates.now().let { it.hour * 60 + it.minute }
+            if (minute !in entry.start until entry.end) {
+                store.entriesOn(linkDay, includingDraft = false).firstOrNull {
+                    !it.isBreak && it.start > entry.start && it.start <= minute && minute < it.end &&
+                        it.displayTitle == entry.displayTitle && it.room == entry.room
+                }?.let { shown = it }
+            }
+        }
+        val open = sheet
+        if (open is TimetableSheet.Editor || open is TimetableSheet.Series || open is TimetableSheet.Shift ||
+            open == TimetableSheet.Generator || (open is TimetableSheet.Detail && detailPending)) return
+        picking = false
+        sheet = null
+        pendingDetail = TimetableSheet.Detail(shown.id, linkDay)
     }
+
+    val opened = model.openedLink
+    LaunchedEffect(opened) {
+        val link = opened ?: return@LaunchedEffect
+        // Con la scheda nascosta il collegamento lo converte la shell (la Dashboard su quel giorno).
+        if (link.tab != "timetable" || !prefs.showsTimetableTab) return@LaunchedEffect
+        if (model.openedLink?.id == link.id) model.openedLink = null
+        val target = link.day ?: defaultDay
+        editing = false
+        if (wasShown) selection.select(target)
+        else if (selection.jump(target) && mode == TimetableMode.list) listState.scrollToItem(0)
+        openEventDetail(link)
+    }
+    // Il dettaglio in attesa si apre dopo un attimo (la scheda può essere appena comparsa, un foglio
+    // appena chiuso deve finire di scendere), solo con l'Orario in vista e mai sotto il blocco o
+    // l'introduzione (aspetta lo sblocco). Con un foglio di un'altra parte dell'app resta il giorno.
+    val blocked = ui.isBlocked
+    LaunchedEffect(pendingDetail, isCurrent, blocked) {
+        val request = pendingDetail ?: return@LaunchedEffect
+        if (!isCurrent || blocked) return@LaunchedEffect
+        delay(450)
+        pendingDetail = null
+        if (sheet == null && !picking && !ui.hasOverlay) sheet = request
+    }
+    // Lasciando l'Orario il dettaglio in attesa non serve più.
+    LaunchedEffect(isCurrent) { if (!isCurrent) pendingDetail = null }
     // La modifica e l'anteprima sono modalità temporanee: Indietro le chiude.
     BackHandler(enabled = editing) { editing = false }
     BackHandler(enabled = isDraft) {
@@ -206,6 +277,16 @@ fun TimetableScreen() {
 
     val jump = if (day != defaultDay) DayJump(jumpTitle(defaultDay)) { select(defaultDay) } else null
     val toolbar = editing || isDraft
+    // Il menu del pulsante + vela la pagina e la barra di navigazione (come iOS e il web); lasciando
+    // l'Orario (un collegamento verso un'altra scheda) si chiude, altrimenti il velo resterebbe sulla barra.
+    val showsFabMenu = fabExpanded && !toolbar
+    LaunchedEffect(isCurrent) { if (!isCurrent) fabExpanded = false }
+    DisposableEffect(showsFabMenu) {
+        if (!showsFabMenu) return@DisposableEffect onDispose { }
+        val close = { fabExpanded = false }
+        shell.veil = close
+        onDispose { if (shell.veil === close) shell.veil = null }
+    }
     val content = store.dayContent(day, model.events(day), splitAtBreaks = mode != TimetableMode.day)
     val reduced = Theme.reducedMotion
     val bottomExtra = if (toolbar) 88.dp else 96.dp
@@ -227,6 +308,9 @@ fun TimetableScreen() {
                     Box {
                         TooltipIconButton("Opzioni dell'orario", "moreH") { menu = true }
                         BCWMenu(menu, { menu = false }, listOf(
+                            // Lo stesso giorno nella Dashboard (spento con la bozza in anteprima).
+                            MenuItem("Mostra in Dashboard", "dashboard", enabled = !isDraft) { model.openedLink = OpenedLink("dashboard", day) },
+                            null,
                             MenuItem("Mostra le verifiche", "test", checked = prefs.timetableShowsTests) { prefs.set("timetableShowsTests", !prefs.timetableShowsTests) },
                             MenuItem("Verifiche nascoste…", "eyeOff") { nav.push(Page.HiddenTests) },
                             null,
@@ -237,7 +321,7 @@ fun TimetableScreen() {
             },
             fixed = {
                 Column {
-                    CalendarBar(model, day, false, onSelect = ::select, onShift = { select(day.plusDays(7L * it)) }, onPick = { picking = true }, dir = selection.dir)
+                    CalendarBar(model, day, false, onSelect = ::select, onShift = { select(day.plusDays(7L * it)) }, onPick = { picking = true }, animated = selection.dir != 0)
                     TimetableExtras(store, editing, if (mode == TimetableMode.day && prefs.timetableShowsTests) content.unmatchedTests else emptyList())
                     if (weekColumns) TimelineDayHeader(days, day, ::select, Modifier.widthIn(max = 1600.dp).padding(horizontal = 16.dp).align(Alignment.CenterHorizontally))
                 }
@@ -250,6 +334,7 @@ fun TimetableScreen() {
             maxContentWidth = if (weekColumns) 1600.dp else 840.dp,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + shell.bottomSpace + bottomExtra),
             listModifier = if (editing) Modifier else Modifier.daySwipe(swipe) { select(day.plusDays(it.toLong())) },
+            veil = if (showsFabMenu) ({ fabExpanded = false }) else null,
             overlay = {
                 val bottom = shell.bottomSpace + 16.dp
                 AnimatedVisibility(
@@ -286,7 +371,7 @@ fun TimetableScreen() {
                 // La dimensione passa subito a quella della nuova vista: la giornata a ore può scorrere alla prima lezione.
                 AnimatedContent(mode, transitionSpec = { Transitions.fadeThrough(reduced) using SizeTransform(clip = false) { _, _ -> snap() } }, label = "ttMode") { shown ->
                     if (shown == TimetableMode.list) {
-                        AnimatedContent(day, transitionSpec = { Transitions.sharedAxisX(selection.dir, reduced) }, label = "ttDay") { d ->
+                        AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "ttDay") { d ->
                             Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) {
                                 DayList(
                                     store.dayContent(d, model.events(d), splitAtBreaks = true), now,
@@ -310,7 +395,7 @@ fun TimetableScreen() {
                             )
                         }
                         if (editing || weekColumns) timeline(days)
-                        else AnimatedContent(day, transitionSpec = { Transitions.sharedAxisX(selection.dir, reduced) }, label = "ttGrid") { d ->
+                        else AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "ttGrid") { d ->
                             Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) { timeline(listOf(d)) }
                         }
                     }
@@ -320,7 +405,7 @@ fun TimetableScreen() {
     }
 
     if (picking) DatePickerSheet(day, onDismiss = { picking = false }, onPick = { select(it) })
-    TimetableSheetHost(sheet, onChange = { sheet = it })
+    TimetableSheetHost(sheet, onChange = { sheet = it }, onDetailPending = { detailPending = it })
 }
 
 /** Lunedì–venerdì della settimana scelta, più sabato e domenica se scelti o con eventi. */
@@ -470,9 +555,7 @@ private fun TimetableExtras(store: TimetableStore, editing: Boolean, unmatched: 
 private fun DraftHeader(store: TimetableStore) {
     val draft = store.draft ?: return
     val lessons = draft.entries.count { !it.isBreak }
-    val reduced = Theme.reducedMotion
-    val turn = rememberInfiniteTransition(label = "draftArt")
-    val angle by turn.animateFloat(0f, if (reduced) 0f else 360f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Restart), label = "angle")
+    val angle by rememberSpin(14_000)
     val c = Theme.scheme.onTertiaryContainer
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.xl)).background(Theme.scheme.tertiaryContainer).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -597,7 +680,10 @@ private fun DayList(
                         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                             clusters.forEachIndexed { index, cluster ->
                                 val shape = runShape(index == 0, index == clusters.lastIndex, content.isDraft)
-                                if (cluster.columns == 1) {
+                                if (cluster.columns == 1 && cluster.blocks[0].block.entries.size > 1) {
+                                    // Più ore uguali di seguito: una card sola con gli orari a sinistra (iOS 4.1).
+                                    EntryGroupCard(cluster.blocks[0].block.entries, content, now, shape, onOpen, onEdit, onSeries)
+                                } else if (cluster.columns == 1) {
                                     BlockCard(cluster.blocks[0].block, content, now, compact = false, shape = shape, onOpen, onEdit, onSeries)
                                 } else {
                                     // Eventi contemporanei: uno accanto all'altro.
@@ -718,8 +804,9 @@ private fun LiveUpdateToggle(color: Color) {
 }
 
 /** Menu tenendo premuto un evento: modifica, duplica, colora la giornata, elimina. */
+/** Menu di un evento (tenendolo premuto); `header` scrive in cima l'ora scelta (gruppi di ore uguali). */
 @Composable
-private fun EntryMenu(expanded: Boolean, onDismiss: () -> Unit, entry: TimetableEntry, onEdit: (TimetableEntry) -> Unit, onSeries: (Int) -> Unit) {
+internal fun EntryMenu(expanded: Boolean, onDismiss: () -> Unit, entry: TimetableEntry, onEdit: (TimetableEntry) -> Unit, onSeries: (Int) -> Unit, header: String? = null) {
     val ui = LocalUi.current
     val store = LocalModel.current.timetable
     BCWMenu(expanded, onDismiss, listOf(
@@ -728,7 +815,7 @@ private fun EntryMenu(expanded: Boolean, onDismiss: () -> Unit, entry: Timetable
         MenuItem("Colora la giornata…", "palette") { onSeries(entry.weekday) },
         null,
         MenuItem("Elimina", "trash", destructive = true) { deleteEntryDialog(ui, store, entry) },
-    ))
+    ), sections = if (header != null) mapOf(0 to header) else emptyMap())
 }
 
 /**
