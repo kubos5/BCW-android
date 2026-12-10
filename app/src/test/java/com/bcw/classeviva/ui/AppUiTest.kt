@@ -914,7 +914,7 @@ class AppUiTest {
             for (i in 1 until 5) check(inks[i] <= inks[i - 1] + ink0 * 0.05) { "$from → $to: la scheda di prima è ricomparsa al fotogramma $i: $inks" }
             settle(1500)
         }
-        // Pagine di una scheda (asse condiviso): Tu › Impostazioni e ritorno.
+        // Pagine di una scheda (passaggi delle app di sistema di Android): Tu › Impostazioni e ritorno.
         rule.onNode(hasText("Tu") and hasClickAction()).performClick()
         settle(1500)
         for (step in listOf("avanti", "indietro")) {
@@ -947,7 +947,8 @@ class AppUiTest {
         }
         rule.runOnUiThread { dispatcher.dispatchOnBackCancelled() }
         settle(1500)
-        save(capture(), "backgesture-cancelled")
+        val idle = capture()
+        save(idle, "backgesture-cancelled")
         check(rule.onAllNodesWithText("Generale").fetchSemanticsNodes().isNotEmpty()) { "Il gesto annullato ha chiuso le Impostazioni" }
         rule.mainClock.autoAdvance = false
         rule.runOnUiThread { dispatcher.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f, 800f, 0f, androidx.activity.BackEventCompat.EDGE_LEFT)) }
@@ -955,7 +956,13 @@ class AppUiTest {
             rule.runOnUiThread { dispatcher.dispatchOnBackProgressed(androidx.activity.BackEventCompat(step * 20f, 800f, step * 0.06f, androidx.activity.BackEventCompat.EDGE_LEFT)) }
             rule.mainClock.advanceTimeByFrame()
         }
-        save(capture(), "backgesture-held")
+        val held = capture()
+        save(held, "backgesture-held")
+        // A gesto pieno la pagina è una scheda rimpicciolita: nell'angolo si vede lo sfondo del gesto
+        // (più scuro della pagina) e sul bordo sinistro la pagina sotto, Tu, velata.
+        fun luminance(c: Int) = (android.graphics.Color.red(c) * 299 + android.graphics.Color.green(c) * 587 + android.graphics.Color.blue(c) * 114) / 1000
+        check(luminance(held.getPixel(6, 6)) < luminance(idle.getPixel(6, 6)) - 4) { "Durante il gesto la pagina non è diventata una scheda" }
+        check(held.getPixel(held.width - 6, held.height / 2) != idle.getPixel(idle.width - 6, idle.height / 2)) { "La scheda del gesto non è al centro" }
         rule.runOnUiThread { dispatcher.onBackPressed() }
         val darks = mutableListOf<Double>()
         repeat(30) { i ->
@@ -971,6 +978,60 @@ class AppUiTest {
         settle(1500)
         check(rule.onAllNodesWithText("Gestisci account").fetchSemanticsNodes().isNotEmpty()) { "Il gesto completato non è tornato a Tu" }
         save(capture(), "backgesture-done")
+    }
+
+    /**
+     * Gesto indietro nel tema scuro, come nella registrazione del Pixel usata come riferimento: la
+     * scheda segue il dito anche in verticale; senza una pagina sotto (dalla scheda Voti) diventa una
+     * scheda tutto il contenuto e al rilascio si torna alla Dashboard. Salva `backgesture-dark-*`.
+     */
+    @Test
+    @Config(qualifiers = "+night")
+    fun backGestureDark() {
+        startDemo()
+        rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+        settle(1500)
+        rule.onAllNodesWithContentDescription("Impostazioni").onFirst().performClick()
+        settle(1500)
+        val dispatcher = rule.activity.onBackPressedDispatcher
+        val edge = androidx.activity.BackEventCompat.EDGE_LEFT
+        fun hold(steps: Int, dy: Float) {
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread { dispatcher.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f, 900f, 0f, edge)) }
+            for (step in 1..steps) {
+                rule.runOnUiThread { dispatcher.dispatchOnBackProgressed(androidx.activity.BackEventCompat(step * 20f, 900f + dy * step / steps, step * 0.05f, edge)) }
+                rule.mainClock.advanceTimeByFrame()
+            }
+        }
+        hold(10, 0f)
+        save(capture(), "backgesture-dark-held")
+        rule.runOnUiThread { dispatcher.dispatchOnBackCancelled() }
+        settle(1500)
+        // Il dito si sposta in basso: la scheda scende, frenata.
+        hold(10, 400f)
+        save(capture(), "backgesture-dark-held-giu")
+        rule.runOnUiThread { dispatcher.onBackPressed() }
+        repeat(12) { i ->
+            rule.mainClock.advanceTimeByFrame()
+            save(capture(), "backgesture-dark-%02d".format(i))
+        }
+        settle(1500)
+        check(rule.onAllNodesWithText("Gestisci account").fetchSemanticsNodes().isNotEmpty()) { "Il gesto completato non è tornato a Tu" }
+        // Senza pagina sotto: dalla scheda Voti si torna alla Dashboard.
+        rule.onNode(hasText("Voti") and hasClickAction()).performClick()
+        settle(1500)
+        hold(10, 0f)
+        save(capture(), "backgesture-dark-scheda-held")
+        rule.runOnUiThread { dispatcher.onBackPressed() }
+        repeat(12) { i ->
+            rule.mainClock.advanceTimeByFrame()
+            save(capture(), "backgesture-dark-scheda-%02d".format(i))
+        }
+        settle(1500)
+        val search = rule.onAllNodesWithText("Cerca nel registro")
+        check(search.fetchSemanticsNodes().indices.any { search[it].isDisplayed() }) {
+            "Il gesto completato dalla scheda Voti non è tornato alla Dashboard"
+        }
     }
 
     /** Luminosità media della parte alta della pagina (0 nero, 255 bianco). */

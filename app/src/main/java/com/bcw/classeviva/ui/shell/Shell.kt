@@ -1,6 +1,21 @@
 package com.bcw.classeviva.ui.shell
 
 import androidx.activity.compose.PredictiveBackHandler
+import android.os.Build
+import android.view.RoundedCorner
+import android.view.View
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.util.lerp
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.mutableStateOf
@@ -22,11 +37,6 @@ import androidx.compose.ui.layout.layout
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
@@ -61,7 +71,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.layout.width
@@ -130,16 +139,17 @@ fun MainShell() {
         }
     }
 
-    // Gesto "indietro" predittivo. Con una pagina sotto (si torna indietro nella pila della scheda) il
-    // dito fa avanzare la transizione vera tra le due pagine (`TabStack`, `ShellState.backPeek`): la
-    // pagina sotto è quella vera, con il suo stato, e al rilascio la transizione continua da dove è
-    // arrivata. Prima sotto c'era una copia della pagina, con una velatura: al rilascio la copia
-    // spariva mentre la pagina vera rientrava con la dissolvenza, e la pagina sotto si vedeva sparire
-    // e ricomparire. Senza una pagina sotto (ricerca, ritorno alla Dashboard) il contenuto si
-    // rimpicciolisce e si schiarisce e al rilascio si esegue l'azione del tasto indietro.
-    val backProgress = remember { Animatable(0f) }
+    // Gesto "indietro" predittivo, come tra due attività di Android (`PredictiveBack`). Con una pagina
+    // sotto nella pila della scheda il gesto lo disegna `TabStack`: la pagina in vista diventa una
+    // scheda e sotto c'è la pagina vera, con il suo stato. Senza una pagina sotto (ricerca, ritorno
+    // alla Dashboard) diventa una scheda tutto il contenuto, e al rilascio si esegue l'azione del tasto
+    // indietro mentre la scheda torna a tutto schermo. Il tasto indietro e i gesti delle versioni di
+    // Android senza il gesto predittivo non mandano avanzamenti: la pagina si chiude con la sua
+    // animazione normale (`PageMotion`).
     val backScope = rememberCoroutineScope()
-    val backSpec = Theme.motion.defaultSpatialSpec<Float>()
+    val reducedMotion = Theme.reducedMotion
+    val view = LocalView.current
+    val density = LocalDensity.current
     val backEnabled = nav.searching || nav.canPop || nav.tab != Tab.dashboard
     fun goBack() {
         when {
@@ -151,30 +161,65 @@ fun MainShell() {
     PredictiveBackHandler(enabled = backEnabled) { events ->
         // Modo scelto all'inizio del gesto: resta lo stesso anche se il ritorno cambia la pila.
         val peek = !nav.searching && nav.canPop
+        var gesture: BackGesture? = null
         try {
             events.collect { event ->
-                // Specifiche di Android (predictive back, "full screen surface"): il progresso non si
-                // usa lineare ma con una curva decelerata (0,0,0,1), così il gesto si vede subito.
-                val e = 1f - (1f - event.progress) * (1f - event.progress)
-                if (peek) shell.backPeek = e else backProgress.snapTo(event.progress)
+                val g = gesture ?: BackGesture(peek, event.touchY, screenCorner(view, density)).also {
+                    gesture = it
+                    shell.backGesture = it
+                }
+                g.progress = event.progress
+                g.touchY = event.touchY
             }
-            // Gesto completato: si esegue l'azione di ritorno; la transizione continua da dove è.
+            // Gesto completato: si esegue l'azione di ritorno e parte subito il rilascio (`release`),
+            // che disegna chi disegna il gesto (la pila della scheda o la shell).
+            val g = gesture
+            g?.committed = true
             goBack()
-            shell.backPeek = null
-            backScope.launch { backProgress.animateTo(0f, backSpec) }
+            if (g != null) backScope.launch {
+                try {
+                    animate(0f, 1f, animationSpec = tween(if (reducedMotion) PageMotion.REDUCED else PredictiveBack.COMMIT, easing = LinearEasing)) { v, _ -> g.release = v }
+                } finally {
+                    g.release = 1f
+                    if (shell.backGesture === g) shell.backGesture = null
+                }
+            }
         } catch (cancelled: CancellationException) {
-            // Gesto annullato: tutto torna al suo posto.
-            shell.backPeek = null
-            backScope.launch { backProgress.animateTo(0f, backSpec) }
+            // Gesto annullato: il gesto torna a zero (da Android 14 il sistema lo porta già quasi a
+            // zero prima di annullarlo), poi la pagina resta com'era.
+            val g = gesture
+            if (g != null) backScope.launch {
+                try {
+                    val from = g.progress
+                    val fromY = g.touchY
+                    animate(1f, 0f, animationSpec = tween(PredictiveBack.CANCEL, easing = FastOutSlowInEasing)) { v, _ ->
+                        g.progress = from * v
+                        g.touchY = g.startY + (fromY - g.startY) * v
+                    }
+                } finally {
+                    if (shell.backGesture === g) shell.backGesture = null
+                }
+            }
         }
     }
-    // La molla di ritorno può superare zero: il progresso va limitato a 0..1.
-    val p = backProgress.value.coerceIn(0f, 1f)
+    val backdrop = PredictiveBack.backdrop
+    val surface = Theme.scheme.surface
+    // Il contenuto intero come scheda (gesto senza una pagina sotto). Letto nel disegno.
     val backModifier = Modifier.graphicsLayer {
-        val s = 1f - 0.08f * p
-        scaleX = s
-        scaleY = s
-        alpha = 1f - 0.25f * p
+        val g = shell.backGesture?.takeIf { !it.peek } ?: return@graphicsLayer
+        val release = if (g.committed) PageMotion.Emphasized.transform(g.release) else 0f
+        if (reducedMotion) {
+            alpha = lerp(1f - 0.25f * g.progress, 1f, release)
+            return@graphicsLayer
+        }
+        val s = PredictiveBack.scale(g.progress)
+        val y = PredictiveBack.shiftY(size.height, s, g.touchY - g.startY, PredictiveBack.MARGIN.toPx())
+        card(lerp(s, 1f, release), 0f, lerp(y, 0f, release), lerp(PredictiveBack.corner(g.corner, g.progress), 0f, release))
+    }
+    // Dietro la scheda lo sfondo scuro del gesto.
+    val backBackdrop = Modifier.drawBehind {
+        val g = shell.backGesture
+        drawRect(if (g != null && !g.peek && !reducedMotion) backdrop else surface)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Theme.scheme.surface)) {
@@ -202,10 +247,12 @@ fun MainShell() {
                         // Con il menu del pulsante + aperto anche la barra laterale si vela (come la pagina).
                         MenuVeil(shell.veil != null, { shell.veil?.invoke() }, Modifier.matchParentSize())
                     }
-                    Box(Modifier.weight(1f).fillMaxHeight().then(backModifier)) { TabsContent() }
+                    Box(Modifier.weight(1f).fillMaxHeight().then(backBackdrop)) {
+                        Box(Modifier.fillMaxSize().then(backModifier)) { TabsContent() }
+                    }
                 }
             } else {
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().then(backBackdrop)) {
                     TabsContent(foreground = Modifier.fillMaxSize().then(backModifier))
                     AnimatedVisibility(
                         visible = !shell.hidesBar,
@@ -234,7 +281,7 @@ private fun TabIcon(tab: Tab, selected: Boolean) {
     } else Icon(if (selected) tab.iconSelected else tab.icon)
 }
 
-/** Contenuto delle schede: dissolvenza tra le schede, asse condiviso tra le pagine di una scheda. */
+/** Contenuto delle schede: dissolvenza tra le schede, passaggi delle app di sistema tra le pagine di una scheda. */
 @Composable
 private fun TabsContent(foreground: Modifier = Modifier) {
     val nav = LocalNavigator.current
@@ -311,11 +358,133 @@ private fun TabsContent(foreground: Modifier = Modifier) {
 /** Una pagina nella pila di una scheda (posizione e pagina). */
 private data class StackEntry(val index: Int, val page: Page)
 
+private fun pageKey(tab: Tab, index: Int, page: Page) = "${tab.name}/$index/$page"
+
+/** Che cosa fanno le due pagine di una scheda (vedi [StackScene]). */
+private enum class StackMode { Idle, Push, Pop, Gesture, Commit }
+
 /**
- * Le pagine di una scheda: asse condiviso tra una pagina e l'altra. La transizione è "cercabile"
- * (`SeekableTransitionState`, come la navigazione di Android): durante il gesto indietro il dito la
- * fa avanzare verso la pagina sotto, al rilascio continua con la molla, se il gesto si annulla torna
- * indietro.
+ * Le pagine composte di una scheda e il passaggio in corso. [current] è la pagina in cima alla pila;
+ * [other] è quella di prima che esce andando avanti, quella che si chiude tornando indietro (anche al
+ * rilascio del gesto) o quella sotto durante il gesto. Sopra c'è sempre la pagina più in alto nella
+ * pila, quindi l'ordine di disegno non cambia mai. [time] è il tempo lineare (0..1) di un passaggio
+ * con un tocco o con il tasto indietro; quello del gesto è nel [BackGesture]. Le curve le applica il
+ * disegno, che legge tutto senza ricomporre.
+ */
+@Stable
+private class StackScene(initial: StackEntry) {
+    var current by mutableStateOf(initial)
+    var other by mutableStateOf<StackEntry?>(null)
+    var mode by mutableStateOf(StackMode.Idle)
+    var gesture by mutableStateOf<BackGesture?>(null)
+    var reduced by mutableStateOf(false)
+    val time = Animatable(0f)
+
+    fun settle() {
+        other = null
+        mode = StackMode.Idle
+        gesture = null
+    }
+
+    /** Le schede del gesto e lo sfondo scuro intorno. */
+    val cards: Boolean get() = !reduced && (mode == StackMode.Gesture || mode == StackMode.Commit)
+
+    /**
+     * Posizione e opacità di una delle due pagine in questo fotogramma. Il ruolo della pagina si
+     * calcola qui e non nella composizione: nel fotogramma in cui il passaggio parte la pila non si è
+     * ancora ricomposta, e con il ruolo vecchio la pagina di prima diventava trasparente (un
+     * fotogramma vuoto).
+     */
+    fun place(layer: GraphicsLayerScope, entry: StackEntry) = with(layer) {
+        val isCurrent = entry == current
+        val w = size.width
+        val t = time.value
+        when (mode) {
+            StackMode.Idle -> Unit
+            // Avanti: la pagina nuova (sopra) entra da destra e compare; quella di prima scivola a sinistra.
+            StackMode.Push -> when {
+                reduced -> if (isCurrent) alpha = t
+                isCurrent -> {
+                    translationX = PageMotion.SHIFT * w * (1f - PageMotion.Emphasized.transform(t))
+                    alpha = PageMotion.fade(t * PageMotion.DURATION, PageMotion.ENTER_FADE_DELAY)
+                }
+                else -> translationX = -PageMotion.SHIFT * w * PageMotion.Emphasized.transform(t)
+            }
+            // Indietro: quella che si chiude (sopra) scivola a destra e sparisce; quella sotto rientra da sinistra.
+            StackMode.Pop -> when {
+                reduced -> if (!isCurrent) alpha = 1f - t
+                isCurrent -> translationX = -PageMotion.SHIFT * w * (1f - PageMotion.Emphasized.transform(t))
+                else -> {
+                    translationX = PageMotion.SHIFT * w * PageMotion.Emphasized.transform(t)
+                    alpha = 1f - PageMotion.fade(t * PageMotion.DURATION, PageMotion.EXIT_FADE_DELAY)
+                }
+            }
+            // Gesto, annullamento e rilascio. Durante il gesto la scheda che si chiude è la pagina in
+            // cima; dopo il rilascio la pila è già tornata indietro e la scheda è l'altra. Il rilascio
+            // si anima da `BackGesture.release`, che parte subito: anche nei fotogrammi prima che la
+            // pila si ricomponga la scheda si muove già.
+            StackMode.Gesture, StackMode.Commit -> {
+                val g = gesture ?: return@with
+                val closing = (mode == StackMode.Gesture) == isCurrent
+                val r = if (g.committed) g.release else 0f
+                if (reduced) {
+                    if (closing) alpha = (1f - (1f - PredictiveBack.REDUCED_ALPHA) * g.progress) * (1f - r)
+                    return@with
+                }
+                val e = PageMotion.Emphasized.transform(r)
+                val s = PredictiveBack.scale(g.progress)
+                val y = lerp(PredictiveBack.shiftY(size.height, s, g.touchY - g.startY, PredictiveBack.MARGIN.toPx()), 0f, e)
+                val corner = PredictiveBack.corner(g.corner, g.progress)
+                val shift = PredictiveBack.BELOW_SHIFT.toPx()
+                // La scheda che si chiude scivola a destra e sparisce; quella sotto cresce a tutto schermo.
+                if (closing) card(lerp(s, 1f, e), lerp(0f, w * (1f - s) / 2f + shift, e), y, corner, alpha = (1f - PredictiveBack.CLOSING_FADE * r).coerceAtLeast(0f))
+                else card(lerp(s * PredictiveBack.BELOW_SCALE, 1f, e), lerp(-shift, 0f, e), y, lerp(corner, 0f, e))
+            }
+        }
+    }
+
+    /** Velo sulla pagina sotto durante il gesto (solo nel tema chiaro). */
+    fun scrim(entry: StackEntry, dark: Boolean): Float {
+        if (dark || reduced || (mode != StackMode.Gesture && mode != StackMode.Commit)) return 0f
+        val g = gesture ?: return 0f
+        val below = (mode == StackMode.Gesture) != (entry == current)
+        return if (below) PredictiveBack.SCRIM_LIGHT * (1f - PageMotion.Emphasized.transform(if (g.committed) g.release else 0f)) else 0f
+    }
+}
+
+/**
+ * Una pagina come scheda: scala e spostamento (px) intorno al centro, angoli di [corner] px sullo schermo
+ * (il raggio si dà prima della scala, quindi va diviso per la scala).
+ */
+private fun GraphicsLayerScope.card(scale: Float, x: Float, y: Float, corner: Float, alpha: Float = 1f) {
+    scaleX = scale
+    scaleY = scale
+    translationX = x
+    translationY = y
+    this.alpha = alpha
+    if (corner >= 0.5f && scale > 0f) {
+        shape = RoundedCornerShape(corner / scale)
+        clip = true
+    }
+}
+
+/** Raggio degli angoli dello schermo in px (Android 12 e successivi), altrimenti [PredictiveBack.CORNER]. */
+private fun screenCorner(view: View, density: Density): Float {
+    val radius = if (Build.VERSION.SDK_INT >= 31) view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0 else 0
+    return if (radius > 0) radius.toFloat() else with(density) { PredictiveBack.CORNER.toPx() }
+}
+
+/** Le pagine che non sono in cima non ricevono tocchi (quella che si chiude resta sopra per qualche fotogramma). */
+private val BlockTouches = Modifier.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
+/**
+ * Le pagine di una scheda, con i passaggi delle app di sistema di Android ([PageMotion]) e il gesto
+ * indietro predittivo ([PredictiveBack]). Durante il gesto la pagina sotto è quella vera, con il suo
+ * stato; al rilascio la stessa pagina cresce fino a tutto schermo, senza copie né ricomposizioni.
  */
 @Composable
 private fun TabStack(tab: Tab, holder: androidx.compose.runtime.saveable.SaveableStateHolder, reduced: Boolean) {
@@ -323,84 +492,101 @@ private fun TabStack(tab: Tab, holder: androidx.compose.runtime.saveable.Saveabl
     val shell = LocalShell.current
     val stack = nav.stack(tab)
     val top = StackEntry(stack.size - 1, stack.last())
-    val seek = remember { SeekableTransitionState(top) }
-    // Il nome `transition` resta quello di `AnimatedContentScope` (la comparsa di ogni pagina).
-    val pages = rememberTransition(seek, label = "pages")
-    // Vero dall'inizio del gesto alla fine della sua transizione (anche dopo il rilascio).
-    var predictive by remember { mutableStateOf(false) }
-    val back = shell.backPeek.takeIf { nav.tab == tab && stack.size >= 2 }
-    val commitSpec = Theme.motion.defaultSpatialSpec<Float>()
+    val scene = remember { StackScene(top) }
     // La pila cambiata mentre la scheda non era in vista (un collegamento verso un'altra scheda la
     // riporta alla pagina principale) cambia senza transizione: la scheda compare già sulla pagina.
-    // `wasShown` è quello del disegno precedente (non uno stato: non fa ricomporre).
+    // `wasShown` è quello della composizione precedente (non uno stato: non fa ricomporre); `shown` va
+    // letto qui, così la pila si ricompone quando la scheda compare o sparisce.
+    val shown = nav.tab == tab
     val wasShown = remember { BooleanArray(1) }
     val instant = !wasShown[0]
-    SideEffect { wasShown[0] = nav.tab == tab }
-    if (back != null) {
-        val below = StackEntry(stack.size - 2, stack[stack.size - 2])
-        LaunchedEffect(back) {
-            predictive = true
-            seek.seekTo(back * PredictiveBack.SPAN, below)
-        }
-    } else {
-        LaunchedEffect(top) {
-            when {
-                // Gesto completato: la pagina sotto è già il bersaglio, si finisce la transizione.
-                predictive && seek.targetState == top && seek.currentState != top -> try {
-                    seek.animateTo(top, commitSpec)
-                } finally {
-                    predictive = false
+    SideEffect { wasShown[0] = shown }
+
+    // Le pagine tolte dalla pila non tengono il loro stato: riaperte, ripartono dall'inizio.
+    val kept = remember { arrayOf(stack) }
+    LaunchedEffect(stack) {
+        val old = kept[0]
+        for (i in old.indices) if (i >= stack.size || stack[i] != old[i]) holder.removeState(pageKey(tab, i, old[i]))
+        kept[0] = stack
+    }
+
+    // Il gesto su questa scheda, finché il dito è sullo schermo o torna indietro annullato.
+    val gesture = shell.backGesture?.takeIf { it.peek && !it.committed && shown }
+    LaunchedEffect(top, gesture) {
+        val g = scene.gesture
+        when {
+            // Rilascio del gesto: la pila è tornata alla pagina che stava sotto. Il tempo lo dà il gesto.
+            scene.mode == StackMode.Gesture && g != null && g.committed && top == scene.other -> {
+                scene.other = scene.current
+                scene.current = top
+                scene.mode = StackMode.Commit
+                // Sparita la scheda che si chiude, la pagina sotto riceve già i tocchi.
+                val closed = if (scene.reduced) 1f else 1f / PredictiveBack.CLOSING_FADE
+                snapshotFlow { g.release }.first { it >= closed }
+                scene.other = null
+                snapshotFlow { g.release }.first { it >= 1f }
+                scene.settle()
+            }
+            // Inizio del gesto sulla pagina in vista: sotto si compone la pagina precedente.
+            gesture != null && scene.gesture !== gesture && stack.size >= 2 -> {
+                scene.settle()
+                scene.current = top
+                scene.other = StackEntry(stack.size - 2, stack[stack.size - 2])
+                scene.reduced = reduced
+                scene.gesture = gesture
+                scene.mode = StackMode.Gesture
+            }
+            // Gesto annullato e tornato a zero: resta la pagina in vista.
+            scene.mode == StackMode.Gesture && gesture == null && top == scene.current -> scene.settle()
+            top == scene.current -> Unit
+            instant -> {
+                scene.settle()
+                scene.current = top
+            }
+            // Avanti o indietro con un tocco o con il tasto indietro.
+            else -> {
+                val forward = top.index >= scene.current.index
+                scene.settle()
+                scene.other = scene.current
+                scene.current = top
+                scene.reduced = reduced
+                scene.mode = if (forward) StackMode.Push else StackMode.Pop
+                scene.time.snapTo(0f)
+                val duration = if (reduced) PageMotion.REDUCED else PageMotion.DURATION
+                // Tornando indietro, sparita la pagina che si chiude non serve più tenerla sopra.
+                val closed = if (forward || reduced) 2f else (PageMotion.EXIT_FADE_DELAY + PageMotion.FADE).toFloat() / PageMotion.DURATION
+                scene.time.animateTo(1f, tween(duration, easing = LinearEasing)) {
+                    if (value >= closed && scene.other != null) scene.other = null
                 }
-                // Gesto annullato: la transizione torna indietro fino alla pagina di prima.
-                predictive && seek.targetState != top -> try {
-                    val going = Animatable(seek.fraction)
-                    going.animateTo(0f, commitSpec) { launch { seek.seekTo(value.coerceIn(0f, 1f)) } }
-                    seek.snapTo(top)
-                } finally {
-                    predictive = false
-                }
-                seek.currentState != top -> {
-                    predictive = false
-                    if (instant) seek.snapTo(top) else seek.animateTo(top)
-                }
+                scene.settle()
             }
         }
     }
-    pages.AnimatedContent(
-        transitionSpec = {
-            if (predictive) PredictiveBack.transform()
-            else Transitions.sharedAxisX(if (targetState.index >= initialState.index) 1 else -1, reduced)
-        },
-        contentKey = { "${it.index}-${it.page}" },
-    ) { entry ->
-        val key = "${tab.name}/${entry.index}/${entry.page}"
-        // Durante il gesto la pagina che esce ha gli angoli arrotondati e quella sotto è velata.
-        // Fuori dal gesto `snap()`: queste animazioni non allungano le transizioni normali.
-        val corner by transition.animateDp(
-            transitionSpec = { if (predictive) PredictiveBack.cornerFrames() else snap() },
-            label = "corner",
-        ) { if (it == EnterExitState.PostExit) PredictiveBack.CORNER else 0.dp }
-        val scrim by transition.animateFloat(
-            transitionSpec = { if (predictive) PredictiveBack.scrimFrames() else snap() },
-            label = "scrim",
-        ) { if (it == EnterExitState.PreEnter) PredictiveBack.SCRIM else 0f }
-        val shaped = predictive
-        Box(
-            Modifier.fillMaxSize()
-                .graphicsLayer {
-                    if (shaped && corner > 0.dp) {
-                        clip = true
-                        shape = RoundedCornerShape(corner)
-                    } else clip = false
-                }
-                .drawWithContent {
-                    drawContent()
-                    if (shaped && scrim > 0f) drawRect(Color.Black.copy(alpha = scrim))
-                },
-        ) {
-            holder.SaveableStateProvider(key) {
-                CompositionLocalProvider(LocalPageContext provides PageContext(tab, nav.tab == tab && entry.index == nav.stack(tab).size - 1, entry.index == 0)) {
-                    PageContent(entry.page)
+
+    val backdrop = PredictiveBack.backdrop
+    val surface = Theme.scheme.surface
+    val scrimColor = Theme.scheme.scrim
+    val dark = Theme.isDark
+    val current = scene.current
+    val entries = listOfNotNull(scene.other?.takeIf { it != current }, current).sortedWith(compareBy({ it.index }, { it == current }))
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(if (scene.cards) backdrop else surface) }) {
+        for (entry in entries) key(entry.index, entry.page) {
+            val isCurrent = entry == current
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { scene.place(this, entry) }
+                    .drawWithContent {
+                        drawContent()
+                        val veil = scene.scrim(entry, dark)
+                        if (veil > 0f) drawRect(scrimColor, alpha = veil)
+                    }
+                    // Le pagine che escono o stanno sotto non esistono per TalkBack e non si toccano.
+                    .then(if (isCurrent) Modifier else BlockTouches.clearAndSetSemantics { }),
+            ) {
+                holder.SaveableStateProvider(pageKey(tab, entry.index, entry.page)) {
+                    CompositionLocalProvider(LocalPageContext provides PageContext(tab, shown && entry.index == stack.size - 1, entry.index == 0)) {
+                        PageContent(entry.page)
+                    }
                 }
             }
         }

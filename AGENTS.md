@@ -24,7 +24,7 @@ Licenza MIT. Nome del pacchetto: `com.bcw.classeviva` (la build debug aggiunge i
 3. I formati condivisi (JSON dell'orario, backup, chiavi delle impostazioni sincronizzate, dati della demo, colori del tema) devono restare identici nelle tre versioni. Vedi la sezione 3.4.
 4. Tutto il testo visibile è in italiano. Le stringhe stanno quasi tutte direttamente nel codice Kotlin (`strings.xml` ne ha solo una decina).
 5. Mai nero o bianco puri come sfondo: usa sempre i ruoli di colore del tema (`ui/theme/`).
-6. Animazioni: solo le molle e le transizioni di Material 3 già in `ui/shell/Motion.kt` (asse condiviso per elementi allo stesso livello, dissolvenza per contenuti senza relazione, espansione per le sezioni). Niente curve fatte a mano. Rispetta "animazioni ridotte".
+6. Animazioni: solo le molle e le transizioni di Material 3 già in `ui/shell/Motion.kt` (asse condiviso per elementi allo stesso livello, dissolvenza per contenuti senza relazione, espansione per le sezioni). Il passaggio tra le pagine di una scheda e il gesto indietro predittivo sono quelli delle app di sistema di Android (`PageMotion` e `PredictiveBack` in `Motion.kt`, misurati su una registrazione delle Impostazioni di un Pixel 9 Pro, richiesta dell'utente di dicembre 2026): non vanno sostituiti con l'asse condiviso. Niente curve fatte a mano. Rispetta "animazioni ridotte".
 7. Una funzione per pull request, sempre verso `main`.
 8. Non usare mai credenziali Classeviva vere in test, screenshot o commit. Per provare l'app usa la modalità demo.
 9. Non committare `local.properties`, keystore (`*.jks`, `*.keystore`), APK o AAB: sono già in `.gitignore`.

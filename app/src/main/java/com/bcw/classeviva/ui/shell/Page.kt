@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,16 +66,32 @@ class ShellState {
     var barHiders by mutableIntStateOf(0)
     val hidesBar: Boolean get() = barHiders > 0
     /**
-     * Gesto "indietro" predittivo su una pagina con una pagina sotto: avanzamento (0..1, già con la
-     * curva decelerata) che fa avanzare la transizione della pila della scheda aperta. `null` fuori
-     * dal gesto.
+     * Gesto "indietro" predittivo in corso, compreso l'annullamento che torna a zero e, per la pagina
+     * intera, il ritorno dopo il rilascio. `null` fuori dal gesto. Con una pagina sotto lo disegna la
+     * pila della scheda (`TabStack`), senza la shell (`MainShell`).
      */
-    var backPeek by mutableStateOf<Float?>(null)
+    var backGesture by mutableStateOf<BackGesture?>(null)
     /**
      * Menu aperto sopra la pagina (il menu del pulsante + dell'Orario): finché non è `null` la barra di
      * navigazione si vela come la pagina e un tocco sul velo chiama questa funzione, che chiude il menu.
      */
     var veil by mutableStateOf<(() -> Unit)?>(null)
+}
+
+/**
+ * Un gesto "indietro" predittivo: dove è il dito ([progress] grezzo e [touchY] in px) e com'è finito.
+ * Si legge nel disegno, così il gesto muove le pagine senza ricomporle. [peek]: c'è una pagina sotto
+ * nella pila della scheda (altrimenti si rimpicciolisce tutto il contenuto). [corner]: raggio degli
+ * angoli dello schermo in px.
+ */
+@Stable
+class BackGesture(val peek: Boolean, val startY: Float, val corner: Float) {
+    var progress by mutableFloatStateOf(0f)
+    var touchY by mutableFloatStateOf(startY)
+    /** Gesto completato: [progress] e [touchY] restano quelli del rilascio. */
+    var committed by mutableStateOf(false)
+    /** Tempo lineare (0..1) dell'animazione dopo il rilascio, che parte appena il gesto è completato. */
+    var release by mutableFloatStateOf(0f)
 }
 
 val LocalShell = compositionLocalOf { ShellState() }

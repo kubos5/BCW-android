@@ -68,8 +68,8 @@ val sectionGroups: List<Pair<String, List<Section>>> = listOf(
 )
 
 /**
- * Navigazione: una pila di pagine per scheda, come le schede di un'app Material. Il verso
- * dell'ultimo cambio serve alle transizioni (asse condiviso avanti/indietro).
+ * Navigazione: una pila di pagine per scheda, come le schede di un'app Material. Il passaggio tra
+ * le pagine lo sceglie la pila della scheda (`TabStack`) dalla posizione della pagina nuova.
  */
 @Stable
 class Navigator {
