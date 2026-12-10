@@ -323,10 +323,18 @@ class ClassevivaClient(
         ensureToken()
         val id = studentId ?: throw APIError.NotAuthenticated
         val path = "/students/$id/$studentPath"
-        var result = transport.send(method, path, body, token)
+        val used = token
+        var result = transport.send(method, path, body, used)
         if (result.status == 401 || result.status == 403) {
-            token = null
-            login()
+            // Token rifiutato: si rinnova una volta sola. L'aggiornamento manda sette richieste insieme e
+            // prima ognuna azzerava il token e rifaceva l'accesso (anche quello appena rinnovato da
+            // un'altra); ora chi trova il rinnovo già fatto riprova con il token nuovo e chi lo trova in
+            // corso lo aspetta (`login` unisce gli accessi contemporanei).
+            val current = token
+            if (current == null || current == used) {
+                if (current == used) token = null
+                login()
+            }
             result = transport.send(method, path, body, token)
         }
         if (result.status !in 200..299) {
