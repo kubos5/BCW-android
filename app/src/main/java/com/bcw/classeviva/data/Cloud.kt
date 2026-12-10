@@ -231,7 +231,7 @@ enum class SyncCategory(val title: String, val subtitle: String, val icon: Strin
 val SYNCED_PREFERENCES = listOf(
     "averageMode", "weightedAverage", "targetAverage", "dashboardMode", "hideCompletedHomework", "showUpcomingDays",
     "completedHomework", "collapsedSections", "timetableMode", "timetableShowsTests", "timetableShowsNowCard",
-    "titleAbbreviation", "showsTimetableTab",
+    "titleAbbreviation", "showsTimetableTab", "plusAvatarStyle",
     "appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText",
 )
 
@@ -252,6 +252,7 @@ private val validators: Map<String, (JsonElement) -> Boolean> = mapOf(
     "timetableShowsTests" to isBool,
     "timetableShowsNowCard" to isBool,
     "showsTimetableTab" to isBool,
+    "plusAvatarStyle" to oneOf("emblem", "outline", "plain"),
     "titleAbbreviation" to oneOf("automatic", "always", "never"),
     "appearance" to oneOf("system", "light", "dark"),
     "accentColor" to { v -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.matches(Regex("^#[0-9a-fA-F]{6}$")) == true },

@@ -7,8 +7,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +44,8 @@ import androidx.core.content.ContextCompat
 import com.bcw.classeviva.BuildConfig
 import com.bcw.classeviva.data.AppearanceMode
 import com.bcw.classeviva.data.AverageMode
+import com.bcw.classeviva.data.BuildVariant
+import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.DEFAULT_ACCENT
 import com.bcw.classeviva.data.DashboardMode
 import com.bcw.classeviva.data.NewsKind
@@ -105,6 +105,8 @@ enum class SettingsPane(val title: String, val icon: String) {
     timetable("Orario", "timetable"),
     notifications("Notifiche", "bellActive"),
     accounts("Account", "users"),
+    /** Menu di debug: c'è solo se l'utente lo mostra (`DebugOverrides.menuVisible`, di serie spento). */
+    debug("Debug", "tune"),
 }
 
 @Composable
@@ -116,31 +118,31 @@ private fun paneTint(p: SettingsPane) = when (p) {
     SettingsPane.timetable -> Theme.colors.subject(3).color
     SettingsPane.notifications -> Theme.colors.fair.color
     SettingsPane.accounts -> Theme.colors.subject(5).color
+    SettingsPane.debug -> Theme.scheme.error
 }
 
 /** Impostazioni: elenco delle sottopagine. */
 @Composable
 fun SettingsScreen() {
     val nav = LocalNavigator.current
-    val showsBanner = LocalModel.current.preferences.showsPlusBanner
-    val reduced = Theme.reducedMotion
+    // BCW+, il grazie dopo l'acquisto o la build GitHub (`PlusBanner`).
+    val showsBanner = showsPlusBanner(LocalModel.current.preferences.showsPlusBanner)
+    val fadeIn = Theme.motion.defaultEffectsSpec<Float>()
+    val fadeOut = Theme.motion.fastEffectsSpec<Float>()
+    val placement = Theme.motion.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     PageScaffold(title = "Impostazioni") {
         if (showsBanner) item(key = "plusBanner") {
-            Box(
-                Modifier.fillMaxWidth().animateItem(
-                    fadeInSpec = tween(if (reduced) 150 else 210),
-                    placementSpec = if (reduced) null else spring(dampingRatio = 0.9f, stiffness = 600f),
-                    fadeOutSpec = tween(if (reduced) 100 else 150),
-                ),
-            ) { PlusBanner() }
+            Box(Modifier.fillMaxWidth().animateItem(fadeInSpec = fadeIn, placementSpec = placement, fadeOutSpec = fadeOut)) { PlusBanner() }
         }
-        val groups = listOf(
+        val groups = listOfNotNull(
             listOf(SettingsPane.general, SettingsPane.appearance),
             listOf(SettingsPane.grades, SettingsPane.dashboard, SettingsPane.timetable, SettingsPane.notifications),
             listOf(SettingsPane.accounts),
+            // Il menu di debug in fondo, solo se l'utente lo mostra (richiesta dell'utente, iOS 4.1).
+            if (DebugOverrides.menuVisible) listOf(SettingsPane.debug) else null,
         )
-        for ((i, group) in groups.withIndex()) block("g$i") {
-            ListGroup {
+        for ((i, group) in groups.withIndex()) item(key = "g$i") {
+            ListGroup(Modifier.animateItem(fadeInSpec = fadeIn, placementSpec = placement, fadeOutSpec = fadeOut)) {
                 for (p in group) item(p) {
                     NavigationRow(p.title, { nav.push(if (p == SettingsPane.accounts) Page.Account else Page.SettingsPane(p.name)) }, leading = { IconBadge(p.icon, paneTint(p)) })
                 }
@@ -161,6 +163,7 @@ fun SettingsPaneScreen(name: String) {
             SettingsPane.timetable -> block("timetable") { TimetablePane() }
             SettingsPane.notifications -> block("notifications") { NotificationsPane() }
             SettingsPane.accounts -> block("accounts") { AccountsContent() }
+            SettingsPane.debug -> debugPane()
         }
     }
 }
@@ -183,59 +186,76 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalPane() {
             }) }
         }
     }
-    block("updates") {
-        val model = LocalModel.current
-        val ui = LocalUi.current
-        val prefs = model.preferences
-        val scope = rememberCoroutineScope()
-        ListGroup(header = "Aggiornamenti", footer = "Cerca una versione più recente nelle release di GitHub e aggiorna l'app dentro a BCW.") {
-            item { ToggleRow("Avvisami delle nuove versioni", prefs.updateAlerts, { prefs.set("updateAlerts", it) }, icon = "download") }
-            item {
-                ListRow("Cerca aggiornamenti", leading = { FormIcon("info") }, onClick = {
-                    scope.launch {
-                        val release = ui.updates.latestUpdate()
-                        if (release == null) ui.toast("BCW è aggiornata.")
-                        else ui.updateRelease = release
-                    }
-                }, trailing = { Icon("chevronRight", size = 18.dp, tint = Theme.scheme.onSurfaceVariant) })
-            }
-        }
-    }
-    block("about") {
-        val model = LocalModel.current
-        val ui = LocalUi.current
-        ListGroup(
-            header = "Informazioni",
-            footer = if (model.isCloud) "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali sono salvate cifrate nel tuo account BCW e su questo dispositivo."
-            else "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali restano cifrate su questo dispositivo e vanno solo ai server di Classeviva.",
-        ) {
-            item { ValueRow("Versione", VERSION, monospaced = true) }
-            item {
-                val scope = rememberCoroutineScope()
-                ListRow("Note di rilascio", subtitle = "Le novità dell'ultima versione di BCW", leading = { FormIcon("info") }, onClick = {
-                    scope.launch {
-                        ui.updates.latestNotes().fold(
-                            onSuccess = { release -> if (release != null) ui.releaseSheet = release else ui.toast("Non ci sono ancora note di rilascio su GitHub") },
-                            onFailure = { ui.toast("Non riesco a contattare GitHub: riprova più tardi") },
-                        )
-                    }
-                }, trailing = { Icon("chevronRight", size = 18.dp, tint = Theme.scheme.onSurfaceVariant) })
-            }
-            item { ListRow("Apri Classeviva sul web", leading = { FormIcon("compass") }, onClick = { ui.openUrl("https://web.spaggiari.eu") }, trailing = { Icon("externalLink", size = 18.dp, tint = Theme.scheme.onSurfaceVariant) }) }
-        }
-    }
-    block("banner") {
-        val prefs = LocalModel.current.preferences
-        ListGroup(footer = "Su Android tutte le funzioni di BCW, comprese quelle di BCW+, sono sempre sbloccate.") {
-            item { ToggleRow("Mostra il banner nelle Impostazioni", prefs.showsPlusBanner, { prefs.set("showsPlusBanner", it) }, icon = "android") }
-        }
-    }
+    block("about") { AboutSection() }
+    block("plus") { PlusSettingsSection() }
     block("onboarding") {
         val model = LocalModel.current
         val ui = LocalUi.current
         ListGroup { item { ButtonRow("Rivedi l'introduzione", "sparkles", { ui.presentOnboarding(model.preferences.currentAccent) }) } }
     }
     block("github") { GithubSection() }
+}
+
+/**
+ * Informazioni: versione e build, note di rilascio e Classeviva sul web. Sette tocchi di fila su
+ * "Versione" mostrano il menu di debug (richiesta dell'utente, iOS 4.1: come le opzioni sviluppatore di
+ * Android), utile quando la voce in "Build GitHub" non c'è (build del Play Store simulata).
+ */
+@Composable
+private fun AboutSection() {
+    val model = LocalModel.current
+    val ui = LocalUi.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var loadingNotes by remember { mutableStateOf(false) }
+    // Tocchi di fila su "Versione" (entro 2 secondi l'uno dall'altro): numero e istante dell'ultimo.
+    val taps = remember { longArrayOf(0L, 0L) }
+    fun versionTapped() {
+        val now = android.os.SystemClock.uptimeMillis()
+        val count = if (now - taps[1] < 2000) taps[0] + 1 else 1
+        taps[0] = count
+        taps[1] = now
+        if (DebugOverrides.menuVisible) {
+            if (count >= 3) ui.toast("Il menu di debug è già attivo")
+            return
+        }
+        if (count >= 7) {
+            taps[0] = 0
+            taps[1] = 0
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+            DebugOverrides.menuVisible = true
+            ui.toast("Menu di debug attivo: lo trovi in fondo alle Impostazioni")
+        } else if (count >= 3) {
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+            val left = 7 - count
+            ui.toast(if (left == 1L) "Ancora 1 tocco per il menu di debug" else "Ancora $left tocchi per il menu di debug")
+        }
+    }
+    ListGroup(
+        header = "Informazioni",
+        footer = if (model.isCloud) "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali sono salvate cifrate nel tuo account BCW e su questo dispositivo."
+        else "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali restano cifrate su questo dispositivo e vanno solo ai server di Classeviva.",
+    ) {
+        item { ValueRow("Versione", VERSION, monospaced = true, onClick = ::versionTapped) }
+        item { ValueRow("Build", BuildVariant.current.title, monospaced = true) }
+        item {
+            ListRow("Note di rilascio", subtitle = "Le novità dell'ultima versione di BCW", leading = { FormIcon("newReleases") }, enabled = !loadingNotes, onClick = {
+                loadingNotes = true
+                scope.launch {
+                    val result = ui.updates.latestNotes()
+                    loadingNotes = false
+                    result.fold(
+                        onSuccess = { release -> if (release != null) ui.releaseSheet = release else ui.toast("Non ci sono ancora note di rilascio su GitHub") },
+                        onFailure = { ui.toast("Non riesco a contattare GitHub: riprova più tardi") },
+                    )
+                }
+            }, trailing = {
+                if (loadingNotes) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon("chevronRight", size = 18.dp, tint = Theme.scheme.onSurfaceVariant)
+            })
+        }
+        item { ListRow("Apri Classeviva sul web", leading = { FormIcon("compass") }, onClick = { ui.openUrl("https://web.spaggiari.eu") }, trailing = { Icon("externalLink", size = 18.dp, tint = Theme.scheme.onSurfaceVariant) }) }
+    }
 }
 
 private data class GithubLink(val title: String, val subtitle: String, val icon: String, val url: String)
@@ -540,6 +560,17 @@ private fun TimetablePane() {
     val store = model.timetable
     val synced = model.isCloud && p.syncs(SyncCategory.timetable)
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        // Build del Play Store senza BCW+: le impostazioni restano, ma l'orario è bloccato (come iOS 4.1).
+        if (!com.bcw.classeviva.data.PlusStore.isUnlocked) {
+            ListGroup(footer = "L'orario, con la lezione in corso nelle notifiche e i widget, si sblocca con BCW+: un pagamento unico di ${com.bcw.classeviva.data.PlusStore.price}.") {
+                item {
+                    NavigationRow(
+                        "L'orario richiede BCW+", { com.bcw.classeviva.data.PlusStore.presentPaywall() }, subtitle = "Scopri BCW+",
+                        leading = { FormIcon("lock", Theme.scheme.primary) },
+                    )
+                }
+            }
+        }
         ListGroup(header = "Scheda", footer = "Nascosta, la scheda sparisce dalla barra e la lezione in corso nelle notifiche si spegne; i widget continuano a usare l'orario. Per riaverla torna qui.") {
             item { ToggleRow("Mostra la scheda Orario", p.showsTimetableTab, { p.set("showsTimetableTab", it) }, icon = "timetable") }
         }

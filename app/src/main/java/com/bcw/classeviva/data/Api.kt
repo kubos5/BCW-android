@@ -85,6 +85,7 @@ class HttpTransport(private val baseURL: String) : Transport {
     }
 
     override suspend fun send(method: String, path: String, body: String?, token: String?): HttpResult = withContext(Dispatchers.IO) {
+        DebugOverrides.simulateNetwork()
         val builder = Request.Builder().url(baseURL + path)
         for ((k, v) in defaultHeaders) builder.header(k, v)
         if (token != null) builder.header("Z-Auth-Token", token)
@@ -205,6 +206,9 @@ class DiskCache(val namespace: String) {
     }
 
     suspend fun load(path: String): String? = withContext(Dispatchers.IO) { runCatching { file(path).takeIf { it.exists() }?.readText() }.getOrNull() }
+
+    /** Svuota la cache di questo spazio (menu di debug). */
+    fun clear() { runCatching { dir.deleteRecursively() } }
 }
 
 // MARK: - Client
@@ -233,6 +237,9 @@ class ClassevivaClient(
     // Compiti del modulo Compiti: l'API dell'app, il sito con il token o il sito con la sua sessione.
     private enum class HomeworkRoute { app, siteToken, siteSession }
     @Volatile private var homeworkRoute: HomeworkRoute? = null
+
+    /** Da dove arrivano i compiti del modulo Compiti (`app`, `siteToken`, `siteSession`), per il menu di debug. */
+    val homeworkRouteName: String? get() = homeworkRoute?.name
     private val webSession by lazy { ClassevivaWebSession() }
 
     companion object {

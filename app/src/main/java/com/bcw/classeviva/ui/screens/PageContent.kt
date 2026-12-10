@@ -16,7 +16,8 @@ fun PageContent(page: Page) {
     when (page) {
         is Page.Root -> when (page.tab) {
             Tab.dashboard -> DashboardScreen()
-            Tab.timetable -> TimetableScreen()
+            // Senza BCW+ (build del Play Store) l'invito all'acquisto; dopo l'acquisto l'orario compare subito.
+            Tab.timetable -> if (com.bcw.classeviva.data.PlusStore.isUnlocked) TimetableScreen() else com.bcw.classeviva.ui.screens.plus.TimetableLocked()
             Tab.grades -> GradesScreen()
             Tab.you -> YouScreen()
         }

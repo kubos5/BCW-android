@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.platform.LiveTapAction
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Notifier
@@ -27,6 +28,7 @@ fun liveUpdateSummary(): String {
     val p = model.preferences
     return when {
         !p.showsTimetableTab -> "Spenta con la scheda nascosta"
+        !PlusStore.isUnlocked -> "Richiede BCW+"
         p.liveUpdates -> "Si avvia da sola"
         else -> "Solo dalla card di oggi"
     }
@@ -45,7 +47,7 @@ fun LiveUpdateSettingsScreen() {
     val p = model.preferences
     val withPermission = rememberNotificationPermission()
     val notifications = Notifier.canNotify(context)
-    val available = p.showsTimetableTab
+    val available = p.showsTimetableTab && PlusStore.isUnlocked
     // Il tempo nella barra di stato c'è solo con le notifiche in evidenza di Android 16.
     val promotion = LiveUpdates.canPromote(context)
     fun refresh() = LiveUpdates.refresh(context)
@@ -57,6 +59,7 @@ fun LiveUpdateSettingsScreen() {
             ListGroup(
                 footer = when {
                     !p.showsTimetableTab -> "Con la scheda Orario nascosta la lezione in corso è spenta: riaccendi la scheda per usarla."
+                    !PlusStore.isUnlocked -> "La lezione in corso, con l'orario e i widget, si sblocca con BCW+."
                     !notifications -> "Le notifiche di BCW sono spente: accendile per vedere la lezione in corso."
                     else -> "La lezione in corso e il tempo che manca nelle notifiche e nella schermata di blocco, da mezz'ora prima della prima lezione. Si avvia anche dalla card di oggi, e ogni evento può fare eccezione."
                 },
@@ -67,6 +70,9 @@ fun LiveUpdateSettingsScreen() {
                             if (on) withPermission { p.set("liveUpdates", true); refresh() } else { p.set("liveUpdates", false); refresh() }
                         }, icon = "lockClock", subtitle = "Si avvia da sola nei giorni di lezione", enabled = available,
                     )
+                }
+                if (!available && p.showsTimetableTab && !PlusStore.isUnlocked) item {
+                    ButtonRow("Scopri BCW+", "lockOpen", { PlusStore.presentPaywall() })
                 }
                 // Android 16: le notifiche in evidenza si possono spegnere per app.
                 if (promotion == false && available) item {

@@ -86,6 +86,16 @@ object Widgets {
         if (manager.getGlanceIds(NextTestWidget::class.java).isNotEmpty()) NextTestWidget().updateAll(context)
     }
 
+    /** Quanti widget di BCW ci sono nella schermata Home (per il menu di debug). */
+    fun installedCount(context: Context): Int {
+        val manager = android.appwidget.AppWidgetManager.getInstance(context) ?: return 0
+        val receivers = listOf(
+            TimetableWidgetReceiver::class.java, AgendaWidgetReceiver::class.java, AverageWidgetReceiver::class.java,
+            NowWidgetReceiver::class.java, NextTestWidgetReceiver::class.java,
+        )
+        return receivers.sumOf { runCatching { manager.getAppWidgetIds(android.content.ComponentName(context, it)).size }.getOrDefault(0) }
+    }
+
     fun model(context: Context): AppModel = (context.applicationContext as BCWApplication).model
 
     fun open(context: Context, link: String) = actionStartActivity(

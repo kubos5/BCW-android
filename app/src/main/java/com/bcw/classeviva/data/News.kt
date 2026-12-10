@@ -127,6 +127,43 @@ object News {
         }
     }
 
+    /**
+     * Menu di debug: una notifica d'esempio di quel tipo (`null`: un promemoria della sera prima), con o
+     * senza dettagli, come `sendTest` di iOS 4.1.
+     */
+    fun sendTest(context: android.content.Context, kind: NewsKind?, hidingDetails: Boolean) {
+        if (kind == null) {
+            val title = if (hidingDetails) "Domani: 1 verifica" else "Domani: verifica di fisica"
+            val body = if (hidingDetails) "Apri BCW per i dettagli" else "Fisica: capitolo 5, la dinamica"
+            com.bcw.classeviva.platform.Notifier.show(context, title, body, "bcw.debug.${System.currentTimeMillis()}", com.bcw.classeviva.platform.Notifier.REMINDERS, "bcw://dashboard")
+            return
+        }
+        val (title, body) = sample(kind, hidingDetails)
+        val link = when (kind) {
+            NewsKind.grades -> "bcw://voti"
+            NewsKind.agenda -> "bcw://dashboard"
+            else -> "bcw://tu"
+        }
+        com.bcw.classeviva.platform.Notifier.show(context, title, body, "bcw.debug.${System.currentTimeMillis()}", com.bcw.classeviva.platform.Notifier.NEWS, link)
+    }
+
+    /**
+     * Menu di debug: dimentica l'ultimo elemento visto di ogni tipo per l'account attivo, così al prossimo
+     * aggiornamento arriva di nuovo come novità (solo con un account vero). Quanti tipi.
+     */
+    fun forgetLatest(model: AppModel, store: SharedPreferences): Int {
+        if (model.isDemo) return 0
+        val owner = model.activeAccountID ?: return 0
+        var count = 0
+        for (kind in NewsKind.entries) {
+            val stored = store.getString(key(owner, kind), null)?.let { parseJson(it) as? JsonArray }?.mapNotNull { (it as? JsonPrimitive)?.content }
+            if (stored.isNullOrEmpty()) continue
+            write(store, owner, kind, stored.dropLast(1))
+            count += 1
+        }
+        return count
+    }
+
     private fun write(store: SharedPreferences, owner: String, kind: NewsKind, ids: List<String>) {
         store.edit().putString(key(owner, kind), JsonArray(ids.map { JsonPrimitive(it) }).toString()).apply()
     }

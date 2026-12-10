@@ -28,6 +28,7 @@ import com.bcw.classeviva.BCWApplication
 import com.bcw.classeviva.R
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.Phase
+import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.timetable.EntryTint
 import com.bcw.classeviva.data.timetable.LiveActivityChoice
 import com.bcw.classeviva.data.timetable.LiveItem
@@ -117,7 +118,7 @@ object LiveUpdates {
         if (Build.VERSION.SDK_INT >= 36) context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications() else null
 
     /** La notifica può esserci: scheda Orario visibile e BCW+ sbloccata (come l'attività in diretta di iOS). */
-    fun isAvailable(model: AppModel): Boolean = model.preferences.showsTimetableTab
+    fun isAvailable(model: AppModel): Boolean = model.preferences.showsTimetableTab && PlusStore.isUnlocked
 
     // MARK: Avvio a mano
 

@@ -214,7 +214,8 @@ fun OnboardingScreen() {
     val ui = LocalUi.current
     val prefs = model.preferences
     val haptics = LocalHapticFeedback.current
-    var step by rememberSaveable { mutableStateOf(Step.welcome) }
+    // Dal menu di debug l'introduzione può partire da un altro passaggio (`UiController.onboardingStart`).
+    var step by rememberSaveable { mutableStateOf(Step.entries.getOrElse(ui.onboardingStart) { Step.welcome }.also { ui.onboardingStart = 0 }) }
     var dir by rememberSaveable { mutableIntStateOf(1) }
     // Il colore è scelto quando BCW non è più in bianco e nero.
     var chosen by rememberSaveable { mutableStateOf(!ui.monochrome) }
@@ -1358,7 +1359,14 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
         "Crea il tuo orario",
         "$intro dalle lezioni già registrate su Classeviva, che però dice solo in quale ora si svolge una lezione: indica quando comincia la prima e quanto dura. Prima di applicarlo vedrai un'anteprima.",
         actions = {
+            // Build del Play Store senza BCW+: il lucchetto al posto della bacchetta, e il tocco apre la
+            // schermata dell'acquisto (dopo il pagamento il pulsante torna quello di sempre, come iOS 4.1).
+            val locked = !com.bcw.classeviva.data.PlusStore.isUnlocked
             Button(onClick = {
+                if (locked) {
+                    com.bcw.classeviva.data.PlusStore.presentPaywall()
+                    return@Button
+                }
                 scope.launch {
                     generating = true
                     error = null
@@ -1371,7 +1379,7 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
                     }
                 }
             }, enabled = !generating, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                if (generating) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Icon("wand", size = 20.dp)
+                if (generating) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Icon(if (locked) "lock" else "wand", size = 20.dp)
                 Text("Crea l'anteprima", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
             }
             TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Lo farò dopo") }

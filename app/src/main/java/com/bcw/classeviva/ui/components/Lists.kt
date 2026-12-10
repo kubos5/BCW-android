@@ -209,8 +209,11 @@ fun ToggleRow(
 
 /** Riga con un valore a destra. */
 @Composable
-fun ValueRow(title: String, value: String, modifier: Modifier = Modifier, icon: String? = null, subtitle: String? = null, monospaced: Boolean = false) {
-    ListRow(title, modifier, subtitle = subtitle, leading = icon?.let { { FormIcon(it) } }, trailing = {
+fun ValueRow(
+    title: String, value: String, modifier: Modifier = Modifier, icon: String? = null, subtitle: String? = null, monospaced: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    ListRow(title, modifier, subtitle = subtitle, leading = icon?.let { { FormIcon(it) } }, onClick = onClick, trailing = {
         // Valori tecnici (versione, codici): carattere monospazio, che Google Sans Flex non ha (come `ValueRow(monospaced:)` di iOS 4.0).
         val style = if (monospaced) androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 13.sp) else Theme.type.style(14, 500)
         Text(value, style = style, color = Theme.scheme.onSurfaceVariant, maxLines = 1)

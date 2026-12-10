@@ -48,6 +48,8 @@ class UiController(val context: Context, val scope: CoroutineScope) {
     var onboarding by mutableStateOf(false)
     /** BCW in bianco e nero durante l'introduzione, finché non si sceglie un colore. */
     var monochrome by mutableStateOf(false)
+    /** Il passaggio da cui parte l'introduzione (0 = il benvenuto; dal menu di debug anche gli altri). */
+    var onboardingStart = 0
     /** Introduzione riaperta (dalle Impostazioni o dall'accesso): "Continua" tiene i colori di prima. */
     var onboardingReplay by mutableStateOf(false)
     /**
@@ -92,10 +94,12 @@ class UiController(val context: Context, val scope: CoroutineScope) {
 
     /**
      * Riapre l'introduzione dalle Impostazioni o dall'accesso: un cerchio svuota BCW dei colori e sotto
-     * c'è l'introduzione. `accent` è il colore di prima (`null` con i colori del sistema).
+     * c'è l'introduzione. `accent` è il colore di prima (`null` con i colori del sistema). `fromStep` è il
+     * passaggio da cui parte (menu di debug, come `Onboarding.present(fromStep:)` di iOS 4.1).
      */
-    fun presentOnboarding(accent: String?) {
+    fun presentOnboarding(accent: String?, fromStep: Int = 0) {
         if (onboarding) return
+        onboardingStart = fromStep
         onboardingReplay = true
         previousAccent = accent
         reveal(null) {

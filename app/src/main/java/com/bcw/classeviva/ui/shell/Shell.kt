@@ -123,8 +123,9 @@ fun MainShell() {
             tab == Tab.timetable && Tab.timetable !in tabs -> model.openedLink = OpenedLink("dashboard", link.day)
             else -> {
                 nav.show(tab)
-                // Voti e Tu non hanno un giorno da aprire.
-                if (tab == Tab.grades || tab == Tab.you) model.openedLink = null
+                // Voti e Tu non hanno un giorno da aprire; senza BCW+ la scheda Orario mostra l'invito
+                // all'acquisto, e il giorno non deve restare in attesa fino all'acquisto.
+                if (tab == Tab.grades || tab == Tab.you || (tab == Tab.timetable && !com.bcw.classeviva.data.PlusStore.isUnlocked)) model.openedLink = null
             }
         }
     }

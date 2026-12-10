@@ -101,6 +101,8 @@ class DemoTransport(
     // MARK: Instradamento
 
     override suspend fun send(method: String, path: String, body: String?, token: String?): HttpResult {
+        // Rete lenta o assente dal menu di debug, anche nella demo (come su iOS).
+        DebugOverrides.simulateNetwork()
         if (latency) delay(150 + Random.nextLong(300))
         if (path == "/auth/login") {
             return json(obj(

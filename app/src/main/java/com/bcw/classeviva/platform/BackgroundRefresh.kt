@@ -35,16 +35,24 @@ object BackgroundRefresh {
             .build()
         work.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
     }
-}
 
-class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val app = applicationContext as BCWApplication
+    /**
+     * Quello che fa l'aggiornamento in background (anche dal menu di debug, come `BackgroundRefresh.run`
+     * di iOS): i dati per le novità, poi widget e lezione in corso.
+     */
+    suspend fun run(context: Context) {
+        val app = context.applicationContext as BCWApplication
         withContext(Dispatchers.Main) {
             val model = app.model
             if (model.phase == Phase.signedIn && !model.isDemo) model.refreshAll()
         }
-        LiveUpdates.refresh(applicationContext)
+        LiveUpdates.refresh(context)
+    }
+}
+
+class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        BackgroundRefresh.run(applicationContext)
         return Result.success()
     }
 }

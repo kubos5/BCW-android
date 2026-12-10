@@ -2,6 +2,7 @@ package com.bcw.classeviva
 
 import android.app.Application
 import com.bcw.classeviva.data.AppModel
+import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.PlatformHooks
 import com.bcw.classeviva.data.ReminderPlanItem
 import com.bcw.classeviva.platform.BackgroundRefresh
@@ -24,6 +25,8 @@ class BCWApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Prima di tutto il resto: BCW+ simulata e lezione in corso nei widget valgono anche in background.
+        DebugOverrides.init(this)
         Notifier.createChannels(this)
         model = AppModel(this)
         // I colori del tema (ColorEngine, oltre 100 ms in debug) si generano in background mentre

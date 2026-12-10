@@ -2,6 +2,7 @@ package com.bcw.classeviva.ui.screens.timetable
 
 import androidx.compose.runtime.SideEffect
 import com.bcw.classeviva.ui.shell.LocalPageContext
+import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.OpenedLink
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -149,7 +150,10 @@ sealed interface TimetableSheet {
 /** Nome del giorno predefinito sul pulsante che ci riporta: "Oggi", "Domani" o "Lunedì". */
 fun jumpTitle(day: LocalDate): String = if (Dates.isToday(day) || Dates.isTomorrow(day)) Fmt.relativeDayName(day) else Fmt.weekdayLong(day)
 
-/** L'ora attuale, aggiornata ogni 30 secondi (il pulsante del giorno predefinito, la lezione in corso, la linea di adesso). */
+/**
+ * L'ora attuale, aggiornata ogni 30 secondi (il pulsante del giorno predefinito, la lezione in corso, la
+ * linea di adesso). Con l'ora simulata del menu di debug, oggi a quel minuto (come su iOS).
+ */
 @Composable
 fun rememberNow(): LocalDateTime {
     val now by produceState(Dates.now()) {
@@ -158,7 +162,8 @@ fun rememberNow(): LocalDateTime {
             value = Dates.now()
         }
     }
-    return now
+    val simulated = DebugOverrides.nowMinute ?: return now
+    return now.toLocalDate().atStartOfDay().plusMinutes(simulated.toLong())
 }
 
 /**

@@ -86,6 +86,8 @@ class Preferences(private val store: SharedPreferences) {
             "showsPlusBanner" to JsonPrimitive(true),
             // Solo su questo dispositivo, come su iOS: compiti del modulo Compiti già presi da Classeviva.
             "classevivaDoneHomework" to JsonArray(emptyList()),
+            // Come su iOS 4.1: aspetto dell'immagine profilo in Tu con BCW+ (si sincronizza, come su iOS).
+            "plusAvatarStyle" to JsonPrimitive("emblem"),
         )
         val appearanceKeys = listOf("accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText")
         /** Chiavi solo di Android che non servono più (Impostazioni › Smartwatch, tolta con l'app Wear OS). */
@@ -172,6 +174,7 @@ class Preferences(private val store: SharedPreferences) {
     val liveUpdates: Boolean get() = bool("liveUpdates")
     val updateAlerts: Boolean get() = bool("updateAlerts")
     val showsPlusBanner: Boolean get() = bool("showsPlusBanner")
+    val plusAvatarStyle: PlusAvatarStyle get() = PlusAvatarStyle.of(string("plusAvatarStyle"))
 
     /** La voce si sincronizza con l'account BCW (scelta solo per questo dispositivo). */
     fun syncs(category: SyncCategory): Boolean = category.name !in strings("unsyncedCategories")

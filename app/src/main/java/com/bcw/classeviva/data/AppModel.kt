@@ -1003,6 +1003,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     suspend fun loadCalendar() = run(::parseCalendarResponse, "calendar/all") { calendarDays = it }
     suspend fun loadSchoolbooks() = run(::parseSchoolbooksResponse, "schoolbooks", global = false) { schoolbooks = it }
 
+    /** Menu di debug: le ultime novità di ogni tipo tornano nuove al prossimo aggiornamento (`News.forgetLatest`). */
+    fun forgetLatestNews(): Int = News.forgetLatest(this, defaults)
+
     fun rescheduleReminders() {
         val p = preferences
         hooks?.rescheduleReminders(if (p.homeworkReminders) Reminders.plan(agenda, p.reminderHour, p.completed, hidingDetails = p.notificationsHideDetails) else emptyList())
@@ -1209,6 +1212,12 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
      */
     fun open(uri: android.net.Uri) {
         if (uri.scheme?.lowercase() != "bcw") return
+        // `bcw://plus` (widget bloccati): la schermata di BCW+, anche senza account. Solo nella build del
+        // Play Store (per ora simulata dal menu di debug): nella build GitHub non fa nulla.
+        if (uri.host?.lowercase() == "plus") {
+            PlusStore.presentPaywall()
+            return
+        }
         val day = uri.getQueryParameter("giorno")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val tab = when (uri.host?.lowercase()) {
             "orario" -> "timetable"

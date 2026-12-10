@@ -264,6 +264,11 @@ private fun Overlays() {
         )
     }
     ui.viewer?.let { FileViewer(it) { ui.viewer = null } }
+    // BCW+ (build del Play Store, per ora solo simulata dal menu di debug): dal banner delle Impostazioni,
+    // dalla scheda Orario, dall'introduzione e dai widget bloccati. Sopra anche all'introduzione.
+    if (com.bcw.classeviva.data.PlusStore.isPaywallPresented) {
+        com.bcw.classeviva.ui.screens.plus.PlusPaywall { com.bcw.classeviva.data.PlusStore.isPaywallPresented = false }
+    }
     val candidates = ui.linkCandidates
     if (candidates.isNotEmpty() && model.isCloud) {
         val one = candidates.size == 1
@@ -307,6 +312,11 @@ private fun OpenedTimetable(lock: LockState) {
         model.openedFile = null
         if (model.phase != Phase.signedIn || model.timetable.owner == null) {
             ui.ask("Importazione non riuscita", "Accedi a un account per importare l'orario.", "OK") {}
+            return@LaunchedEffect
+        }
+        // Senza BCW+ l'orario è bloccato (build del Play Store): al posto dell'importazione la schermata dell'acquisto.
+        if (!com.bcw.classeviva.data.PlusStore.isUnlocked) {
+            com.bcw.classeviva.data.PlusStore.presentPaywall()
             return@LaunchedEffect
         }
         scope.launch { com.bcw.classeviva.ui.screens.timetable.openClassTimetable(ui, context, uri) { request = it } }
