@@ -19,12 +19,18 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import com.bcw.classeviva.BCWApplication
@@ -368,8 +374,7 @@ class AppUiTest {
         settle()
         click("Generale")
         waitForText("Sicurezza")
-        rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(5)
-        settle()
+        scrollTo("Rivedi l'introduzione")
         click("Rivedi l'introduzione")
         settle(2500)
         click("Inizia")
@@ -393,8 +398,7 @@ class AppUiTest {
         settle()
         click("Generale")
         waitForText("Sicurezza")
-        rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(5)
-        settle()
+        scrollTo("Rivedi l'introduzione")
         click("Rivedi l'introduzione")
         settle(2500)
         click("Inizia")
@@ -542,16 +546,14 @@ class AppUiTest {
             settle()
             click("Generale")
             waitForText("Sicurezza")
-            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(3)
-            settle()
+            scrollTo("Note di rilascio")
             click("Note di rilascio")
             waitForText("Novità di BCW $installed")
             settle(1500)
             shot("release-notes")
             click("Continua")
             settle(1000)
-            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(2)
-            settle()
+            scrollTo("Cerca aggiornamenti")
             click("Cerca aggiornamenti")
             waitForText("È disponibile BCW 9.9")
             settle(1500)
@@ -589,16 +591,14 @@ class AppUiTest {
             settle()
             click("Generale")
             waitForText("Sicurezza")
-            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(3)
-            settle()
+            scrollTo("Note di rilascio")
             click("Note di rilascio")
             waitForText("Novità di BCW $installed")
             settle(1500)
             shot("release-notes-dark")
             click("Continua")
             settle(1000)
-            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(2)
-            settle()
+            scrollTo("Cerca aggiornamenti")
             click("Cerca aggiornamenti")
             waitForText("È disponibile BCW 9.9")
             settle(1500)
@@ -619,8 +619,7 @@ class AppUiTest {
         click("Generale")
         waitForText("Sicurezza")
         settle()
-        rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(5)
-        settle()
+        scrollTo("kubos5")
         shot("settings-github")
         for (title in listOf("BCW", "BCW-web", "BCW-android", "BCW-api", "kubos5")) {
             check(rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()) { "Manca «$title» in Su GitHub" }
@@ -646,12 +645,222 @@ class AppUiTest {
         waitForText("Sicurezza")
         settle()
         check(rule.onAllNodesWithText("Ported by").fetchSemanticsNodes().isEmpty()) { "C'è ancora «Ported by»" }
-        rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(4)
-        settle()
+        scrollTo("Mostra il banner nelle Impostazioni")
         shot("settings-plus-toggle")
         click("Mostra il banner nelle Impostazioni")
         settle()
         check(model.preferences.showsPlusBanner) { "L'interruttore non rimostra il banner" }
+    }
+
+    /** Il pulsante della schermata di BCW+: il prezzo ha uno spazio unificatore prima di "€". */
+    private val unlockLabel get() = "Sblocca per ${com.bcw.classeviva.data.PlusStore.price}"
+
+    private fun back() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+    }
+
+    /**
+     * 4.1: il menu di debug è nascosto di serie e si mostra toccando 7 volte "Versione" in Impostazioni ›
+     * Generale; da lì BCW+ come nella build del Play Store: banner da acquistare, Orario bloccato, schermata
+     * dell'acquisto, grazie, banner del grazie ed emblema in Tu.
+     */
+    @Test
+    fun debugMenuAndPlus() {
+        try {
+            startDemo()
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle()
+            clickDescription("Impostazioni")
+            settle()
+            check(rule.onAllNodesWithText("Debug").fetchSemanticsNodes().isEmpty()) { "Il menu di debug si vede di serie" }
+            click("Generale")
+            waitForText("Sicurezza")
+            scrollTo("Versione")
+            repeat(7) {
+                text("Versione").performClick()
+                settle(150)
+            }
+            waitFor("menu di debug attivo") { com.bcw.classeviva.data.DebugOverrides.menuVisible }
+            shot("debug-unlock")
+            back()
+            scrollTo("Debug")
+            click("Debug")
+            waitForText("Schermata di BCW+")
+            shot("debug-menu-1")
+            scrollTo("Lezione in corso nei widget")
+            shot("debug-menu-2")
+            scrollTo("Copia la diagnostica")
+            shot("debug-menu-3")
+            // BCW+ come nella build del Play Store, senza acquisto.
+            rule.runOnUiThread { com.bcw.classeviva.data.DebugOverrides.plus = com.bcw.classeviva.data.DebugOverrides.PlusState.playStoreLocked }
+            settle()
+            back()
+            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(0)
+            waitForText("Acquista BCW+")
+            shot("plus-banner-buy")
+            back()
+            rule.onNode(hasText("Orario") and hasClickAction()).performClick()
+            waitForText("L'orario richiede BCW+")
+            shot("plus-timetable-locked")
+            click("Scopri BCW+")
+            waitForText(unlockLabel)
+            settle(1500)
+            shot("plus-paywall")
+            click(unlockLabel)
+            waitForText("Grazie!", seconds = 10)
+            settle(2000)
+            shot("plus-thanks")
+            check(com.bcw.classeviva.data.PlusStore.isPurchased) { "L'acquisto finto non è riuscito" }
+            click("Inizia")
+            settle(1500)
+            check(!com.bcw.classeviva.data.PlusStore.isPaywallPresented) { "La schermata di BCW+ non si chiude" }
+            check(rule.onAllNodesWithText("L'orario richiede BCW+").fetchSemanticsNodes().isEmpty()) { "L'orario resta bloccato dopo l'acquisto" }
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle(1500)
+            shot("plus-you-emblem")
+            clickDescription("Impostazioni")
+            waitFor("banner del grazie") { rule.onAllNodesWithText("Grazie per il supporto", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            shot("plus-banner-thanks")
+        } finally {
+            rule.runOnUiThread {
+                com.bcw.classeviva.data.DebugOverrides.reset()
+                com.bcw.classeviva.data.DebugOverrides.menuVisible = false
+                com.bcw.classeviva.data.PlusStore.isPaywallPresented = false
+            }
+        }
+    }
+
+    /** BCW+ in Tu con lo stile "Contorno" e la schermata del grazie in tema scuro. */
+    @Test
+    @Config(qualifiers = "+night")
+    fun plusDark() {
+        try {
+            startDemo()
+            rule.runOnUiThread { com.bcw.classeviva.data.DebugOverrides.plus = com.bcw.classeviva.data.DebugOverrides.PlusState.playStoreLocked }
+            settle()
+            rule.runOnUiThread { com.bcw.classeviva.data.PlusStore.debugPresentPaywall(thanks = false) }
+            waitForText(unlockLabel)
+            settle(1500)
+            shot("plus-paywall-dark")
+            rule.runOnUiThread { com.bcw.classeviva.data.PlusStore.isPaywallPresented = false }
+            settle()
+            rule.runOnUiThread {
+                com.bcw.classeviva.data.DebugOverrides.plus = com.bcw.classeviva.data.DebugOverrides.PlusState.playStoreUnlocked
+                model.preferences.set("plusAvatarStyle", "outline")
+            }
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle(1500)
+            shot("plus-you-outline-dark")
+        } finally {
+            rule.runOnUiThread {
+                com.bcw.classeviva.data.DebugOverrides.reset()
+                com.bcw.classeviva.data.PlusStore.isPaywallPresented = false
+            }
+        }
+    }
+
+    /**
+     * Impostazioni › Orario › Lezione in corso (come "Attività in diretta" di iOS 4.1) e la notifica della
+     * prova del menu di debug: titolo, testo, intestazione e azione "Ferma per oggi".
+     */
+    @Test
+    fun liveUpdate() {
+        org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        startDemo()
+        rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+        settle()
+        clickDescription("Impostazioni")
+        settle()
+        click("Orario")
+        waitForText("Mostra la scheda Orario")
+        scrollTo("Lezione in corso")
+        click("Lezione in corso")
+        waitForText("Toccando la notifica")
+        shot("live-settings")
+        val manager = rule.activity.getSystemService(android.app.NotificationManager::class.java)
+        try {
+            rule.runOnUiThread {
+                check(com.bcw.classeviva.platform.LiveUpdates.startDemo(rule.activity, 60, com.bcw.classeviva.platform.LiveDemoStart.running)) { "La prova non parte" }
+            }
+            settle()
+            val live = org.robolectric.Shadows.shadowOf(manager).allNotifications.firstOrNull { it.channelId == "live" }
+            checkNotNull(live) { "Nessuna notifica della lezione in corso" }
+            val extras = live.extras
+            check(extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString() == "Matematica") { "Titolo: ${extras.getCharSequence(android.app.Notification.EXTRA_TITLE)}" }
+            check(extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString() == "2B · Rossi Giorgio") { "Testo: ${extras.getCharSequence(android.app.Notification.EXTRA_TEXT)}" }
+            check(extras.getCharSequence(android.app.Notification.EXTRA_SUB_TEXT).toString() == "Adesso · 1 di 4") { "Intestazione: ${extras.getCharSequence(android.app.Notification.EXTRA_SUB_TEXT)}" }
+            check(live.actions?.any { it.title == "Ferma per oggi" } == true) { "Manca «Ferma per oggi»" }
+            check(com.bcw.classeviva.platform.LiveUpdates.isDemoRunning)
+            // La scheda Orario nascosta spegne la notifica.
+            rule.runOnUiThread {
+                model.preferences.set("showsTimetableTab", false)
+                com.bcw.classeviva.platform.LiveUpdates.refresh(rule.activity)
+            }
+            settle()
+            check(org.robolectric.Shadows.shadowOf(manager).allNotifications.none { it.channelId == "live" }) { "La notifica resta con la scheda Orario nascosta" }
+        } finally {
+            rule.runOnUiThread {
+                model.preferences.set("showsTimetableTab", true)
+                com.bcw.classeviva.platform.LiveUpdates.stopDemo(rule.activity)
+            }
+        }
+    }
+
+    /**
+     * La lista da scorrere per arrivare a una voce: quella che la contiene, se la voce è già composta
+     * (le pagine sotto e le schede nascoste hanno altre liste), altrimenti la più grande sullo schermo.
+     */
+    private fun listFor(target: SemanticsMatcher): SemanticsNodeInteraction {
+        fun interaction(node: androidx.compose.ui.semantics.SemanticsNode): SemanticsNodeInteraction {
+            val bounds = node.boundsInRoot
+            return rule.onAllNodes(SemanticsMatcher("lista ${node.id}") { it.id == node.id && it.boundsInRoot == bounds } and hasScrollToIndexAction()).onFirst()
+        }
+        var parent = rule.onAllNodes(target).fetchSemanticsNodes().firstOrNull()?.parent
+        while (parent != null) {
+            if (androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex in parent.config) return interaction(parent)
+            parent = parent.parent
+        }
+        val lists = rule.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+        val biggest = lists.lastOrNull { node -> lists.none { it.boundsInRoot.width * it.boundsInRoot.height > node.boundsInRoot.width * node.boundsInRoot.height } }
+            ?: return rule.onAllNodes(hasScrollToIndexAction()).onLast()
+        return interaction(biggest)
+    }
+
+    /**
+     * Scorre la lista fino alla voce con quel testo (gli indici cambiano quando si aggiungono gruppi).
+     * Solo a scatti (`performScrollToIndex`, come `scrollToItem`): `performScrollToNode` e `performScrollTo`
+     * scorrono con un'animazione che, con l'orologio fermo, non finisce mai e blocca la prova. Si va avanti
+     * una voce alla volta finché quella cercata è sopra la barra di navigazione; se è finita sopra lo
+     * schermo si torna indietro di uno.
+     */
+    private fun scrollTo(text: String) = scrollTo(hasText(text), "«$text»")
+
+    private fun scrollTo(matcher: SemanticsMatcher, label: String) {
+        val list = listFor(matcher)
+        val area = list.fetchSemanticsNode().boundsInRoot
+        val bottom = area.bottom - with(rule.density) { 140.dp.toPx() }
+        fun target() = rule.onAllNodes(matcher).fetchSemanticsNodes().firstOrNull()
+        // Le voci composte ma fuori dallo schermo (precaricate dalla lista) hanno limiti vuoti.
+        fun visible() = target()?.boundsInRoot?.takeIf { it.height > 0f && it.top >= area.top }
+        var index = 0
+        list.performScrollToIndex(0)
+        settle(300)
+        while (true) {
+            val before = visible()
+            if (before != null && before.bottom <= bottom) break
+            check(index < 80) { "$label non c'è nella lista" }
+            if (runCatching { list.performScrollToIndex(index + 1) }.isFailure) break
+            settle(300)
+            if (before != null && visible() == null) {
+                list.performScrollToIndex(index)
+                settle(300)
+                break
+            }
+            index += 1
+        }
+        check(target() != null) { "$label non c'è nella lista" }
+        settle()
     }
 
     /** "Salta introduzione" e la conferma del dialogo (4.1). */
@@ -1001,6 +1210,174 @@ class AppUiTest {
         handle.performTouchInput { up() }
         repeat(18) { grab() }
         println("sheetdrag Fine y: " + positions.joinToString { it.toInt().toString() })
+    }
+
+    /**
+     * Giro dell'interfaccia in cerca di tremolii. Per ogni passaggio registra i fotogrammi e cerca quelli
+     * "lampo": diversi sia dal precedente sia dal successivo mentre questi due si somigliano (un contenuto
+     * che sparisce, salta o cambia colore per uno o due fotogrammi e poi torna). Stampa le differenze tra
+     * fotogrammi di ogni passaggio e salva quelli intorno a un lampo in `flicker-…`.
+     */
+    @Test
+    fun flickerScan() {
+        startDemo()
+        rule.onNode(hasText("Orario") and hasClickAction()).performClick()
+        settle()
+        openFabMenu()
+        click("Genera dalle lezioni")
+        click("Crea l'anteprima")
+        waitForText("Anteprima dell'orario")
+        click("Applica")
+        settle(1500)
+        val found = mutableListOf<String>()
+
+        fun luma(b: Bitmap): IntArray {
+            val step = 6
+            val w = b.width / step
+            val h = b.height / step
+            val px = IntArray(b.width * b.height)
+            b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+            return IntArray(w * h) { i ->
+                val c = px[(i / w) * step * b.width + (i % w) * step]
+                (android.graphics.Color.red(c) * 299 + android.graphics.Color.green(c) * 587 + android.graphics.Color.blue(c) * 114) / 1000
+            }
+        }
+        fun diff(a: IntArray, b: IntArray): Double {
+            var sum = 0L
+            for (i in a.indices) sum += kotlin.math.abs(a[i] - b[i])
+            return sum.toDouble() / a.size
+        }
+        fun scan(name: String, frames: Int = 36, action: () -> Unit) {
+            settle(700)
+            rule.mainClock.autoAdvance = false
+            val first = capture()
+            val samples = mutableListOf(luma(first))
+            val small = mutableListOf(Bitmap.createScaledBitmap(first, first.width / 3, first.height / 3, true))
+            action()
+            rule.waitForIdle()
+            repeat(frames) {
+                rule.mainClock.advanceTimeByFrame()
+                val b = capture()
+                samples += luma(b)
+                small += Bitmap.createScaledBitmap(b, b.width / 3, b.height / 3, true)
+            }
+            val steps = (1 until samples.size).map { diff(samples[it - 1], samples[it]) }
+            println("flicker $name: " + steps.joinToString(" ") { "%.1f".format(it) })
+            if (System.getenv("BCW_FLICKER_FRAMES")?.split(',')?.contains(name) == true) {
+                small.forEachIndexed { i, b -> save(b, "frames-$name-%02d".format(i)) }
+                // Dove cambia l'immagine negli ultimi fotogrammi (animazioni che non finiscono).
+                val a = samples[samples.size - 2]
+                val b = samples.last()
+                val w = capture().width / 6
+                var minX = Int.MAX_VALUE; var minY = Int.MAX_VALUE; var maxX = -1; var maxY = -1
+                for (i in a.indices) if (kotlin.math.abs(a[i] - b[i]) > 2) {
+                    val x = i % w; val y = i / w
+                    minX = minOf(minX, x); maxX = maxOf(maxX, x); minY = minOf(minY, y); maxY = maxOf(maxY, y)
+                }
+                println("flicker $name ultimi cambi (dp): " + if (maxX < 0) "nessuno" else "x ${minX * 2}–${maxX * 2}, y ${minY * 2}–${maxY * 2}")
+            }
+            // Lampi di uno e di due fotogrammi.
+            for (span in 1..2) for (i in 1 until samples.size - span) {
+                val into = diff(samples[i - 1], samples[i])
+                val out = diff(samples[i + span - 1], samples[i + span])
+                val across = diff(samples[i - 1], samples[i + span])
+                if (minOf(into, out) > 1.5 && across < 0.4 * minOf(into, out)) {
+                    found += "$name: fotogramm${if (span == 1) "o $i" else "i $i-${i + 1}"} (entra %.1f, esce %.1f, prima e dopo %.1f)".format(into, out, across)
+                    for (j in (i - 1)..(i + span)) save(small[j], "flicker-$name-%02d".format(j))
+                }
+            }
+        }
+
+        // Orario.
+        val lesson = model.timetable.timetable.entries.first { !it.isBreak }
+        val lessonDay = (1L..7L).map { java.time.LocalDate.now().plusDays(it) }.first { it.dayOfWeek.value == lesson.weekday }
+        scan("orario-settimana-dopo") { rule.onAllNodesWithContentDescription("Settimana successiva").onFirst().performClick() }
+        scan("orario-settimana-prima") { rule.onAllNodesWithContentDescription("Settimana precedente").onFirst().performClick() }
+        scan("orario-giorno-swipe") { rule.onAllNodes(hasScrollToIndexAction()).onFirst().performTouchInput { swipeLeft() } }
+        scan("orario-vista-giorno") { rule.onAllNodesWithContentDescription("Vista Giorno").onFirst().performClick() }
+        scan("orario-vista-lista") { rule.onAllNodesWithContentDescription("Vista Lista").onFirst().performClick() }
+        scan("orario-menu-apri") { rule.onAllNodesWithContentDescription("Aggiungi o modifica").onFirst().performClick() }
+        scan("orario-menu-chiudi") { rule.onAllNodesWithContentDescription("Chiudi il menu").onFirst().performClick() }
+        scan("orario-dettaglio", frames = 60) { rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://orario?giorno=$lessonDay&evento=${lesson.id}")) } }
+        scan("orario-dettaglio-chiudi") { rule.onAllNodesWithContentDescription("Chiudi").onFirst().performClick() }
+        // Dashboard.
+        scan("scheda-dashboard") { rule.onNode(hasText("Dashboard") and hasClickAction()).performClick() }
+        scan("dashboard-giorno-swipe") { rule.onAllNodes(hasScrollToIndexAction()).onFirst().performTouchInput { swipeLeft() } }
+        scan("dashboard-aggiorna", frames = 60) { rule.onAllNodes(hasScrollToIndexAction()).onFirst().performTouchInput { swipeDown() } }
+        scan("dashboard-ricerca") { rule.onAllNodesWithText("Cerca nel registro").onFirst().performClick() }
+        scan("dashboard-ricerca-chiudi") { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+        // Voti.
+        scan("scheda-voti") { rule.onNode(hasText("Voti") and hasClickAction()).performClick() }
+        // Le materie sono nella seconda scheda ("Ultimi voti" è quella di serie): prima la si apre e si
+        // porta in vista la prima materia, poi si misura solo l'apertura della pagina.
+        scrollTo(hasText("Materie") and hasClickAction(), "«Materie»")
+        rule.onNode(hasText("Materie") and hasClickAction()).performClick()
+        settle()
+        val subject = model.grades.minByOrNull { it.subjectName }!!.subjectName
+        scrollTo(hasClickAction() and hasText(subject, substring = true, ignoreCase = true), "la materia $subject")
+        val subjectCell = rule.onAllNodes(hasClickAction() and hasText(subject, substring = true, ignoreCase = true))
+            .fetchSemanticsNodes().first { it.layoutInfo.isPlaced }.id
+        scan("voti-materia") { rule.onNode(SemanticsMatcher("materia") { it.id == subjectCell }).performClick() }
+        scan("voti-materia-indietro") { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+        // Tu e Impostazioni.
+        scan("scheda-tu") { rule.onNode(hasText("Tu") and hasClickAction()).performClick() }
+        scan("tu-bacheca") { rule.onAllNodesWithText("comunicazioni da leggere", substring = true).onFirst().performClick() }
+        scan("tu-bacheca-indietro") { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+        scan("tu-impostazioni") { rule.onAllNodesWithContentDescription("Impostazioni").onFirst().performClick() }
+        scan("impostazioni-aspetto") { rule.onAllNodesWithText("Aspetto").onFirst().performClick() }
+        scan("aspetto-colore", frames = 40) { rule.runOnUiThread { model.preferences.set("accentColor", "#2f6db5") } }
+        scan("aspetto-tema-scuro", frames = 40) { rule.runOnUiThread { model.preferences.set("appearance", "dark") } }
+        scan("aspetto-tema-chiaro", frames = 40) { rule.runOnUiThread { model.preferences.set("appearance", "light") } }
+        scan("aspetto-indietro") { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+        scan("impostazioni-indietro") { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+        // Cambio account (tenendo premuta la scheda Tu).
+        scan("account-apri", frames = 40) { rule.onNode(hasText("Tu") and hasClickAction()).performTouchInput { longClick() } }
+        scan("account-chiudi", frames = 40) { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+        rule.runOnUiThread { model.preferences.set("accentColor", "#a23e2f") }
+        println("flicker trovati: ${found.size}\n" + found.joinToString("\n"))
+    }
+
+    /**
+     * Andamento della media (iOS 4.1): tenendo il dito sul grafico l'intestazione mostra la media di
+     * quel giorno con la data, trascinando cambia punto e lasciando torna "ultimo voto". Il grafico
+     * non si ridisegna a ogni movimento: cambia solo il segno sopra (`TrendMarker`).
+     */
+    @Test
+    fun trendSelection() {
+        startDemo()
+        rule.onNode(hasText("Voti") and hasClickAction()).performClick()
+        settle()
+        scrollTo("Andamento della media")
+        val density = rule.activity.resources.displayMetrics.density
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        var label = rule.onNodeWithText("ultimo voto").fetchSemanticsNode().boundsInRoot
+        // Il grafico (160 dp) sta 6 + 12 dp sotto la riga della media: lo si porta sopra la barra di navigazione.
+        if (label.bottom + 260 * density > root.bottom) {
+            rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.7f, endY = bottom * 0.4f) }
+            settle()
+            label = rule.onNodeWithText("ultimo voto").fetchSemanticsNode().boundsInRoot
+        }
+        val chartY = label.bottom + (6 + 12 + 70) * density
+        val startX = root.width * 0.3f
+        // "ultimo voto" può esserci anche nelle schede composte ma nascoste: conta quello dell'intestazione.
+        fun lastGradeLabels() = rule.onAllNodesWithText("ultimo voto").fetchSemanticsNodes().size
+        val labels = lastGradeLabels()
+        // Con l'orologio fermo il gesto riprende solo quando il thread principale è libero: prima si
+        // aspetta quello, poi i fotogrammi che ridisegnano l'intestazione.
+        rule.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(startX, chartY)) }
+        rule.waitForIdle()
+        settle(400)
+        check(lastGradeLabels() == labels - 1) { "Toccando il grafico l'intestazione non mostra il giorno" }
+        rule.onRoot().performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(root.width * 0.25f, 0f)) }
+        rule.waitForIdle()
+        settle(400)
+        check(lastGradeLabels() == labels - 1) { "Trascinando la scelta è sparita" }
+        shot("grades-trend-selection", wait = 600)
+        rule.onRoot().performTouchInput { up() }
+        rule.waitForIdle()
+        settle(600)
+        check(lastGradeLabels() == labels) { "Lasciando il grafico non torna «ultimo voto»" }
+        shot("grades-trend-released", wait = 600)
     }
 
     /**
