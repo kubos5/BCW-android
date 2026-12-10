@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.bcw.classeviva.util.parseJson
 import com.bcw.classeviva.util.str
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,14 +53,40 @@ object BCWServer {
     val isCustom: Boolean get() = prefs.getString(KEY, null) != null
     val host: String get() = runCatching { java.net.URI(base).host }.getOrNull() ?: base
 
-    /** Imposta l'indirizzo (vuoto = quello predefinito). `false` se il testo non è un indirizzo. */
+    /** Si usa il server ufficiale (anche se l'indirizzo è stato scritto a mano). */
+    val isOfficial: Boolean get() = isOfficial(base)
+
+    /** L'indirizzo è quello ufficiale: stesso host (maiuscole e "/" finale non contano), HTTPS, nessun percorso. */
+    fun isOfficial(url: String): Boolean {
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+        val official = java.net.URI(DEFAULT_URL)
+        if (uri.host?.lowercase() != official.host.lowercase() || uri.scheme?.lowercase() != "https") return false
+        if (uri.port != -1 && uri.port != 443) return false
+        return uri.path.orEmpty().trim('/').isEmpty()
+    }
+
+    const val OFFICIAL_NAME = "Server ufficiale di BCW"
+
+    /** Il server da mostrare (iOS 4.1): "Server ufficiale di BCW" al posto dell'indirizzo predefinito, altrimenti l'host. */
+    val displayName: String get() = if (isOfficial) OFFICIAL_NAME else host
+
+    /** Il server dentro una frase: "il server ufficiale di BCW" o "il server BCW (host)". */
+    val inSentence: String get() = if (isOfficial) "il server ufficiale di BCW" else "il server BCW ($host)"
+
+    /** Indirizzo da proporre per la modifica: vuoto con il server ufficiale, che non si mostra. */
+    val editableAddress: String get() = if (isCustom && !isOfficial) base else ""
+
+    /**
+     * Imposta l'indirizzo (vuoto = quello ufficiale; scritto a mano vale come vuoto). `false` se il testo
+     * non è un indirizzo.
+     */
     fun set(text: String): Boolean {
         if (text.isBlank()) {
             prefs.edit().remove(KEY).apply()
             return true
         }
         val url = normalized(text) ?: return false
-        prefs.edit().putString(KEY, url).apply()
+        if (isOfficial(url)) prefs.edit().remove(KEY).apply() else prefs.edit().putString(KEY, url).apply()
         return true
     }
 }
@@ -132,15 +159,19 @@ object CloudAPI {
         } catch (e: UnknownHostException) {
             throw CloudError("offline", "Nessuna connessione a Internet.")
         } catch (e: IOException) {
-            throw CloudError("offline", "Impossibile contattare il server BCW (${BCWServer.host}).")
+            throw CloudError("offline", "Impossibile contattare ${BCWServer.inSentence}.")
         }
         response.use {
             val bytes = try { it.body?.bytes() ?: ByteArray(0) } catch (e: IOException) {
-                throw CloudError("offline", "Impossibile contattare il server BCW (${BCWServer.host}).")
+                throw CloudError("offline", "Impossibile contattare ${BCWServer.inSentence}.")
             }
             // Il server di BCW segna ogni risposta: senza il segno all'indirizzo risponde altro.
             if (it.header("X-BCW-API") == null) {
-                throw CloudError("not_configured", "All'indirizzo ${BCWServer.host} non risponde il server BCW. Controlla l'indirizzo in Impostazioni › Account › Server BCW.")
+                throw CloudError(
+                    "not_configured",
+                    if (BCWServer.isOfficial) "Il server ufficiale di BCW non risponde come previsto. Riprova più tardi."
+                    else "All'indirizzo ${BCWServer.host} non risponde il server BCW. Controlla l'indirizzo in Impostazioni › Account › Server BCW.",
+                )
             }
             if (!it.isSuccessful) {
                 val json = parseJson(bytes.toString(Charsets.UTF_8)) as? JsonObject
@@ -201,7 +232,7 @@ enum class SyncCategory(val title: String, val subtitle: String, val icon: Strin
 val SYNCED_PREFERENCES = listOf(
     "averageMode", "weightedAverage", "targetAverage", "dashboardMode", "hideCompletedHomework", "showUpcomingDays",
     "completedHomework", "collapsedSections", "timetableMode", "timetableShowsTests", "timetableShowsNowCard",
-    "titleAbbreviation", "showsTimetableTab",
+    "titleAbbreviation", "showsTimetableTab", "plusAvatarStyle",
     "appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText",
 )
 
@@ -222,6 +253,7 @@ private val validators: Map<String, (JsonElement) -> Boolean> = mapOf(
     "timetableShowsTests" to isBool,
     "timetableShowsNowCard" to isBool,
     "showsTimetableTab" to isBool,
+    "plusAvatarStyle" to oneOf("emblem", "outline", "plain"),
     "titleAbbreviation" to oneOf("automatic", "always", "never"),
     "appearance" to oneOf("system", "light", "dark"),
     "accentColor" to { v -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.matches(Regex("^#[0-9a-fA-F]{6}$")) == true },
@@ -369,6 +401,10 @@ class CloudSync(private val model: AppModel, private val prefs: SharedPreference
             }
             status = if (e.isOffline) SyncStatus.offline else SyncStatus.error
             message = e.message
+        } catch (e: CancellationException) {
+            // Un'operazione annullata non è un errore da mostrare nelle impostazioni.
+            pending -= 1
+            throw e
         } catch (e: Exception) {
             pending -= 1
             status = SyncStatus.error

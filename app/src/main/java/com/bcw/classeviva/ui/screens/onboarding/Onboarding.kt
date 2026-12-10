@@ -1,17 +1,26 @@
 package com.bcw.classeviva.ui.screens.onboarding
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.delay
+import com.bcw.classeviva.ui.components.MorphShape
+import com.bcw.classeviva.ui.components.WavyProgress
+import com.bcw.classeviva.ui.components.SelectButton
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,14 +51,36 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.bcw.classeviva.data.SavedAccount
+import com.bcw.classeviva.data.accountColorID
+import com.bcw.classeviva.data.accountInitials
+import com.bcw.classeviva.ui.components.NewsPreview
+import com.bcw.classeviva.ui.components.NotificationsOverviewPreview
+import com.bcw.classeviva.ui.components.SupportTopic
+import com.bcw.classeviva.ui.components.drawShapeOutline
+import com.bcw.classeviva.ui.components.subjectColor
+import com.bcw.classeviva.ui.screens.settings.CloudSection
+import com.bcw.classeviva.ui.screens.timetable.BCWSheet
+import com.bcw.classeviva.ui.screens.timetable.DraftWeekGlance
+import com.bcw.classeviva.ui.screens.timetable.SheetCloseButton
+import com.bcw.classeviva.ui.screens.timetable.rememberSheetHandle
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -95,34 +126,28 @@ import com.bcw.classeviva.data.NewsKind
 import com.bcw.classeviva.data.Phase
 import com.bcw.classeviva.data.timetable.GenerationSettings
 import com.bcw.classeviva.data.timetable.TimetableDraft
-import com.bcw.classeviva.data.timetable.Weekday
-import com.bcw.classeviva.data.timetable.timetableLayout
 import com.bcw.classeviva.platform.BackgroundRefresh
 import com.bcw.classeviva.platform.Platform
 import com.bcw.classeviva.ui.components.Avatar
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
+import com.bcw.classeviva.ui.components.ErrorBox
 import com.bcw.classeviva.ui.components.FormIcon
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.ShapeNames
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.components.ToggleRow
-import com.bcw.classeviva.ui.components.mix
 import com.bcw.classeviva.ui.components.noRippleClickable
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.screens.login.ClassevivaForm
 import com.bcw.classeviva.ui.screens.login.CloudForm
-import com.bcw.classeviva.ui.screens.login.ErrorBox
 import com.bcw.classeviva.ui.screens.settings.ColorPickerDialog
-import com.bcw.classeviva.ui.screens.settings.ThemePreview
-import com.bcw.classeviva.ui.screens.settings.colorStyleRow
 import com.bcw.classeviva.ui.screens.settings.contrastRow
 import com.bcw.classeviva.ui.screens.settings.rememberNotificationPermission
-import com.bcw.classeviva.ui.screens.settings.shapeMotionRows
 import com.bcw.classeviva.ui.screens.timetable.GenerationFields
-import com.bcw.classeviva.ui.screens.timetable.entryColor
 import com.bcw.classeviva.ui.screens.timetable.makeTimetableDraft
+import com.bcw.classeviva.ui.shell.animateStateColor
 import com.bcw.classeviva.ui.shell.ConfirmRequest
 import com.bcw.classeviva.ui.shell.DialogAction
 import com.bcw.classeviva.ui.shell.LocalModel
@@ -135,7 +160,7 @@ import com.bcw.classeviva.data.DEFAULT_ACCENT
 import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.ui.theme.normalizeHex
 import com.bcw.classeviva.util.plural
-import kotlinx.coroutines.delay
+import com.bcw.classeviva.ui.shell.rememberSpin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
@@ -144,21 +169,26 @@ import kotlin.math.sin
 
 /**
  * I passaggi dell'introduzione: forma in cima, icona al centro, dimensione della forma.
- * Accoglienza, colori, tema, forme e movimento, Dashboard, funzioni, accesso a Classeviva,
- * account BCW, orario ricavato dalle lezioni (con la scheda Orario e un account), fine.
+ * Accoglienza, colori, tema, Dashboard, funzioni, notifiche, accesso a Classeviva, account BCW,
+ * orario ricavato dalle lezioni (con la scheda Orario e un account), fine. Come iOS 4.1 "Forme e
+ * movimento" non c'è più (si sceglie in Impostazioni › Aspetto) e le notifiche hanno un passaggio loro.
  */
 private enum class Step(val shape: String, val icon: String?, val size: Int) {
     welcome("cookie12Sided", null, 196),
     colors("flower", "palette", 104),
     appearance("softBurst", "sparkles", 84),
-    feel("clover8Leaf", "corners", 84),
     dashboard("gem", "dashboard", 84),
     features("puffy", "tune", 84),
+    notifications("clover8Leaf", "bellActive", 84),
     classeviva("cookie9Sided", "graduationCap", 84),
     bcw("sunny", "cloud", 84),
     timetable("cookie7Sided", "wand", 84),
     done("verySunny", "check", 196),
 }
+
+/** Il passaggio aperto dice se è scorso, per lo sfondo della parte ferma in alto. */
+private val LocalReportScroll = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+private val NO_SCROLL_REPORT: (Boolean) -> Unit = {}
 
 private val SATELLITES_A = listOf("pill", "gem", "cookie6Sided", "pentagon", "sunny", "clover4Leaf", "puffyDiamond", "arch", "pill", "flower")
 private val SATELLITES_B = listOf("cookie9Sided", "pill", "sunny", "gem", "puffy", "softBoom", "pill", "cookie7Sided", "clover4Leaf", "clover8Leaf")
@@ -179,7 +209,8 @@ fun OnboardingScreen() {
     val ui = LocalUi.current
     val prefs = model.preferences
     val haptics = LocalHapticFeedback.current
-    var step by rememberSaveable { mutableStateOf(Step.welcome) }
+    // Dal menu di debug l'introduzione può partire da un altro passaggio (`UiController.onboardingStart`).
+    var step by rememberSaveable { mutableStateOf(Step.entries.getOrElse(ui.onboardingStart) { Step.welcome }.also { ui.onboardingStart = 0 }) }
     var dir by rememberSaveable { mutableIntStateOf(1) }
     // Il colore è scelto quando BCW non è più in bianco e nero.
     var chosen by rememberSaveable { mutableStateOf(!ui.monochrome) }
@@ -189,6 +220,18 @@ fun OnboardingScreen() {
     // C'è già un orario (sul dispositivo o nell'account BCW appena aperto): il passaggio non serve.
     var hasTimetable by rememberSaveable { mutableStateOf(!model.timetable.isEmpty) }
     var checkingTimetable by remember { mutableStateOf(false) }
+    // "Salta" chiede conferma (iOS 4.1, richiesta dell'utente).
+    var confirmingSkip by remember { mutableStateOf(false) }
+    var rootOnScreen by remember { mutableStateOf(Offset.Zero) }
+    // Centro di "Salta" in alto: rivedendo l'introduzione con un accesso fatto il cerchio parte da lì.
+    var topSkipCenter by remember { mutableStateOf<Offset?>(null) }
+    // Le funzioni dell'account BCW attorno alla nuvola (forma in cima e spiegazione nel passaggio).
+    val orbit = rememberBCWOrbit()
+    // Altezza di cui ha bisogno il passaggio dell'account BCW sotto l'orbita (titolo, spiegazione, card
+    // e azioni): l'orbita prende solo lo spazio che resta. E la misura della colonna sotto la barra.
+    var bcwPageHeight by remember { mutableStateOf(0.dp) }
+    var column by remember { mutableStateOf(DpSize.Zero) }
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val steps = Step.entries.filter {
         it != Step.timetable || (prefs.showsTimetableTab && model.phase == Phase.signedIn && !hasTimetable)
@@ -230,7 +273,41 @@ fun OnboardingScreen() {
         ui.reveal(center) {
             ui.monochrome = false
             ui.onboarding = false
+            ui.onboardingReplay = false
+            ui.previousAccent = null
         }
+    }
+
+    /**
+     * "Salta" (in alto) e "Salta introduzione" (accoglienza) chiedono prima conferma, tranne quando
+     * l'introduzione è rivista con un accesso già fatto (iOS 4.1, richiesta dell'utente): allora il
+     * cerchio dei colori parte subito dal pulsante toccato (`center`). Rivista dall'accesso, o alla
+     * prima apertura, la conferma resta.
+     */
+    fun skip(center: Offset?) {
+        if (ui.onboardingReplay && (model.phase == Phase.signedIn || model.isCloud)) {
+            finish(center)
+            return
+        }
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        confirmingSkip = true
+    }
+
+    // L'orbita dell'account BCW si vede nel suo passaggio, senza account BCW e senza il modulo aperto.
+    val bcwSignedIn = model.isCloud || OnboardingDebug.bcwUser != null
+    val showsOrbit = current == Step.bcw && !bcwSignedIn && !orbit.hidden
+
+    /**
+     * Diametro dell'orbita sul telefono: la pagina sotto non deve scorrere, quindi l'orbita prende lo
+     * spazio lasciato da barra (56), margini della forma (8 + 8) e pagina, con un punto di scarto per gli
+     * arrotondamenti; al massimo il 38% dell'altezza e 330 dp. Sotto i 180 dp (schermi piccoli) la
+     * pagina scorre. Solo con le misure vere: un diametro provvisorio farebbe cambiare tutto subito dopo.
+     */
+    fun narrowOrbit(): Dp? {
+        if (!showsOrbit || bcwPageHeight <= 0.dp || column == DpSize.Zero) return null
+        val fit = column.height - 16.dp - bcwPageHeight - 1.dp
+        val d = maxOf(180.dp, minOf(column.width - 40.dp, (column.height + 56.dp) * 0.38f, 330.dp, fit))
+        return kotlin.math.floor(d.value).dp
     }
 
     BackHandler(enabled = index > 0) {
@@ -241,41 +318,104 @@ fun OnboardingScreen() {
     }
 
     val reduced = Theme.reducedMotion
+    // Barra e forma restano ferme in alto e il passaggio scorre sotto (iOS 4.1, richiesta dell'utente):
+    // come la barra delle pagine diventano `surface-container` quando il passaggio è scorso. Lo sfondo
+    // va dal bordo dello schermo (sotto la barra di stato) al fondo della forma.
+    var pageScrolled by remember { mutableStateOf(false) }
+    val reportScroll: (Boolean) -> Unit = remember { { pageScrolled = it } }
+    LaunchedEffect(current) { pageScrolled = false }
+    var boxTop by remember { mutableFloatStateOf(0f) }
+    var barBottom by remember { mutableFloatStateOf(0f) }
+    var heroBottom by remember { mutableFloatStateOf(0f) }
+    var wideLayout by remember { mutableStateOf(false) }
+    val headerBackground = animateStateColor(pageScrolled && !wideLayout, Theme.scheme.surface, Theme.scheme.surfaceContainer, label = "obHeader")
     // L'introduzione copre l'app: i tocchi non arrivano alle pagine sotto.
-    BoxWithConstraints(Modifier.fillMaxSize().background(Theme.scheme.surface).noRippleClickable {}) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Theme.scheme.surface)
+            .drawBehind {
+                val bottom = (if (typing) barBottom else maxOf(barBottom, heroBottom)) - boxTop
+                if (bottom > 0f) drawRect(headerBackground.value, size = androidx.compose.ui.geometry.Size(size.width, bottom))
+            }
+            .noRippleClickable {}
+            .onGloballyPositioned { rootOnScreen = it.positionOnScreen(); boxTop = it.boundsInRoot().top },
+    ) {
         val wide = maxWidth >= 840.dp
+        SideEffect { wideLayout = wide }
+        // Sugli schermi larghi e alti (tablet) tutte le funzioni dell'account BCW in elenco: c'è lo spazio.
+        val roomy = wide && maxHeight >= 640.dp
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             if (current != Step.welcome && current != Step.done) {
-                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp).onGloballyPositioned { barBottom = it.boundsInRoot().bottom }.padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     IconButton(onClick = {
                         if (current == Step.timetable && draft != null) { dir = -1; draft = null } else go(-1)
                     }) { Icon("arrowBack", contentDescription = "Indietro") }
-                    val progress by animateFloatAsState(index.toFloat() / maxOf(1, steps.size - 1), Theme.motion.defaultSpatialSpec(), label = "obProgress")
-                    LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { finish(null) }) { Text("Salta") }
+                    // La barra di iOS (`WavyProgress`): onda che cresce con la parte piena e si ferma con le animazioni ridotte.
+                    WavyProgress(index.toFloat() / maxOf(1, steps.size - 1), Modifier.weight(1f))
+                    TextButton(onClick = { skip(topSkipCenter) }, modifier = Modifier.onGloballyPositioned { topSkipCenter = it.boundsInRoot().center }) { Text("Salta") }
                 }
-            } else Spacer(Modifier.height(56.dp))
+            } else Spacer(Modifier.height(56.dp).onGloballyPositioned { barBottom = it.boundsInRoot().bottom })
             val pageKey = if (current == Step.timetable && draft != null) "timetable-preview" else current.name
             val page = @Composable { key: String ->
-                StepContent(
-                    key = key, chosen = chosen, onChosen = { chosen = true }, draft = draft, onDraft = { dir = if (it != null) 1 else -1; draft = it },
-                    generation = generation, onGeneration = { generation = it }, onNext = { go(1) }, onFinish = ::finish,
-                )
+                // Solo il passaggio aperto dice se è scorso: quello che esce non conta più.
+                CompositionLocalProvider(LocalReportScroll provides if (key == pageKey) reportScroll else NO_SCROLL_REPORT) {
+                    StepContent(
+                        key = key, chosen = chosen, onChosen = { chosen = true }, draft = draft, onDraft = { dir = if (it != null) 1 else -1; draft = it },
+                        generation = generation, onGeneration = { generation = it }, onNext = { go(1) }, onFinish = ::finish, onSkip = ::skip,
+                        orbit = orbit, roomy = roomy, onBcwPageHeight = { if (!orbit.hidden) bcwPageHeight = it },
+                    )
+                }
             }
             if (wide) {
                 Row(Modifier.fillMaxSize().widthIn(max = 1100.dp).align(Alignment.CenterHorizontally).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { Hero(current, scale = 1.6f) }
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        // Sugli schermi larghi l'orbita riempie la colonna (al massimo 460 dp).
+                        val area = if (showsOrbit) maxOf(180.dp, minOf(maxWidth, maxHeight - 24.dp, 460.dp)) else null
+                        Hero(current, scale = 1.6f, orbit = orbit, orbitDiameter = area)
+                    }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         AnimatedContent(pageKey, transitionSpec = { Transitions.sharedAxisX(dir, reduced) }, label = "obPage") { page(it) }
                     }
                 }
             } else {
-                Column(Modifier.fillMaxSize().widthIn(max = 560.dp).align(Alignment.CenterHorizontally)) {
-                    if (!typing) Hero(current, scale = 1f)
+                Column(
+                    Modifier.fillMaxSize().widthIn(max = 560.dp).align(Alignment.CenterHorizontally)
+                        .onSizeChanged { column = with(density) { DpSize(it.width.toDp(), it.height.toDp()) } },
+                ) {
+                    if (!typing) {
+                        Box(Modifier.onGloballyPositioned { heroBottom = it.boundsInRoot().bottom }) {
+                            Hero(current, scale = 1f, orbit = orbit, orbitDiameter = narrowOrbit())
+                        }
+                    }
                     AnimatedContent(pageKey, transitionSpec = { Transitions.sharedAxisX(dir, reduced) }, label = "obPage", modifier = Modifier.weight(1f)) { page(it) }
                 }
             }
         }
+    }
+    if (confirmingSkip) {
+        // Il cerchio dei colori parte dal pulsante "Salta" del dialogo (iOS 4.1, richiesta dell'utente):
+        // il dialogo è una finestra a parte, quindi si passa dalle coordinate dello schermo.
+        var skipCenter by remember { mutableStateOf<Offset?>(null) }
+        AlertDialog(
+            onDismissRequest = { confirmingSkip = false },
+            title = { Text("Saltare l'introduzione?") },
+            text = {
+                Text(if (ui.onboardingReplay) "Le scelte fatte finora restano."
+                else "Le scelte fatte finora restano. Potrai rivederla quando vuoi da Impostazioni › Generale.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { confirmingSkip = false; finish(skipCenter) },
+                    modifier = Modifier.onGloballyPositioned { c ->
+                        val p = c.positionOnScreen()
+                        skipCenter = Offset(p.x - rootOnScreen.x + c.size.width / 2f, p.y - rootOnScreen.y + c.size.height / 2f)
+                    },
+                ) { Text("Salta", style = Theme.type.style(14, 700)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmingSkip = false }) { Text("Annulla") } },
+        )
     }
 }
 
@@ -283,22 +423,27 @@ fun OnboardingScreen() {
 private fun StepContent(
     key: String, chosen: Boolean, onChosen: () -> Unit, draft: TimetableDraft?, onDraft: (TimetableDraft?) -> Unit,
     generation: GenerationSettings, onGeneration: (GenerationSettings) -> Unit, onNext: () -> Unit, onFinish: (Offset?) -> Unit,
+    onSkip: (Offset?) -> Unit, orbit: BCWOrbitState, roomy: Boolean, onBcwPageHeight: (Dp) -> Unit,
 ) {
     when (key) {
         Step.welcome.name -> CenterPage(
             "Ciao! Questa è BCW",
             "Better ClasseViVa: voti, compiti, orario e comunicazioni di Classeviva, in un'app fatta su misura per te.",
-        ) { center ->
+        ) { _ ->
             NextButton("Inizia", onClick = onNext)
-            TextButton(onClick = { onFinish(center()) }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Salta introduzione") }
+            var skipCenter by remember { mutableStateOf<Offset?>(null) }
+            TextButton(
+                onClick = { onSkip(skipCenter) },
+                modifier = Modifier.fillMaxWidth().height(48.dp).onGloballyPositioned { skipCenter = it.boundsInRoot().center },
+            ) { Text("Salta introduzione") }
         }
         Step.colors.name -> ColorsPage(chosen, onChosen, onNext)
         Step.appearance.name -> AppearancePage(onNext)
-        Step.feel.name -> FeelPage(onNext)
         Step.dashboard.name -> DashboardPage(onNext)
         Step.features.name -> FeaturesPage(onNext)
+        Step.notifications.name -> NotificationsPage(onNext)
         Step.classeviva.name -> ClassevivaPage(onNext)
-        Step.bcw.name -> BCWPage(onNext)
+        Step.bcw.name -> BCWPage(onNext, orbit, roomy, onBcwPageHeight)
         Step.timetable.name -> TimetableSetupPage(generation, onGeneration, onDraft, onNext)
         "timetable-preview" -> if (draft != null) TimetablePreviewPage(draft, onDraft, onNext)
         else -> DonePage(onFinish)
@@ -309,19 +454,40 @@ private fun StepContent(
 
 /** Titolo, spiegazione e contenuto che scorrono, con le azioni ferme in fondo. */
 @Composable
-private fun StepPage(title: String, subtitle: String, actions: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun StepPage(
+    title: String, subtitle: String, actions: @Composable ColumnScope.() -> Unit,
+    onNeededHeight: ((Dp) -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+) {
+    // Altezza di cui ha bisogno la pagina senza scorrere (contenuto e azioni), per chi la chiede.
+    val density = LocalDensity.current
+    var contentHeight by remember { mutableIntStateOf(0) }
+    var actionsHeight by remember { mutableIntStateOf(0) }
+    if (onNeededHeight != null && contentHeight > 0 && actionsHeight > 0) {
+        val needed = with(density) { (contentHeight + actionsHeight).toDp() }
+        LaunchedEffect(needed) { onNeededHeight(needed) }
+    }
+    val scroll = rememberScrollState()
+    val report = LocalReportScroll.current
+    val scrolled = scroll.canScrollBackward
+    LaunchedEffect(scrolled, report) { report(scrolled) }
     Column(Modifier.fillMaxSize()) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp),
+            // `wrapContentHeight`: con il `weight` il contenuto sarebbe alto almeno quanto lo spazio visibile.
+            Modifier.weight(1f).verticalScroll(scroll).wrapContentHeight(Alignment.Top).onSizeChanged { contentHeight = it.height }
+                .padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, style = Theme.type.style(30, 500, rounded = true, lineHeight = 36.sp), color = Theme.scheme.onSurface)
-                Text(subtitle, style = Theme.type.style(15, lineHeight = 21.sp), color = Theme.scheme.onSurfaceVariant)
+            // Titolo e spiegazione centrati, sotto la forma (iOS 4.1, richiesta dell'utente).
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, style = Theme.type.style(30, 500, rounded = true, lineHeight = 36.sp), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+                Text(subtitle, style = Theme.type.style(15, lineHeight = 21.sp), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             content()
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = actions)
+        Column(
+            Modifier.fillMaxWidth().onSizeChanged { actionsHeight = it.height }.padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), content = actions,
+        )
     }
 }
 
@@ -360,55 +526,53 @@ private fun NextButton(title: String = "Continua", enabled: Boolean = true, load
  * con l'icona al centro (nell'accoglienza il logo) e altre due forme più piccole attorno.
  */
 @Composable
-private fun Hero(step: Step, scale: Float) {
+private fun Hero(step: Step, scale: Float, orbit: BCWOrbitState? = null, orbitDiameter: Dp? = null) {
     val index = step.ordinal
     val side = if (index % 2 == 0) 1 else -1
     val big = step.size >= 190
     val a = if (big) Triple(0.56f * side, -0.42f, 0.24f) else Triple(0.62f * side, -0.42f, 0.3f)
     val b = if (big) Triple(-0.6f * side, 0.36f, 0.3f) else Triple(-0.66f * side, 0.34f, 0.38f)
-    val size by animateDpAsState((step.size * scale).dp, Theme.motion.slowSpatialSpec(), label = "heroSize")
-    val height by animateDpAsState(if (big) (step.size * scale * 1.3f).dp else (step.size * scale * 1.75f).dp, Theme.motion.slowSpatialSpec(), label = "heroHeight")
+    // Con l'orbita dell'account BCW la forma al centro ne è il 30% e le due forme piccole lasciano il
+    // posto alle orbite.
+    val orbiting = orbit != null && orbitDiameter != null
+    val sizeTarget = if (orbiting) kotlin.math.round(orbitDiameter!!.value * 0.3f).dp else (step.size * scale).dp
+    val heightTarget = when {
+        orbiting -> orbitDiameter!! + 16.dp
+        big -> (step.size * scale * 1.3f).dp
+        else -> (step.size * scale * 1.75f).dp
+    }
+    val size by animateDpAsState(sizeTarget, Theme.motion.slowSpatialSpec(), label = "heroSize")
+    val height by animateDpAsState(heightTarget, Theme.motion.slowSpatialSpec(), label = "heroHeight")
+    // L'ultimo diametro resta mentre l'orbita esce.
+    var lastDiameter by remember { mutableStateOf(orbitDiameter ?: 0.dp) }
+    if (orbitDiameter != null) lastDiameter = orbitDiameter
+    val diameter by animateDpAsState(lastDiameter, Theme.motion.defaultSpatialSpec(), label = "orbitDiameter")
     val reduced = Theme.reducedMotion
-    val turn = rememberInfiniteTransition(label = "heroTurn")
-    val angle by turn.animateFloat(0f, if (reduced) 0f else 360f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Restart), label = "angle")
+    val angle by rememberSpin(24_000)
     val s = Theme.scheme
     Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            orbiting,
+            enter = if (reduced) fadeIn() else fadeIn(Theme.motion.defaultEffectsSpec()) + scaleIn(Theme.motion.defaultSpatialSpec(), initialScale = 0.6f),
+            exit = if (reduced) fadeOut() else fadeOut(Theme.motion.fastEffectsSpec()) + scaleOut(Theme.motion.defaultSpatialSpec(), targetScale = 0.6f),
+        ) { if (orbit != null && diameter > 0.dp) BCWOrbit(diameter, orbit) }
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-            MorphShape(SATELLITES_A[index], s.tertiaryContainer, Modifier.offset { IntOffset((size * a.first).roundToPx(), (size * a.second).roundToPx()) }.size(size * a.third), -angle * 1.5f)
-            MorphShape(SATELLITES_B[index], s.secondaryContainer, Modifier.offset { IntOffset((size * b.first).roundToPx(), (size * b.second).roundToPx()) }.size(size * b.third), angle * 1.2f)
+            AnimatedVisibility(
+                !orbiting,
+                enter = if (reduced) fadeIn() else fadeIn(Theme.motion.defaultEffectsSpec()) + scaleIn(Theme.motion.defaultSpatialSpec(), initialScale = 0.3f),
+                exit = if (reduced) fadeOut() else fadeOut(Theme.motion.fastEffectsSpec()) + scaleOut(Theme.motion.defaultSpatialSpec(), targetScale = 0.3f),
+            ) {
+                Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                    MorphShape(SATELLITES_A[index], s.tertiaryContainer, Modifier.offset { IntOffset((size * a.first).roundToPx(), (size * a.second).roundToPx()) }.size(size * a.third), -angle * 1.5f)
+                    MorphShape(SATELLITES_B[index], s.secondaryContainer, Modifier.offset { IntOffset((size * b.first).roundToPx(), (size * b.second).roundToPx()) }.size(size * b.third), angle * 1.2f)
+                }
+            }
             MorphShape(step.shape, s.primaryContainer, Modifier.fillMaxSize(), angle)
             AnimatedContent(step.icon, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "heroCenter") { icon ->
                 if (icon == null) BCWLogo(height = size * 0.3f, stacked = true)
                 else Icon(icon, size = size * 0.42f, tint = s.onPrimaryContainer)
             }
             if (step == Step.done && !reduced) ShapeBurst(size)
-        }
-    }
-}
-
-/** Una forma che si trasforma nella successiva con una molla (`Morph` delle forme di Material). */
-@Composable
-private fun MorphShape(name: String, color: Color, modifier: Modifier, rotation: Float) {
-    val target = ShapeNames.polygon(name)
-    var from by remember { mutableStateOf(target) }
-    var to by remember { mutableStateOf(target) }
-    val progress = remember { Animatable(1f) }
-    val reduced = Theme.reducedMotion
-    LaunchedEffect(name) {
-        if (to === target) return@LaunchedEffect
-        from = to
-        to = target
-        if (reduced) progress.snapTo(1f)
-        else {
-            progress.snapTo(0f)
-            progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 120f))
-        }
-    }
-    val morph = remember(from, to) { Morph(from, to) }
-    Canvas(modifier) {
-        val path = morph.toPath(progress.value.coerceIn(0f, 1f)).asComposePath()
-        rotate(rotation) {
-            scale(size.width, size.height, pivot = Offset.Zero) { drawPath(path, color) }
         }
     }
 }
@@ -451,6 +615,10 @@ private fun ColorsPage(chosen: Boolean, onChosen: () -> Unit, onNext: () -> Unit
     val isCustom = AccentPresets.none { it.first == accent }
     var picking by remember { mutableStateOf(false) }
     var customCenter by remember { mutableStateOf<Offset?>(null) }
+    var nextCenter by remember { mutableStateOf<Offset?>(null) }
+    // Rivedendo l'introduzione il colore di prima ha un contorno attorno alla sua forma (iOS 4.1).
+    val previous = ui.previousAccent
+    val previousIsCustom = previous != null && AccentPresets.none { it.first == previous }
 
     // BCW esce dal bianco e nero con un cerchio che parte dal campione.
     fun choose(hex: String, center: Offset?) {
@@ -463,20 +631,38 @@ private fun ColorsPage(chosen: Boolean, onChosen: () -> Unit, onNext: () -> Unit
         }
     }
 
+    // "Continua": rivedendo l'introduzione senza scegliere un colore si tengono i colori di prima, che
+    // tornano con il cerchio dal pulsante.
+    fun proceed() {
+        if (!chosen && ui.onboardingReplay) {
+            ui.reveal(nextCenter) {
+                ui.monochrome = false
+                onChosen()
+            }
+        }
+        onNext()
+    }
+
     StepPage(
         "Scegli i tuoi colori",
-        "Da qui comincia tutto: l'app prende il colore che tocchi. Potrai cambiarlo quando vuoi in Impostazioni › Aspetto.",
-        actions = { NextButton(enabled = chosen, onClick = onNext) },
+        if (previous == null) "Da qui comincia tutto: l'app prende il colore che tocchi. Potrai cambiarlo quando vuoi in Impostazioni › Aspetto."
+        else "Da qui comincia tutto: l'app prende il colore che tocchi. Quello con il bordo è il colore che hai ora.",
+        actions = {
+            Box(Modifier.fillMaxWidth().onGloballyPositioned { nextCenter = it.boundsInRoot().center }) {
+                NextButton(enabled = chosen || ui.onboardingReplay, onClick = ::proceed)
+            }
+        },
     ) {
+        // Quattro per riga, ognuna distribuita con lo stesso spazio: l'ultima, più corta, resta centrata.
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(16.dp), maxItemsInEachRow = 4) {
             AccentPresets.forEachIndexed { i, (hex, name) ->
                 val colors = remember(hex, style, dark) { ColorEngine.swatch(hex, style, dark).map { Color(it) } }
                 var center by remember { mutableStateOf<Offset?>(null) }
-                ColorSwatch(name.replace(" (BCW)", ""), SWATCH_SHAPES[i % SWATCH_SHAPES.size], chosen && hex == accent,
-                    Modifier.onGloballyPositioned { center = it.boundsInRoot().center },
+                ColorSwatch(name.replace(" (BCW)", ""), SWATCH_SHAPES[i % SWATCH_SHAPES.size], chosen && hex == accent, previous = hex == previous,
+                    modifier = Modifier.onGloballyPositioned { center = it.boundsInRoot().center },
                     fill = { m -> SplitFill(colors, m) }) { choose(hex, center) }
             }
-            ColorSwatch("Altro", "arch", chosen && isCustom, Modifier.onGloballyPositioned { customCenter = it.boundsInRoot().center },
+            ColorSwatch("Altro", "arch", chosen && isCustom, previous = previousIsCustom, modifier = Modifier.onGloballyPositioned { customCenter = it.boundsInRoot().center },
                 fill = { m -> Box(m.background(Brush.sweepGradient(listOf(Color(0xFFE53935), Color(0xFFFDD835), Color(0xFF43A047), Color(0xFF1E88E5), Color(0xFF8E24AA), Color(0xFFE53935))))) }) {
                 picking = true
             }
@@ -498,14 +684,27 @@ private fun SplitFill(colors: List<Color>, modifier: Modifier) {
     }
 }
 
+/**
+ * Un colore del tema: una forma di M3 Expressive con il primario sopra, il secondario e il terziario
+ * sotto. Il colore di prima (`previous`, rivedendo l'introduzione) ha un contorno tenue che segue la
+ * forma, a distanza fissa anche quando il campione si ingrandisce (iOS 4.1).
+ */
 @Composable
-private fun ColorSwatch(name: String, shape: String, selected: Boolean, modifier: Modifier, fill: @Composable (Modifier) -> Unit, onClick: () -> Unit) {
+private fun ColorSwatch(name: String, shape: String, selected: Boolean, previous: Boolean = false, modifier: Modifier, fill: @Composable (Modifier) -> Unit, onClick: () -> Unit) {
     val scale by animateFloatAsState(if (selected) 1.08f else 1f, Theme.motion.fastSpatialSpec(), label = "swatch")
+    val ring by animateFloatAsState(if (previous) 1f else 0f, Theme.motion.defaultEffectsSpec(), label = "previousRing")
+    val outline = Theme.scheme.outline
     Column(
-        Modifier.width(76.dp).clip(RoundedCornerShape(Theme.radii.l)).clickable(onClickLabel = name, onClick = onClick).padding(vertical = 6.dp),
+        Modifier.width(80.dp).clip(RoundedCornerShape(Theme.radii.l)).clickable(onClickLabel = name, onClick = onClick).padding(vertical = 10.dp)
+            .semantics { if (previous) stateDescription = "Colore attuale" },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(modifier.size(60.dp).scale(scale), contentAlignment = Alignment.Center) {
+        Box(
+            modifier.size(60.dp).scale(scale).drawBehind {
+                if (ring > 0.01f) drawShapeOutline(shape, outline.copy(alpha = ring), distance = 5.dp.toPx(), width = 2.dp.toPx())
+            },
+            contentAlignment = Alignment.Center,
+        ) {
             fill(Modifier.fillMaxSize().clip(ShapeNames.shape(shape)))
             if (selected) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
@@ -513,7 +712,7 @@ private fun ColorSwatch(name: String, shape: String, selected: Boolean, modifier
                 }
             }
         }
-        Text(name, style = Theme.type.style(12, if (selected) 650 else 500), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(name, style = Theme.type.style(12, if (selected || previous) 650 else 500), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -553,24 +752,6 @@ private fun AppearancePage(onNext: () -> Unit) {
     }
 }
 
-// MARK: - Forme e movimento
-
-@Composable
-private fun FeelPage(onNext: () -> Unit) {
-    val p = LocalModel.current.preferences
-    StepPage(
-        "Forme e movimento",
-        "Quanto arrotondare, come muovere e con che accostamenti di colore. L'anteprima cambia mentre scegli.",
-        actions = { NextButton(onClick = onNext) },
-    ) {
-        ListGroup { item { ThemePreview() } }
-        ListGroup {
-            shapeMotionRows(p)
-            colorStyleRow(p, enabled = !p.dynamicColor)
-        }
-    }
-}
-
 // MARK: - Dashboard
 
 @Composable
@@ -583,15 +764,38 @@ private fun DashboardPage(onNext: () -> Unit) {
         "È la prima cosa che vedi: i prossimi compiti, le verifiche e gli eventi. Si cambia anche dopo, in Impostazioni › Dashboard.",
         actions = { NextButton(onClick = onNext) },
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (m in DashboardMode.entries) {
-                PreviewChoice(
-                    if (m == DashboardMode.list) "Lista" else "Calendario", if (m == DashboardMode.list) "Vista compatta" else "Vista estesa",
-                    selected = mode == m, modifier = Modifier.weight(1f),
-                    onClick = { if (mode != m) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); p.set("dashboardMode", m.name) } },
-                ) { DashboardPreview(m) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (m in DashboardMode.entries) {
+                    PreviewChoice(
+                        if (m == DashboardMode.list) "Lista" else "Calendario", if (m == DashboardMode.list) "Vista compatta" else "Vista estesa",
+                        selected = mode == m, modifier = Modifier.weight(1f),
+                        onClick = { if (mode != m) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); p.set("dashboardMode", m.name) } },
+                    ) { DashboardPreview(m) }
+                }
+            }
+            // Il consiglio sotto la scelta (iOS 4.1, schema dell'utente): la Lista. iOS consiglia il
+            // Calendario sull'iPad, dove ha "Nei prossimi giorni" accanto; su Android quella vista non c'è.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (m in DashboardMode.entries) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (m == DashboardMode.list) RecommendationBadge("Consigliato")
+                    }
+                }
             }
         }
+    }
+}
+
+/** Il consiglio sotto una scelta: una pillola tonale piccola con il pollice in su. */
+@Composable
+private fun RecommendationBadge(title: String) {
+    Row(
+        Modifier.height(28.dp).clip(CircleShape).background(Theme.scheme.tertiaryContainer).padding(start = 10.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon("thumbsUp", size = 16.dp, tint = Theme.scheme.onTertiaryContainer)
+        Text(title, style = Theme.type.style(13, 600), color = Theme.scheme.onTertiaryContainer, maxLines = 1)
     }
 }
 
@@ -658,29 +862,28 @@ private fun FeaturesPage(onNext: () -> Unit) {
     val ui = LocalUi.current
     val context = LocalContext.current
     val p = model.preferences
-    val withPermission = rememberNotificationPermission()
     val lockAvailable = Platform.lockAvailable(context)
+    val withPermission = rememberNotificationPermission()
     StepPage("Cosa ti serve?", "Puoi tenere tutto così com'è: ogni scelta si cambia in Impostazioni.", actions = { NextButton(onClick = onNext) }) {
         ListGroup(header = "Orario") {
-            item { ToggleRow("Scheda Orario", p.showsTimetableTab, { p.set("showsTimetableTab", it) }, icon = "timetable", subtitle = "Il tuo orario settimanale, tra Dashboard e Voti") }
-            item { ToggleRow("Verifiche nell'orario", p.timetableShowsTests, { p.set("timetableShowsTests", it) }, icon = "test", subtitle = "Segna nella lista le verifiche di Classeviva") }
-        }
-        ListGroup(header = "Notifiche") {
             item {
-                ToggleRow("Promemoria", p.homeworkReminders, { on ->
-                    if (on) withPermission { p.set("homeworkReminders", true); model.rescheduleReminders() }
-                    else { p.set("homeworkReminders", false); model.rescheduleReminders() }
-                }, icon = "bell", subtitle = "La sera prima di compiti e verifiche")
+                ToggleRow("Scheda Orario", p.showsTimetableTab, { on ->
+                    p.set("showsTimetableTab", on)
+                    com.bcw.classeviva.platform.LiveUpdates.refresh(context)
+                }, icon = "timetable", subtitle = "Il tuo orario settimanale, tra Dashboard e Voti")
             }
+            // Senza la scheda Orario le due voci sotto sono spente e grigie (iOS 4.1, richiesta dell'utente).
+            val timetable = p.showsTimetableTab
             item {
-                ToggleRow("Novità", NewsKind.entries.any { p.newsEnabled(it) }, { on ->
+                ToggleRow("Lezione in corso", p.liveUpdates && timetable, { on ->
                     val apply = {
-                        for (kind in NewsKind.entries) p.setNews(kind, on)
-                        BackgroundRefresh.schedule(context, model)
+                        p.set("liveUpdates", on)
+                        com.bcw.classeviva.platform.LiveUpdates.refresh(context)
                     }
                     if (on) withPermission(apply) else apply()
-                }, icon = "bellActive", subtitle = "Voti, comunicazioni, note e assenze")
+                }, icon = "lockClock", subtitle = "Nelle notifiche e nella schermata di blocco", enabled = timetable)
             }
+            item { ToggleRow("Verifiche nell'orario", p.timetableShowsTests, { p.set("timetableShowsTests", it) }, icon = "test", subtitle = "Segna nella lista le verifiche di Classeviva", enabled = timetable) }
         }
         ListGroup(header = "Sicurezza") {
             item {
@@ -699,23 +902,125 @@ private fun FeaturesPage(onNext: () -> Unit) {
     }
 }
 
+// MARK: - Notifiche
+
+/**
+ * "Non perderti le cose importanti" (iOS 4.1, prima le notifiche stavano in "Cosa ti serve?"):
+ * l'anteprima delle notifiche, che cambia con le scelte, poi le novità, con sotto "Scegli le novità"
+ * (i tipi uno per uno e i dettagli da nascondere, in un foglio), e a parte i promemoria.
+ */
+@Composable
+private fun NotificationsPage(onNext: () -> Unit) {
+    val model = LocalModel.current
+    val context = LocalContext.current
+    val p = model.preferences
+    val withPermission = rememberNotificationPermission()
+    var choosingNews by remember { mutableStateOf(false) }
+    val news = NewsKind.entries.any { p.newsEnabled(it) }
+    StepPage(
+        "Non perderti le cose importanti",
+        "Nuovi voti, comunicazioni e compiti ti raggiungono anche con BCW chiusa. Si cambia anche dopo, in Impostazioni › Notifiche.",
+        actions = { NextButton(onClick = onNext) },
+    ) {
+        NotificationsOverviewPreview(news = news, reminders = p.homeworkReminders, hidingDetails = p.notificationsHideDetails, reminderHour = p.reminderHour)
+        ListGroup {
+            item {
+                ToggleRow("Novità", news, { on ->
+                    val apply = {
+                        for (kind in NewsKind.entries) p.setNews(kind, on)
+                        BackgroundRefresh.schedule(context, model)
+                    }
+                    if (on) withPermission(apply) else apply()
+                }, icon = "bellActive", subtitle = "Voti, comunicazioni, note, assenze e compiti")
+            }
+            item {
+                ListRow("Scegli le novità", subtitle = newsSummary(p), leading = { FormIcon("tune") }, onClick = { choosingNews = true },
+                    trailing = { Icon("chevronRight", size = 20.dp, tint = Theme.scheme.onSurfaceVariant) })
+            }
+        }
+        ListGroup {
+            item {
+                ToggleRow("Promemoria", p.homeworkReminders, { on ->
+                    if (on) withPermission { p.set("homeworkReminders", true); model.rescheduleReminders() }
+                    else { p.set("homeworkReminders", false); model.rescheduleReminders() }
+                }, icon = "bell", subtitle = "La sera prima di compiti e verifiche")
+            }
+            // L'orario direttamente qui (iOS 4.1, richiesta dell'utente), come in Impostazioni › Notifiche ›
+            // Promemoria: sempre al suo posto, spento e grigio finché i promemoria sono spenti.
+            item {
+                ListRow("Orario", leading = { FormIcon("clock") }, enabled = p.homeworkReminders, trailing = {
+                    SelectButton((14..22).map { it to "$it:00" }, p.reminderHour, { p.set("reminderHour", it); model.rescheduleReminders() }, enabled = p.homeworkReminders)
+                })
+            }
+        }
+    }
+    if (choosingNews) NewsChoicesSheet { choosingNews = false }
+}
+
+/** Quanti tipi di novità sono accesi e se i dettagli sono nascosti. */
+private fun newsSummary(p: com.bcw.classeviva.data.Preferences): String {
+    val count = NewsKind.entries.count { p.newsEnabled(it) }
+    val total = NewsKind.entries.size
+    val kinds = when (count) {
+        total -> "Tutti i tipi"
+        0 -> "Nessun tipo"
+        1 -> "1 tipo su $total"
+        else -> "$count tipi su $total"
+    }
+    return if (p.notificationsHideDetails) "$kinds, senza dettagli" else kinds
+}
+
+/**
+ * "Scegli le novità" dell'introduzione (iOS 4.1, richiesta dell'utente): ogni tipo di novità acceso o
+ * spento come in Impostazioni › Notifiche, e i dettagli da nascondere. In cima un'anteprima, perché
+ * sotto il foglio quella della pagina non si vede.
+ */
+@Composable
+private fun NewsChoicesSheet(onDismiss: () -> Unit) {
+    val model = LocalModel.current
+    val context = LocalContext.current
+    val p = model.preferences
+    val withPermission = rememberNotificationPermission()
+    val handle = rememberSheetHandle()
+    BCWSheet("Novità", onDismiss, handle, leading = { SheetCloseButton { handle.close() } }) {
+        NewsPreview(grades = p.newsEnabled(NewsKind.grades), notices = p.newsEnabled(NewsKind.notices), hidingDetails = p.notificationsHideDetails)
+        ListGroup(header = "Novità", footer = "Una notifica per ogni novità, anche con BCW chiusa.") {
+            for (kind in NewsKind.entries) item(kind) {
+                ToggleRow(kind.title, p.newsEnabled(kind), { on ->
+                    // Accendendo un tipo Android chiede il permesso; senza, resta spento.
+                    if (on) withPermission { p.setNews(kind, true); BackgroundRefresh.schedule(context, model) }
+                    else { p.setNews(kind, false); BackgroundRefresh.schedule(context, model) }
+                }, icon = kind.icon)
+            }
+        }
+        ListGroup(header = "Privacy", footer = "Le notifiche dicono solo cosa c'è di nuovo: utile per la privacy, o per non rovinarti la sorpresa. Vale anche per i promemoria.") {
+            item {
+                ToggleRow("Nascondi i dettagli", p.notificationsHideDetails, { on ->
+                    p.set("notificationsHideDetails", on)
+                    model.rescheduleReminders()
+                }, icon = "visibilityOff", subtitle = "Niente voti, testi o docenti")
+            }
+        }
+    }
+}
+
 // MARK: - Classeviva
 
-/** L'accesso a Classeviva, spiegato. Chi ha già un account vede chi è e può aggiungerne un altro. */
+/**
+ * L'accesso a Classeviva, spiegato. Chi ha già un account vede "Sei già dentro" (schema dell'utente,
+ * iOS 4.1): un account in una card grande, più account in card una sotto l'altra, e può aggiungerne un
+ * altro o uscire. Con più account "Esci da Classeviva…" fa scorrere le card e mostra "Esci" accanto a
+ * ognuna, con "Esci da tutti" e "Annulla"; finché si sceglie, "Continua" è spento. Con l'account BCW
+ * uscire vuol dire scollegare dall'account BCW, quindi si conferma sempre.
+ */
 @Composable
 private fun ClassevivaPage(onNext: () -> Unit) {
     val model = LocalModel.current
-    val ui = LocalUi.current
-    if (model.phase == Phase.signedIn && !model.isDemo) {
-        val count = model.accounts.size
-        StepPage("Hai già effettuato l'accesso", "Puoi aggiungere altri account, per esempio quello di un fratello o di una sorella.", actions = { NextButton(onClick = onNext) }) {
-            Summary(title = model.displayName, subtitle = if (count == 1) "1 account" else "$count account") {
-                Avatar(model.initials, 56.dp, shape = "cookie9Sided")
-            }
-            FilledTonalButton(onClick = { ui.addAccount = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Icon("userPlus", size = 18.dp)
-                Text(if (model.isCloud) "Abbina un altro account" else "Aggiungi un altro account", Modifier.padding(start = 8.dp))
-            }
+    // Nelle prove (solo build di prova) gli account finti di `OnboardingDebug`.
+    var previewAccounts by remember { mutableStateOf(OnboardingDebug.accounts) }
+    if ((model.phase == Phase.signedIn && !model.isDemo) || previewAccounts != null) {
+        SignedInAccounts(onNext, previewAccounts) { removed ->
+            previewAccounts = previewAccounts?.filter { a -> removed.none { it.id == a.id } }?.ifEmpty { null }
         }
         return
     }
@@ -725,43 +1030,273 @@ private fun ClassevivaPage(onNext: () -> Unit) {
         actions = { TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Più tardi") } },
     ) {
         ClassevivaForm(adding = false, onDone = onNext, onDemo = onNext)
-        Text("BCW non è affiliato a Gruppo Spaggiari Parma S.p.A.", style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text("BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.", style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
+/** Quanto la card esce a sinistra scegliendo da quale account uscire, e la larghezza di "Esci". */
+private val EXIT_SLIDE = 46.dp
+private val EXIT_WIDTH = 84.dp
+
 @Composable
-private fun Summary(title: String, subtitle: String, art: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.xl)).background(Theme.scheme.surfaceContainer).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        art()
-        Column(Modifier.weight(1f)) {
-            Text(title, style = Theme.type.style(18, 600), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, onPreviewRemoved: (List<SavedAccount>) -> Unit) {
+    val model = LocalModel.current
+    val ui = LocalUi.current
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val accounts = preview ?: model.accounts
+    val cloud = model.isCloud && preview == null
+    var exiting by remember { mutableStateOf(false) }
+    var unlinking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var help by remember { mutableStateOf<SupportTopic?>(null) }
+    // Con un account solo non si sceglie più niente.
+    LaunchedEffect(accounts.size) { if (accounts.size < 2) exiting = false }
+    val bcw = model.cloudUser?.username ?: ""
+
+    /** Toglie account dal dispositivo (senza account BCW). */
+    fun remove(removed: List<SavedAccount>) {
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (preview != null) onPreviewRemoved(removed)
+        else if (removed.size == model.accounts.size) model.removeAllAccounts() else for (a in removed) model.removeAccount(a.id)
+    }
+
+    /** Con l'account BCW si scollega sul server, un account alla volta. */
+    fun unlink(ids: List<String>) {
+        unlinking = true
+        scope.launch {
+            try {
+                for (id in ids) model.unlinkAccount(id)
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            } catch (e: Exception) {
+                error = e.message
+                help = SupportTopic.forCloud(e)
+            } finally {
+                unlinking = false
+            }
         }
+    }
+
+    /** Uscita da confermare: da un account (`account`) o da tutti (`null`). */
+    fun confirmExit(account: SavedAccount?) {
+        val title = when {
+            account != null && cloud -> "Scollegare ${account.name}?"
+            account != null -> "Vuoi uscire da ${account.name}?"
+            cloud -> "Scollegare tutti gli account?"
+            else -> "Vuoi uscire da tutti gli account?"
+        }
+        val message = when {
+            account != null && cloud -> "${account.name} non sarà più disponibile con l'account BCW $bcw, su nessun dispositivo, e il suo orario verrà eliminato dal server. Il registro su Classeviva non cambia."
+            account != null -> "Le credenziali di questo account verranno rimosse da questo dispositivo."
+            cloud -> "Gli account non saranno più disponibili con l'account BCW $bcw, su nessun dispositivo, e i loro orari verranno eliminati dal server. Il registro su Classeviva non cambia."
+            else -> "Le credenziali di tutti gli account verranno rimosse da questo dispositivo."
+        }
+        ui.ask(ConfirmRequest(title, message, DialogAction(if (cloud) "Scollega" else "Esci", destructive = true) {
+            error = null
+            if (!cloud) {
+                if (account != null) remove(listOf(account)) else {
+                    exiting = false
+                    remove(accounts)
+                }
+            } else unlink(if (account != null) listOf(account.id) else model.accounts.map { it.id })
+        }))
+    }
+
+    StepPage(
+        "Sei già dentro",
+        if (cloud) "Account Classeviva abbinati all'account BCW" else "Account Classeviva",
+        actions = { NextButton(enabled = !exiting && !unlinking, onClick = onNext) },
+    ) {
+        if (accounts.size <= 1) {
+            val account = accounts.firstOrNull()
+            val card = if (preview == null) model.card else null
+            AccountHero(
+                initials = card?.initials ?: account?.let(::accountInitials) ?: model.initials,
+                name = if (card == null) account?.name ?: model.displayName else model.displayName,
+                detail = card?.schoolDescription ?: account?.school,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                accounts.forEachIndexed { index, account ->
+                    ExitableAccountCard(account, index, active = account.id == model.activeAccountID, exiting = exiting, cloud = cloud) {
+                        if (cloud) confirmExit(account) else remove(listOf(account))
+                    }
+                }
+            }
+        }
+        error?.let { ErrorBox(it, help) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (exiting) {
+                Button(
+                    onClick = { confirmExit(null) }, modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Theme.scheme.errorContainer, contentColor = Theme.scheme.onErrorContainer),
+                ) { Text(if (cloud) "Scollega tutti" else "Esci da tutti") }
+                OutlinedButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); exiting = false }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Annulla") }
+            } else {
+                FilledTonalButton(onClick = { ui.addAccount = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Icon("plus", size = 18.dp)
+                    Text(if (cloud) "Abbina un altro account" else "Aggiungi account", Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        if (accounts.size > 1) exiting = true
+                        else (accounts.firstOrNull { it.id == model.activeAccountID } ?: accounts.firstOrNull())?.let(::confirmExit)
+                    },
+                    enabled = !unlinking, modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Icon(if (cloud) "minusCircle" else "logout", size = 18.dp)
+                    val many = accounts.size > 1
+                    Text(if (cloud) (if (many) "Scollega da BCW…" else "Scollega da BCW") else (if (many) "Esci da Classeviva…" else "Esci da Classeviva"), Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Un account tra più, con "Esci" accanto scegliendo da quale uscire: la card esce dal bordo sinistro
+ * come una voce da eliminare, quanto basta a tagliare l'avatar (il nome resta intero).
+ */
+@Composable
+private fun ExitableAccountCard(account: SavedAccount, index: Int, active: Boolean, exiting: Boolean, cloud: Boolean, onExit: () -> Unit) {
+    val slide by animateDpAsState(if (exiting) EXIT_SLIDE else 0.dp, Theme.motion.defaultSpatialSpec(), label = "exitSlide")
+    val reveal by animateFloatAsState(if (exiting) 1f else 0f, Theme.motion.defaultSpatialSpec(), label = "exitButton")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        AccountCard(
+            account, active, index,
+            Modifier.weight(1f).layout { measurable, constraints ->
+                // La card si allarga a sinistra di `slide` e resta della larghezza che aveva.
+                val extra = slide.roundToPx()
+                val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+            },
+        )
+        if (reveal > 0.01f) {
+            Box(Modifier.width((EXIT_WIDTH + 10.dp) * reveal).alpha(reveal), contentAlignment = Alignment.CenterEnd) {
+                Button(
+                    onClick = onExit, modifier = Modifier.width(EXIT_WIDTH).height(40.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Theme.scheme.errorContainer, contentColor = Theme.scheme.onErrorContainer),
+                ) { Text(if (cloud) "Scollega" else "Esci", maxLines = 1) }
+            }
+        }
+    }
+}
+
+/**
+ * Un account in grande ("Sei già dentro"): l'avatar e il nome in una card con forme di M3 Expressive
+ * negli angoli. L'account BCW ha la nuvola al posto delle iniziali (iOS 4.1, richiesta dell'utente).
+ */
+@Composable
+private fun AccountHero(initials: String? = null, icon: String? = null, name: String, detail: String?, shape: String = "cookie12Sided") {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.xl)).semantics(mergeDescendants = true) {}) {
+        CardDecoration(index = 0, large = true, modifier = Modifier.matchParentSize())
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (icon != null) Shaped(shape, Theme.scheme.secondaryContainer, 96.dp) { Icon(icon, size = 44.dp, tint = Theme.scheme.onSecondaryContainer) }
+            else Avatar(initials ?: "", 96.dp, shape = shape)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name, style = Theme.type.style(22, 550, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+                if (detail != null) Text(detail, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Un account tra più ("Sei già dentro"): avatar, nome e scuola in una card. */
+@Composable
+private fun AccountCard(account: SavedAccount, active: Boolean, index: Int, modifier: Modifier = Modifier) {
+    Box(modifier.clip(RoundedCornerShape(Theme.radii.xl)).semantics(mergeDescendants = true) {}) {
+        CardDecoration(index = index, large = false, modifier = Modifier.matchParentSize())
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Avatar(accountInitials(account), 44.dp, color = subjectColor(accountColorID(account)), shape = "cookie9Sided")
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(account.name, style = Theme.type.style(17, 600), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(account.school ?: account.credentials.username, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (active) Icon("check", tint = Theme.scheme.primary, contentDescription = "In uso")
+        }
+    }
+}
+
+/** Lo sfondo delle card degli account: il contenitore con due forme negli angoli, tagliate dai bordi (come nello schema). */
+@Composable
+private fun CardDecoration(index: Int, large: Boolean, modifier: Modifier) {
+    val pairs = listOf("softBurst" to "arch", "flower" to "pill", "sunny" to "clover4Leaf", "puffy" to "gem")
+    val (a, b) = pairs[index % pairs.size]
+    val size = if (large) 130.dp else 64.dp
+    val s = Theme.scheme
+    Box(modifier.background(s.surfaceContainerLow)) {
+        Shaped(a, s.primaryContainer.copy(alpha = 0.55f), size, Modifier.align(Alignment.TopEnd).offset(x = size * 0.3f, y = -size * 0.32f), rotation = 18f) {}
+        Shaped(
+            b, s.tertiaryContainer.copy(alpha = 0.5f), size * 0.8f,
+            // Nella card grande in basso a sinistra; in quelle piccole in basso, lontano dall'avatar.
+            Modifier.align(if (large) Alignment.BottomStart else Alignment.BottomCenter).offset(x = if (large) -size * 0.28f else size * 0.9f, y = size * 0.4f),
+            rotation = -24f,
+        ) {}
     }
 }
 
 // MARK: - Account BCW
 
-/** L'account BCW, facoltativo: a cosa serve, e crearlo o accedere. */
+/**
+ * L'account BCW, facoltativo: a cosa serve, e crearlo o accedere. Le funzioni girano attorno alla nuvola
+ * in cima (`BCWOrbit`, iOS 4.1, richiesta dell'utente) e qui c'è la spiegazione di quella scelta; sugli
+ * schermi larghi e alti tutte le funzioni in elenco. Chi è già dentro (schema dell'utente, iOS 4.1) vede
+ * l'account in grande, "Rivedi impostazioni" (account e voci da sincronizzare, come in Impostazioni ›
+ * Account) e l'uscita.
+ */
 @Composable
-private fun BCWPage(onNext: () -> Unit) {
+private fun BCWPage(onNext: () -> Unit, orbit: BCWOrbitState, roomy: Boolean, onPageHeight: (Dp) -> Unit) {
     val model = LocalModel.current
+    val ui = LocalUi.current
     var choice by rememberSaveable { mutableStateOf("none") }
+    var reviewing by remember { mutableStateOf(false) }
+    // L'orbita si vede senza il modulo aperto.
+    LaunchedEffect(choice) { orbit.hidden = choice != "none" }
+    // Finché non si tocca nulla le funzioni si alternano da sole (non con le animazioni ridotte). L'attesa
+    // riparte a ogni cambio, come la pillola dei puntini che si riempie.
+    val cycles = choice == "none" && !orbit.userPicked && autoAdvanceAllowed && !model.isCloud && OnboardingDebug.bcwUser == null
+    LaunchedEffect(orbit.selected, cycles) {
+        if (!cycles) return@LaunchedEffect
+        delay(BCWOrbitState.INTERVAL_MS)
+        orbit.show(orbit.selected.next, forward = true, byUser = false)
+    }
     val subtitle = "È facoltativo. Con un nome utente e una password ritrovi tutto su ogni dispositivo, anche nell'app per iPhone e iPad e sul web."
-    if (model.isCloud) {
-        StepPage("Sei nel tuo account BCW", "Impostazioni, orario e account abbinati ti seguono su ogni dispositivo.", actions = { NextButton(onClick = onNext) }) {
-            val host = runCatching { java.net.URI(com.bcw.classeviva.data.BCWServer.base).host }.getOrNull() ?: ""
-            Summary(model.cloudUser?.username ?: "", host) {
-                Shaped("cookie9Sided", Theme.scheme.primaryContainer, 56.dp) { Icon("cloud", tint = Theme.scheme.onPrimaryContainer) }
+    // Nelle prove (solo build di prova) l'account BCW finto di `OnboardingDebug`.
+    val previewUser = OnboardingDebug.bcwUser
+    if (model.isCloud || previewUser != null) {
+        val username = previewUser ?: model.cloudUser?.username ?: ""
+        StepPage("Sei già dentro", "Account BCW", actions = { NextButton(onClick = onNext) }) {
+            AccountHero(icon = "cloud", name = username, detail = com.bcw.classeviva.data.BCWServer.displayName, shape = "cookie9Sided")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { reviewing = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Icon("tune", size = 18.dp)
+                    Text("Rivedi impostazioni", Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton(onClick = {
+                    ui.ask(ConfirmRequest(
+                        "Vuoi uscire dall'account BCW $username?",
+                        "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.",
+                        DialogAction("Esci", destructive = true) { ui.scope.launch { model.cloudSignOut() } },
+                    ))
+                }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Icon("logout", size = 18.dp)
+                    Text("Esci da BCW", Modifier.padding(start = 8.dp))
+                }
             }
         }
+        if (reviewing) CloudReviewSheet { reviewing = false }
         return
     }
     if (choice == "none") {
-        StepPage("Vuoi un account BCW?", subtitle, actions = {
+        StepPage("Crea un account BCW", subtitle, onNeededHeight = onPageHeight, actions = {
             Button(onClick = { choice = "create" }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Icon("userPlus", size = 20.dp)
                 Text("Crea un account BCW", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
@@ -771,11 +1306,7 @@ private fun BCWPage(onNext: () -> Unit) {
                 TextButton(onClick = onNext, modifier = Modifier.weight(1f).height(48.dp)) { Text("No, grazie") }
             }
         }) {
-            ListGroup {
-                item { ListRow("Tutti i tuoi account insieme", subtitle = "Più account Classeviva, un solo accesso", leading = { FormIcon("users") }) }
-                item { ListRow("Orario e impostazioni ovunque", subtitle = "Nell'app per iPhone e iPad e nel browser", leading = { FormIcon("timetable") }) }
-                item { ListRow("Credenziali cifrate", subtitle = "Salvate cifrate sul server di BCW", leading = { FormIcon("lock") }) }
-            }
+            if (roomy) BCWFeatureList(orbit, autoAdvance = cycles) else BCWFeatureCard(orbit, autoAdvance = cycles)
         }
         return
     }
@@ -784,6 +1315,21 @@ private fun BCWPage(onNext: () -> Unit) {
         TextButton(onClick = { choice = "none" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Indietro") }
     }) {
         CloudForm(create, onToggleRegister = { choice = if (create) "signIn" else "create" }, compact = false, onDone = onNext)
+    }
+}
+
+/**
+ * "Rivedi impostazioni" dell'introduzione (con l'account BCW): le sezioni "Account BCW" e "Da
+ * sincronizzare" di Impostazioni › Account, in un foglio. Senza "Esci da BCW", che sta già nella pagina
+ * sotto (iOS 4.1, richiesta dell'utente); uscendo dall'account BCW il foglio si chiude.
+ */
+@Composable
+private fun CloudReviewSheet(onDismiss: () -> Unit) {
+    val model = LocalModel.current
+    val handle = rememberSheetHandle()
+    LaunchedEffect(model.isCloud) { if (!model.isCloud) handle.close() }
+    BCWSheet("Account BCW", onDismiss, handle, leading = { SheetCloseButton { handle.close() } }) {
+        CloudSection(showsSignOut = false)
     }
 }
 
@@ -807,7 +1353,14 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
         "Crea il tuo orario",
         "$intro dalle lezioni già registrate su Classeviva, che però dice solo in quale ora si svolge una lezione: indica quando comincia la prima e quanto dura. Prima di applicarlo vedrai un'anteprima.",
         actions = {
+            // Build del Play Store senza BCW+: il lucchetto al posto della bacchetta, e il tocco apre la
+            // schermata dell'acquisto (dopo il pagamento il pulsante torna quello di sempre, come iOS 4.1).
+            val locked = !com.bcw.classeviva.data.PlusStore.isUnlocked
             Button(onClick = {
+                if (locked) {
+                    com.bcw.classeviva.data.PlusStore.presentPaywall()
+                    return@Button
+                }
                 scope.launch {
                     generating = true
                     error = null
@@ -820,7 +1373,7 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
                     }
                 }
             }, enabled = !generating, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                if (generating) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Icon("wand", size = 20.dp)
+                if (generating) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Icon(if (locked) "lock" else "wand", size = 20.dp)
                 Text("Crea l'anteprima", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
             }
             TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Lo farò dopo") }
@@ -864,50 +1417,7 @@ private fun TimetablePreviewPage(draft: TimetableDraft, onDraft: (TimetableDraft
             }
         },
     ) {
-        WeekGlance(draft)
-    }
-}
-
-/** La settimana dell'anteprima: una colonna per giorno, con le lezioni come pillole nella loro tinta, che compaiono una dopo l'altra. */
-@Composable
-private fun WeekGlance(draft: TimetableDraft) {
-    val hourHeight = 40.dp
-    val days = (1..7).map { w -> w to draft.entries.filter { it.weekday == w } }.filter { it.second.isNotEmpty() }
-    val first = ((draft.entries.minOfOrNull { it.start } ?: 480) / 60) * 60
-    val last = maxOf(first + 60, ((draft.entries.maxOfOrNull { it.end } ?: 840) + 59) / 60 * 60)
-    val height = hourHeight * ((last - first) / 60f)
-    val appear = remember { Animatable(0f) }
-    LaunchedEffect(draft) {
-        delay(150)
-        appear.animateTo(1f, tween(900))
-    }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.xl)).background(Theme.scheme.surfaceContainerLow).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        days.forEachIndexed { column, (w, entries) ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(Weekday.shortName(w), style = Theme.type.style(12, 600), color = Theme.scheme.onSurfaceVariant)
-                BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
-                    val width = maxWidth
-                    var order = 0
-                    for (cluster in timetableLayout(entries).clusters) {
-                        for (placed in cluster.blocks) {
-                            val block = placed.block
-                            val entry = block.entries.first()
-                            val i = column + order++ % 6
-                            val local = ((appear.value * 12f) - i).coerceIn(0f, 1f)
-                            val tint = entryColor(entry)
-                            Box(
-                                Modifier.offset(x = width * (placed.column.toFloat() / cluster.columns), y = hourHeight * ((block.start - first) / 60f))
-                                    .width(width / cluster.columns - 2.dp).height(maxOf(14.dp, hourHeight * ((block.end - block.start) / 60f) - 3.dp))
-                                    .scale(0.86f + 0.14f * local).alpha(local)
-                                    .clip(RoundedCornerShape(Theme.radii.m)).background(tint.mix(Theme.scheme.surface, 0.55f)).padding(horizontal = 4.dp, vertical = 3.dp),
-                            ) {
-                                Text(entry.title.ifEmpty { "Senza titolo" }, style = Theme.type.style(10, 600, lineHeight = 12.sp), color = Theme.scheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        DraftWeekGlance(draft.entries)
     }
 }
 
@@ -919,7 +1429,8 @@ private fun DonePage(onFinish: (Offset?) -> Unit) {
     val signedIn = model.phase == Phase.signedIn
     val firstName = model.displayName.split(" ").firstOrNull().orEmpty()
     CenterPage(
-        if (signedIn && !model.isDemo && firstName.isNotEmpty()) "Tutto pronto, $firstName!" else "Tutto pronto!",
+        // Niente nome con un account genitore: sulla tessera c'è quello dello studente (iOS 4.1).
+        if (signedIn && !model.isDemo && !model.isParentAccount && firstName.isNotEmpty()) "Tutto pronto, $firstName!" else "Tutto pronto!",
         if (signedIn) "BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale."
         else "Manca solo l'accesso a Classeviva: lo trovi nella prossima schermata.",
     ) { center ->

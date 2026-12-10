@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.nav.Tab
 import com.bcw.classeviva.ui.screens.settings.AccountScreen
+import com.bcw.classeviva.ui.screens.settings.ReminderSettingsScreen
 import com.bcw.classeviva.ui.screens.settings.SettingsPaneScreen
 import com.bcw.classeviva.ui.screens.settings.SettingsScreen
 import com.bcw.classeviva.ui.screens.timetable.HiddenTestsScreen
@@ -15,7 +16,8 @@ fun PageContent(page: Page) {
     when (page) {
         is Page.Root -> when (page.tab) {
             Tab.dashboard -> DashboardScreen()
-            Tab.timetable -> TimetableScreen()
+            // Senza BCW+ (build del Play Store) l'invito all'acquisto; dopo l'acquisto l'orario compare subito.
+            Tab.timetable -> if (com.bcw.classeviva.data.PlusStore.isUnlocked) TimetableScreen() else com.bcw.classeviva.ui.screens.plus.TimetableLocked()
             Tab.grades -> GradesScreen()
             Tab.you -> YouScreen()
         }
@@ -34,7 +36,10 @@ fun PageContent(page: Page) {
         Page.Calendar -> CalendarScreen()
         Page.Settings -> SettingsScreen()
         is Page.SettingsPane -> SettingsPaneScreen(page.pane)
+        Page.Reminders -> ReminderSettingsScreen()
+        Page.LiveUpdates -> com.bcw.classeviva.ui.screens.settings.LiveUpdateSettingsScreen()
         Page.Account -> AccountScreen()
         Page.HiddenTests -> HiddenTestsScreen()
+        Page.WidgetGallery -> com.bcw.classeviva.ui.screens.settings.WidgetGalleryScreen()
     }
 }

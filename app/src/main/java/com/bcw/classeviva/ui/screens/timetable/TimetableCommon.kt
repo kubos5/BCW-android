@@ -1,5 +1,6 @@
 package com.bcw.classeviva.ui.screens.timetable
 
+import com.bcw.classeviva.ui.components.BCWModalSheet
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,16 +21,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -137,7 +134,7 @@ fun BCWSheet(
 ) {
     val dismiss by rememberUpdatedState(onDismiss)
     handle.onDismiss = { dismiss() }
-    ModalBottomSheet(onDismissRequest = { dismiss() }, sheetState = handle.state, containerColor = Theme.scheme.surfaceContainerLow, dragHandle = { BottomSheetDefaults.DragHandle() }) {
+    BCWModalSheet(onDismissRequest = { dismiss() }, state = handle.state) {
         Row(Modifier.fillMaxWidth().padding(start = if (leading != null) 4.dp else 20.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             leading?.invoke()
             Text(title, style = Theme.type.style(22, 500, rounded = true), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -145,7 +142,7 @@ fun BCWSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = trailing)
         }
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding(),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp), content = content,
         )
     }
@@ -217,9 +214,12 @@ fun deleteEntryDialog(ui: UiController, store: TimetableStore, entry: TimetableE
 data class PickedFile(val name: String, val bytes: ByteArray)
 
 fun readPicked(context: android.content.Context, uri: Uri): PickedFile? = runCatching {
-    var name = "file"
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0)?.let { name = it }
+    // Senza nome dal content resolver (es. un file:// da un'altra app) vale l'ultimo pezzo del percorso.
+    var name = uri.lastPathSegment?.substringAfterLast('/')?.ifEmpty { null } ?: "file"
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0)?.let { name = it }
+        }
     }
     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
     PickedFile(name, bytes)

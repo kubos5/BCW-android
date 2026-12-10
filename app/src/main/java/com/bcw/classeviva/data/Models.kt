@@ -301,6 +301,10 @@ enum class AbsenceKind(val title: String, val plural: String, val icon: String, 
 data class Absence(
     val id: Long, val code: String, val date: LocalDate, val hour: Int?, val value: Long?, val isJustified: Boolean,
     val justificationReason: String?,
+    /** Orario di ritardi e uscite ("HH:MM"), se Classeviva lo dà. */
+    val time: String? = null,
+    /** Giustificazione online: 1 = in attesa di approvazione, -1 = respinta (`Justification.kt`). */
+    val webStatus: Int? = null,
 ) {
     val kind: AbsenceKind
         get() = when (code) { "ABR0" -> AbsenceKind.late; "ABR1" -> AbsenceKind.shortLate; "ABU0" -> AbsenceKind.earlyExit; else -> AbsenceKind.absence }
@@ -319,6 +323,7 @@ fun parseAbsence(c: JsonObject): Absence {
         id = c.int("evtId") ?: StableID.make(code, Dates.dayKey(date)), code = code, date = date,
         hour = c.int("evtHPos")?.toInt(), value = c.int("evtValue"), isJustified = c.bool("isJustified"),
         justificationReason = c.str("justifReasonDesc").nilIfEmpty(),
+        time = c.str("evtTime").nilIfEmpty(), webStatus = c.int("webJustifStatus")?.toInt(),
     )
 }
 

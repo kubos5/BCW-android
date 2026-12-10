@@ -1,5 +1,7 @@
 package com.bcw.classeviva.ui.screens.timetable
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,18 +113,29 @@ import java.util.Locale
 
 /** Il foglio aperto dall'Orario; alcuni ne aprono un altro (dettaglio → editor). */
 @Composable
-fun TimetableSheetHost(sheet: TimetableSheet?, onChange: (TimetableSheet?) -> Unit) {
+fun TimetableSheetHost(sheet: TimetableSheet?, onChange: (TimetableSheet?) -> Unit, onDetailPending: (Boolean) -> Unit = {}) {
     // Ogni foglio riparte dal suo stato iniziale.
     key(sheet) {
         when (sheet) {
             null -> Unit
-            is TimetableSheet.Detail -> DetailSheet(sheet.entryId, sheet.day, onDismiss = { onChange(null) }, onEdit = { onChange(TimetableSheet.Editor(it)) })
+            is TimetableSheet.Detail -> DetailSheet(sheet.entryId, sheet.day, onDismiss = { onChange(null) }, onEdit = { onChange(TimetableSheet.Editor(it)) }, onPending = onDetailPending)
             is TimetableSheet.Editor -> EditorSheet(sheet, onDismiss = { onChange(null) })
             is TimetableSheet.Series -> SeriesSheet(sheet.weekday, onDismiss = { onChange(null) })
             is TimetableSheet.Shift -> ShiftSheet(sheet.weekday, onDismiss = { onChange(null) })
             TimetableSheet.Generator -> GeneratorSheet(onDismiss = { onChange(null) })
         }
     }
+}
+
+/**
+ * Nota, verifica di ogni settimana o file cambiati nel dettaglio, con altri eventi con lo stesso nome:
+ * alla chiusura il dettaglio chiede se applicarli anche a quelli.
+ */
+private fun hasChangesForOthers(store: TimetableStore, original: TimetableEntry?, current: TimetableEntry?): Boolean {
+    if (current == null || original == null || store.isDraftEntry(current.id)) return false
+    val ids = { list: List<Attachment> -> list.joinToString("|") { it.id } }
+    val changed = original.note != current.note || original.isWeeklyTest != current.isWeeklyTest || ids(original.attachments) != ids(current.attachments)
+    return changed && store.sameNameEntries(current).isNotEmpty()
 }
 
 private fun formatBytes(n: Long): String = when {
@@ -164,7 +177,7 @@ private fun NoteField(value: String, placeholder: String, onChange: (String) -> 
  * applicarli anche a loro.
  */
 @Composable
-private fun DetailSheet(entryId: String, day: LocalDate, onDismiss: () -> Unit, onEdit: (TimetableEntry) -> Unit) {
+private fun DetailSheet(entryId: String, day: LocalDate, onDismiss: () -> Unit, onEdit: (TimetableEntry) -> Unit, onPending: (Boolean) -> Unit = {}) {
     val model = LocalModel.current
     val ui = LocalUi.current
     val context = LocalContext.current
@@ -176,13 +189,16 @@ private fun DetailSheet(entryId: String, day: LocalDate, onDismiss: () -> Unit, 
     // Passando all'editor non si chiede di applicare le modifiche agli altri eventi.
     var toEditor by remember { mutableStateOf(false) }
 
+    // Modifiche da applicare anche agli altri eventi: un collegamento (`&evento=`) non chiude il foglio.
+    val pending = hasChangesForOthers(store, original, entry)
+    LaunchedEffect(pending) { onPending(pending) }
+    DisposableEffect(Unit) { onDispose { onPending(false) } }
+
     fun finish() {
         val current = store.entry(entryId)
-        if (current == null || original == null || store.isDraftEntry(current.id)) return
+        if (current == null || original == null || !hasChangesForOthers(store, original, current)) return
         val ids = { list: List<Attachment> -> list.joinToString("|") { it.id } }
-        val changed = original.note != current.note || original.isWeeklyTest != current.isWeeklyTest || ids(original.attachments) != ids(current.attachments)
         val others = store.sameNameEntries(current)
-        if (!changed || others.isEmpty()) return
         ui.ask(ConfirmRequest(
             title = "Applicare le modifiche anche agli altri eventi «${current.displayTitle}»?",
             message = "Nota, file e verifica di ogni settimana verranno aggiornati in tutti gli eventi con lo stesso nome. Le modifiche dei singoli giorni restano solo a questo evento.",
@@ -627,7 +643,7 @@ private fun liveFooter(d: TimetableEntry): String {
         else "La notifica della lezione in corso segue questo evento anche con l'impostazione spenta: compare mezz'ora prima."
         LiveActivityChoice.hide -> if (d.isBreak) "La notifica della lezione in corso salta l'intervallo: al suo posto resta la lezione o il tempo che manca alla successiva."
         else "La notifica della lezione in corso salta questo evento: se è tra altri eventi, al suo posto mostra il tempo che manca al successivo."
-        null -> "Come in Impostazioni › Orario › Lezione in corso nelle notifiche: con l'impostazione attiva $what compare nelle notifiche e nella schermata di blocco."
+        null -> "Come in Impostazioni › Orario › Lezione in corso: con l'impostazione attiva $what compare nelle notifiche e nella schermata di blocco."
     }
 }
 

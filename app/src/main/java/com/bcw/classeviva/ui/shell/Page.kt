@@ -1,6 +1,10 @@
 package com.bcw.classeviva.ui.shell
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +45,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -56,6 +65,33 @@ class ShellState {
     /** Pagine che nascondono la barra di navigazione (ricerca, modifica dell'orario). */
     var barHiders by mutableIntStateOf(0)
     val hidesBar: Boolean get() = barHiders > 0
+    /**
+     * Gesto "indietro" predittivo in corso, compreso l'annullamento che torna a zero e, per la pagina
+     * intera, il ritorno dopo il rilascio. `null` fuori dal gesto. Con una pagina sotto lo disegna la
+     * pila della scheda (`TabStack`), senza la shell (`MainShell`).
+     */
+    var backGesture by mutableStateOf<BackGesture?>(null)
+    /**
+     * Menu aperto sopra la pagina (il menu del pulsante + dell'Orario): finché non è `null` la barra di
+     * navigazione si vela come la pagina e un tocco sul velo chiama questa funzione, che chiude il menu.
+     */
+    var veil by mutableStateOf<(() -> Unit)?>(null)
+}
+
+/**
+ * Un gesto "indietro" predittivo: dove è il dito ([progress] grezzo e [touchY] in px) e com'è finito.
+ * Si legge nel disegno, così il gesto muove le pagine senza ricomporle. [peek]: c'è una pagina sotto
+ * nella pila della scheda (altrimenti si rimpicciolisce tutto il contenuto). [corner]: raggio degli
+ * angoli dello schermo in px.
+ */
+@Stable
+class BackGesture(val peek: Boolean, val startY: Float, val corner: Float) {
+    var progress by mutableFloatStateOf(0f)
+    var touchY by mutableFloatStateOf(startY)
+    /** Gesto completato: [progress] e [touchY] restano quelli del rilascio. */
+    var committed by mutableStateOf(false)
+    /** Tempo lineare (0..1) dell'animazione dopo il rilascio, che parte appena il gesto è completato. */
+    var release by mutableFloatStateOf(0f)
 }
 
 val LocalShell = compositionLocalOf { ShellState() }
@@ -68,9 +104,9 @@ val LocalPageContext = compositionLocalOf<PageContext?> { null }
 /** Barra superiore: titolo grande nella riga dei pulsanti per le pagine principali, freccia indietro per le altre. */
 @Composable
 fun AppBar(title: String, isRoot: Boolean, scrolled: Boolean, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
-    val bg by animateColorAsState(if (scrolled) Theme.scheme.surfaceContainer else Theme.scheme.surface, Theme.motion.defaultEffectsSpec(), label = "bar")
+    val bg = animateStateColor(scrolled, Theme.scheme.surface, Theme.scheme.surfaceContainer, label = "bar")
     Row(
-        Modifier.fillMaxWidth().background(bg).windowInsetsPadding(WindowInsets.statusBars).height(64.dp)
+        Modifier.fillMaxWidth().drawBehind { drawRect(bg.value) }.windowInsetsPadding(WindowInsets.statusBars).height(64.dp)
             .padding(start = if (onBack != null) 4.dp else 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -106,6 +142,7 @@ fun PageScaffold(
     onReselect: (() -> Unit)? = null,
     reselectScrollsToTop: Boolean = true,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
+    veil: (() -> Unit)? = null,
     listModifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
@@ -114,7 +151,7 @@ fun PageScaffold(
     val shell = LocalShell.current
     val scope = rememberCoroutineScope()
     val isRoot = page?.isRoot ?: true
-    val scrolled = fixed == null && listState.canScrollBackward
+    val scrolled = listState.canScrollBackward
 
     // Nuovo tocco sulla scheda: in cima, poi alla pagina principale, poi l'azione della pagina.
     // Solo la pagina in vista ascolta, e solo i tocchi arrivati mentre è in vista.
@@ -131,41 +168,74 @@ fun PageScaffold(
         }
     }
 
-    Column(modifier.fillMaxSize().background(Theme.scheme.surface)) {
-        if (topBar != null) topBar(scrolled)
-        else AppBar(title, isRoot, scrolled, if (isRoot) null else ({ nav.pop() }), actions)
-        if (fixed != null) fixed()
-        var refreshing by remember { mutableStateOf(false) }
-        val body = @Composable {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().then(listModifier),
-                contentPadding = contentPadding ?: PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + shell.bottomSpace),
-                verticalArrangement = Arrangement.spacedBy(gap),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                content()
+    Box(modifier.fillMaxSize().background(Theme.scheme.surface)) {
+        Column(Modifier.fillMaxSize()) {
+            if (topBar != null) topBar(scrolled)
+            else AppBar(title, isRoot, scrolled, if (isRoot) null else ({ nav.pop() }), actions)
+            if (fixed != null) {
+                // La parte fissa (settimana o mese di Dashboard e Orario) è una superficie sola con la barra:
+                // diventa `surface-container` quando la pagina è scorsa, come la barra (iOS 4.1, richiesta
+                // dell'utente: prima restava sullo sfondo della pagina e il contenuto veniva tagliato di netto).
+                val fixedBackground = animateStateColor(scrolled, Theme.scheme.surface, Theme.scheme.surfaceContainer, label = "fixed")
+                Box(Modifier.fillMaxWidth().drawBehind { drawRect(fixedBackground.value) }) { fixed() }
+            }
+            var refreshing by remember { mutableStateOf(false) }
+            val body = @Composable {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().then(listModifier),
+                    contentPadding = contentPadding ?: PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + shell.bottomSpace),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    content()
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.align(Alignment.TopCenter).widthIn(max = maxContentWidth).fillMaxSize()) {
+                    if (onRefresh != null) {
+                        val state = rememberPullToRefreshState()
+                        PullToRefreshBox(
+                            isRefreshing = refreshing,
+                            onRefresh = {
+                                scope.launch {
+                                    refreshing = true
+                                    try { onRefresh() } finally { refreshing = false }
+                                }
+                            },
+                            state = state,
+                            indicator = { PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
+                        ) { body() }
+                    } else body()
+                }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            Box(Modifier.align(Alignment.TopCenter).widthIn(max = maxContentWidth).fillMaxSize()) {
-                if (onRefresh != null) {
-                    val state = rememberPullToRefreshState()
-                    PullToRefreshBox(
-                        isRefreshing = refreshing,
-                        onRefresh = {
-                            scope.launch {
-                                refreshing = true
-                                try { onRefresh() } finally { refreshing = false }
-                            }
-                        },
-                        state = state,
-                        indicator = { PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
-                    ) { body() }
-                } else body()
-            }
-            overlay?.invoke(this)
-        }
+        // Con un menu aperto (il pulsante +) il resto della pagina, barra compresa, si vela.
+        MenuVeil(veil != null, onDismiss = { veil?.invoke() })
+        // L'overlay (pulsanti flottanti, barre degli strumenti) sta sopra il velo, allineato in basso.
+        if (overlay != null) Box(Modifier.fillMaxSize()) { overlay() }
+    }
+}
+
+/**
+ * Velo sopra la pagina mentre è aperto un menu flottante (il menu del pulsante +): la superficie al
+ * 60%, come su iOS e sul web (`.fab-scrim`). Un tocco sul velo chiude il menu; il velo non legge
+ * nulla allo screen reader (il menu si chiude anche con Indietro).
+ */
+@Composable
+fun MenuVeil(visible: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier, shape: Shape = RectangleShape) {
+    val dismiss by rememberUpdatedState(onDismiss)
+    AnimatedVisibility(
+        visible, modifier.fillMaxSize(),
+        enter = fadeIn(Theme.motion.defaultEffectsSpec()),
+        exit = fadeOut(Theme.motion.fastEffectsSpec()),
+    ) {
+        val color = Theme.scheme.surface.copy(alpha = 0.6f)
+        Box(
+            Modifier.fillMaxSize()
+                .drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), color) }
+                .pointerInput(Unit) { detectTapGestures { dismiss() } },
+        )
     }
 }
 
