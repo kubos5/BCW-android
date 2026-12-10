@@ -87,6 +87,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import kotlinx.coroutines.Job
@@ -209,11 +210,14 @@ fun Modifier.daySwipeOffset(state: DaySwipeState, exiting: Boolean): Modifier =
 fun DashboardScreen() {
     val nav = LocalNavigator.current
     val reduced = Theme.reducedMotion
+    // Durante la ricerca la Dashboard esce dalla composizione: il giorno scelto e lo scorrimento restano
+    // qui, così chiudendo la ricerca si torna dove si era (prima tornava a domani, in cima).
+    val saved = rememberSaveableStateHolder()
     AnimatedContent(nav.searching, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "search") { searching ->
         if (searching) {
             HidesNavigationBar()
             SearchScreen(onClose = { nav.searching = false })
-        } else DashboardContent()
+        } else saved.SaveableStateProvider("dashboard") { DashboardContent() }
     }
 }
 

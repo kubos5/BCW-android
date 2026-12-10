@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -1167,6 +1168,34 @@ class AppUiTest {
         click("Mostra in Orario")
         settle()
         shot("link-05-timetable-day")
+    }
+
+    /** Aprendo e chiudendo la ricerca la Dashboard resta sul giorno scelto (prima tornava a domani, in cima). */
+    @Test
+    fun searchKeepsDashboardDay() {
+        startDemo()
+        val today = java.time.LocalDate.now()
+        val day = today.plusDays(5)
+        rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://dashboard?giorno=$day")) }
+        val fmt = com.bcw.classeviva.util.Fmt
+        // Il sottotitolo in cima alla Dashboard: "15 dicembre 2026" per un giorno lontano, "Venerdì
+        // 11 dicembre" per domani, il giorno con cui la scheda parte. Contano solo i testi in vista:
+        // le schede nascoste restano composte.
+        fun displayed(text: String): Boolean {
+            val nodes = rule.onAllNodesWithText(text)
+            return nodes.fetchSemanticsNodes().indices.any { nodes[it].isDisplayed() }
+        }
+        waitFor("giorno nella Dashboard") { displayed(fmt.dayMonthYear(day)) }
+        click("Cerca nel registro")
+        waitFor("ricerca aperta") { rule.onAllNodesWithContentDescription("Chiudi la ricerca").fetchSemanticsNodes().isNotEmpty() }
+        // Finita la transizione la Dashboard esce davvero dalla composizione.
+        waitFor("Dashboard uscita") { rule.onAllNodesWithContentDescription("Vista e filtri").fetchSemanticsNodes().isEmpty() }
+        clickDescription("Chiudi la ricerca")
+        waitFor("Dashboard di nuovo in vista") { rule.onAllNodesWithContentDescription("Vista e filtri").fetchSemanticsNodes().isNotEmpty() }
+        settle()
+        check(displayed(fmt.dayMonthYear(day)) && !displayed(fmt.longDay(today.plusDays(1)))) {
+            "Chiusa la ricerca, la Dashboard non è più sul giorno scelto"
+        }
     }
 
     /**
