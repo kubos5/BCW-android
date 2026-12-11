@@ -35,8 +35,14 @@ sealed interface Page {
     data object Calendar : Page
     data object Settings : Page
     data class SettingsPane(val pane: String) : Page
+    /** Impostazioni › Notifiche › Promemoria (iOS 4.1). */
+    data object Reminders : Page
+    /** Impostazioni › Orario › Lezione in corso (come "Attività in diretta" di iOS 4.1). */
+    data object LiveUpdates : Page
     data object Account : Page
     data object HiddenTests : Page
+    /** Impostazioni › Debug › Galleria dei widget (come la galleria di prova di iOS). */
+    data object WidgetGallery : Page
 }
 
 /** Sezioni di Tu: titolo, icona e colore (come `sections-meta.js`). */
@@ -62,8 +68,8 @@ val sectionGroups: List<Pair<String, List<Section>>> = listOf(
 )
 
 /**
- * Navigazione: una pila di pagine per scheda, come le schede di un'app Material. Il verso
- * dell'ultimo cambio serve alle transizioni (asse condiviso avanti/indietro).
+ * Navigazione: una pila di pagine per scheda, come le schede di un'app Material. Il passaggio tra
+ * le pagine lo sceglie la pila della scheda (`TabStack`) dalla posizione della pagina nuova.
  */
 @Stable
 class Navigator {
@@ -113,6 +119,23 @@ class Navigator {
         if (stack().size <= 1) return
         direction = -1
         stacks[tab] = listOf(Page.Root(tab))
+    }
+
+    /**
+     * Collegamenti (widget, notifiche, "Mostra in Orario"): la scheda [t] sulla sua pagina principale.
+     * Senza l'effetto del nuovo tocco di [select]: con la scheda già aperta la Dashboard tornava a
+     * domani subito dopo aver preso il giorno del collegamento.
+     */
+    fun show(t: Tab) {
+        searching = false
+        if (t != tab) {
+            direction = 0
+            tab = t
+        }
+        if (stack(t).size > 1) {
+            direction = -1
+            stacks[t] = listOf(Page.Root(t))
+        }
     }
 
     /** Apre una pagina dentro Tu (le sezioni stanno lì sui telefoni). */

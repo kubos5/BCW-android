@@ -1,0 +1,114 @@
+package com.bcw.classeviva.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+
+/**
+ * Le prove del menu di debug (Impostazioni › Debug, come su iOS 4.1, `DebugOverrides`).
+ *
+ * Cambiano come l'app si mostra, non i dati: niente arriva a Classeviva o al server BCW. Restano
+ * salvate (`bcw.debug`) solo quelle che servono anche ai widget o dopo un riavvio (BCW+ e lezione in
+ * corso nei widget); le altre valgono finché l'app resta aperta, così una rete "spenta" o un'ora finta
+ * non restano per sbaglio. Sono stato di Compose: le schermate che le leggono si aggiornano da sole.
+ */
+object DebugOverrides {
+    /** BCW+ come nella build del Play Store (senza Google Play: acquisto, ripristino e codici riescono subito). */
+    enum class PlusState(val title: String) {
+        /** Quello vero della build: GitHub, tutto sbloccato. */
+        automatic("Build GitHub"),
+        playStoreLocked("Play Store, senza BCW+"),
+        playStoreUnlocked("Play Store, con BCW+"),
+    }
+
+    /** Rete simulata per le richieste a Classeviva (anche nella demo). */
+    enum class Network(val title: String) {
+        normal("Normale"),
+        slow("Lenta (3 s)"),
+        offline("Senza rete"),
+    }
+
+    private const val MENU_VISIBLE = "debug.menuVisible"
+    private const val PLUS = "debug.plus"
+    private const val WIDGET_NOW_LESSON = "debug.widgetNowLesson"
+
+    private var store: SharedPreferences? = null
+
+    /** All'avvio del processo (`BCWApplication`), prima di widget, notifiche e interfaccia. */
+    fun init(context: Context) {
+        // Una volta per processo (nelle prove una per ogni applicazione nuova: si riparte dai valori salvati).
+        val prefs = context.getSharedPreferences("bcw.debug", Context.MODE_PRIVATE)
+        store = prefs
+        menuVisibleState = prefs.getBoolean(MENU_VISIBLE, false)
+        plusState = prefs.getString(PLUS, null)?.let { runCatching { PlusState.valueOf(it) }.getOrNull() } ?: PlusState.automatic
+        widgetNowLessonState = prefs.getBoolean(WIDGET_NOW_LESSON, false)
+        nowMinute = null
+        network = Network.normal
+    }
+
+    private var menuVisibleState by mutableStateOf(false)
+    private var plusState by mutableStateOf(PlusState.automatic)
+    private var widgetNowLessonState by mutableStateOf(false)
+
+    /**
+     * La voce Debug nelle Impostazioni (richiesta dell'utente, 4.1): di serie nascosta. Si mostra da
+     * Impostazioni › Generale › Build GitHub o, se quella voce non c'è (BCW+ simulata come nella build
+     * del Play Store), toccando 7 volte "Versione" in Impostazioni › Generale › Informazioni.
+     */
+    var menuVisible: Boolean
+        get() = menuVisibleState
+        set(value) {
+            menuVisibleState = value
+            store?.edit()?.putBoolean(MENU_VISIBLE, value)?.apply()
+        }
+
+    var plus: PlusState
+        get() = plusState
+        set(value) {
+            plusState = value
+            store?.edit()?.putString(PLUS, value.name)?.apply()
+        }
+
+    /** I widget mostrano la prima lezione di oggi come iniziata da 20 minuti. */
+    var widgetNowLesson: Boolean
+        get() = widgetNowLessonState
+        set(value) {
+            widgetNowLessonState = value
+            store?.edit()?.putBoolean(WIDGET_NOW_LESSON, value)?.apply()
+        }
+
+    /**
+     * L'orario fa come se fosse questo minuto del giorno (evento in corso, card "Adesso", linea dell'ora).
+     * Solo finché l'app resta aperta; i widget veri usano l'ora vera.
+     */
+    var nowMinute by mutableStateOf<Int?>(null)
+
+    var network by mutableStateOf(Network.normal)
+
+    /** L'app si comporta come la build del Play Store. */
+    val simulatesPlayStore: Boolean get() = plus != PlusState.automatic
+
+    /** Qualche prova è attiva (per l'avviso in cima al menu). */
+    val isActive: Boolean
+        get() = plus != PlusState.automatic || widgetNowLesson || nowMinute != null || network != Network.normal
+
+    /** Toglie tutte le prove. */
+    fun reset() {
+        plus = PlusState.automatic
+        widgetNowLesson = false
+        nowMinute = null
+        network = Network.normal
+    }
+
+    /** Prima di ogni richiesta a Classeviva (trasporto vero e demo): attesa o errore di rete. */
+    suspend fun simulateNetwork() {
+        when (network) {
+            Network.normal -> Unit
+            Network.slow -> delay(3_000)
+            Network.offline -> throw APIError.Offline("Nessuna connessione a Internet.")
+        }
+    }
+}

@@ -10,4 +10,6 @@
     android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:configure="com.bcw.classeviva.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

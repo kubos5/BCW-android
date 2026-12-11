@@ -224,17 +224,27 @@ fun generateEntries(lessons: List<Lesson>, settings: GenerationSettings, today: 
             }
         }
     }
-    for (weekday in entries.map { it.weekday }.toSortedSet()) {
-        val dayEntries = entries.filter { it.weekday == weekday }
-        for (rule in settings.breaks) {
-            if (rule.duration <= 0) continue
-            val end = minOf(1440, rule.start + rule.duration)
-            if (dayEntries.none { it.start < end && rule.start < it.end }) continue
-            entries += TimetableEntry(weekday = weekday, start = rule.start, end = end, kind = EntryKind.breakTime, title = "Intervallo")
-        }
-    }
+    entries += generationBreaks(settings.breaks, entries)
     entries.sortWith(compareBy<TimetableEntry>({ it.weekday }, { it.start }).thenComparator { a, b -> a.title.compareTo(b.title) })
     return GeneratedDraft(entries, byDay.size)
+}
+
+/**
+ * Gli intervalli fissi come eventi, solo nei giorni in cui c'è lezione a quell'ora (generazione e
+ * importazione da Class Timetable, come `TimetableGenerator.breaks` di iOS 4.1).
+ */
+fun generationBreaks(rules: List<BreakRule>, lessons: List<TimetableEntry>): List<TimetableEntry> {
+    val result = mutableListOf<TimetableEntry>()
+    for (weekday in lessons.map { it.weekday }.toSortedSet()) {
+        val dayLessons = lessons.filter { it.weekday == weekday && !it.isBreak }
+        for (rule in rules) {
+            if (rule.duration <= 0) continue
+            val end = minOf(1440, rule.start + rule.duration)
+            if (dayLessons.none { it.start < end && rule.start < it.end }) continue
+            result += TimetableEntry(weekday = weekday, start = rule.start, end = end, kind = EntryKind.breakTime, title = "Intervallo")
+        }
+    }
+    return result
 }
 
 // MARK: - Giorno predefinito

@@ -81,6 +81,34 @@ class TimetableParityTest {
         assertEquals(series["count"]!!.jsonPrimitive.content.toInt(), count)
     }
 
+    /** Aggiornando alla 4.1 le regole mai toccate della 4.0 diventano quelle nuove, una volta per account. */
+    @Test fun testRuleDefaults41() {
+        val dir = Files.createTempDirectory("tt41").toFile()
+        // Un orario della 4.0: regole tutte vuote, salvate prima dell'aggiornamento (nessun segno).
+        TimetableStore(dir).apply {
+            load("vecchio")
+            add(listOf(TimetableEntry(weekday = 1, start = 480, end = 540, title = "Storia")))
+            setTestRules(TestRules.none)
+        }
+        File(dir, "timetable/test-rules-41.txt").delete()
+        val updated = TimetableStore(dir)
+        updated.load("vecchio")
+        assertEquals(TestRules(), updated.timetable.testRules)
+        // Già segnato: "Elimina tutte le regole" fatto dopo resta.
+        updated.setTestRules(TestRules.none)
+        val again = TimetableStore(dir)
+        again.load("vecchio")
+        assertEquals(TestRules.none, again.timetable.testRules)
+        // Un account senza orario viene segnato subito: le regole vuote scelte dopo restano.
+        again.load("nuovo")
+        again.add(listOf(TimetableEntry(weekday = 2, start = 480, end = 540, title = "Arte")))
+        again.setTestRules(TestRules.none)
+        val reopened = TimetableStore(dir)
+        reopened.load("nuovo")
+        assertEquals(TestRules.none, reopened.timetable.testRules)
+        dir.deleteRecursively()
+    }
+
     @Test fun storeSavesBackupAndRestores() = runBlocking {
         val dir = Files.createTempDirectory("tt").toFile()
         val store = TimetableStore(dir)
