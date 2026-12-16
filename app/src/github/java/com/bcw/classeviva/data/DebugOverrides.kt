@@ -14,8 +14,13 @@ import kotlinx.coroutines.delay
  * salvate (`bcw.debug`) solo quelle che servono anche ai widget o dopo un riavvio (BCW+ e lezione in
  * corso nei widget); le altre valgono finché l'app resta aperta, così una rete "spenta" o un'ora finta
  * non restano per sbaglio. Sono stato di Compose: le schermate che le leggono si aggiornano da sole.
+ *
+ * Solo nella build GitHub: in quella del Play Store al suo posto c'è un oggetto vuoto (`src/playStore`).
  */
 object DebugOverrides {
+    /** Il menu di debug c'è in questa build? */
+    const val isAvailable = true
+
     /** BCW+ come nella build del Play Store (senza Google Play: acquisto, ripristino e codici riescono subito). */
     enum class PlusState(val title: String) {
         /** Quello vero della build: GitHub, tutto sbloccato. */
@@ -68,9 +73,28 @@ object DebugOverrides {
     var plus: PlusState
         get() = plusState
         set(value) {
+            if (plusState == value) return
             plusState = value
             store?.edit()?.putString(PLUS, value.name)?.apply()
+            // Widget e lezione in corso seguono la prova, come dopo un acquisto vero.
+            PlusStore.onChange()
         }
+
+    /** L'acquisto simulato, o `null` senza la build del Play Store simulata (vale quello vero). */
+    val purchased: Boolean?
+        get() = when (plus) {
+            PlusState.automatic -> null
+            PlusState.playStoreLocked -> false
+            PlusState.playStoreUnlocked -> true
+        }
+
+    /** Con la build del Play Store simulata l'acquisto finto cambia solo la prova (`true`: ci ha pensato lei). */
+    fun setPurchased(value: Boolean): Boolean {
+        if (!simulatesPlayStore) return false
+        plusState = if (value) PlusState.playStoreUnlocked else PlusState.playStoreLocked
+        store?.edit()?.putString(PLUS, plusState.name)?.apply()
+        return true
+    }
 
     /** I widget mostrano la prima lezione di oggi come iniziata da 20 minuti. */
     var widgetNowLesson: Boolean

@@ -29,6 +29,15 @@
 2. installa l'APK su un dispositivo Android
 3. fatto!
 
+### Le due build
+
+Come su iOS, BCW per Android ha due build dallo stesso codice:
+
+- GitHub: quella delle release qui sopra. Gratuita, con tutte le funzioni sbloccate, il menu di debug e l'aggiornamento dentro all'app.
+- Play Store: orario, widget e lezione in corso si sbloccano con BCW+, un acquisto unico di 2,99 €. Tutto il resto è gratuito e le versioni nuove le installa il Play Store.
+
+Le due build hanno firme diverse: per passare dall'una all'altra bisogna prima disinstallare BCW. L'orario si porta con un backup (Impostazioni › Orario) o con un account BCW.
+
 Alternativamente, puoi compilare manualmente:
 
 ### Installazione manuale con Android Studio
@@ -43,15 +52,18 @@ Alternativamente, puoi compilare manualmente:
 Da terminale:
 
 ```bash
-./gradlew :app:assembleDebug
+./gradlew :app:assembleGithubDebug     # build GitHub
+./gradlew :app:assemblePlayStoreDebug  # build del Play Store
 ```
+
+Per firmare e pubblicare la build del Play Store: [docs/play-store.md](docs/play-store.md).
 
 **Requisiti:** Android 8.0 (API 26) o più; Live Updates da Android 16; per compilare JDK 17 e SDK 36.
 
 ### Prove
 
 ```bash
-./gradlew :app:testDebugUnitTest
+./gradlew :app:testGithubDebugUnitTest :app:testPlayStoreDebugUnitTest
 ```
 
 Confrontano demo, orario e colori del tema con la versione web, e avviano l'app vera con Robolectric salvando gli screenshot in `app/build/screenshots`.
@@ -82,9 +94,9 @@ Aggiorna BCW-android con le ultime novità della repo principale kubos5/BCW.
      testi in italiano
 
 3. Fai funzionare tutto:
-   - compila: ./gradlew :app:compileDebugKotlin
-   - prova: ./gradlew :app:testDebugUnitTest
-   - installa e guarda: ./gradlew :app:installDebug poi avvia l'app su emulatore
+   - compila: ./gradlew :app:compileGithubDebugKotlin :app:compilePlayStoreDebugKotlin
+   - prova: ./gradlew :app:testGithubDebugUnitTest :app:testPlayStoreDebugUnitTest
+   - installa e guarda: ./gradlew :app:installGithubDebug poi avvia l'app su emulatore
      o telefono, e verifica le schermate toccate dalla novità
    - aggiorna il README se la novità cambia una funzione elencata
 

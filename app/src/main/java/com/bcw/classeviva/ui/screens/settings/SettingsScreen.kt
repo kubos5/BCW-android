@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,7 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.bcw.classeviva.BuildConfig
@@ -104,7 +108,7 @@ enum class SettingsPane(val title: String, val icon: String) {
     timetable("Orario", "timetable"),
     notifications("Notifiche", "bellActive"),
     accounts("Account", "users"),
-    /** Menu di debug: c'è solo se l'utente lo mostra (`DebugOverrides.menuVisible`, di serie spento). */
+    /** Menu di debug: solo nella build GitHub e se l'utente lo mostra (`DebugOverrides.menuVisible`, di serie spento). */
     debug("Debug", "tune"),
 }
 
@@ -198,7 +202,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalPane() {
 /**
  * Informazioni: versione e build, note di rilascio e Classeviva sul web. Sette tocchi di fila su
  * "Versione" mostrano il menu di debug (richiesta dell'utente, iOS 4.1: come le opzioni sviluppatore di
- * Android), utile quando la voce in "Build GitHub" non c'è (build del Play Store simulata).
+ * Android), utile quando la voce in "Build GitHub" non c'è (build del Play Store simulata). Nella build
+ * del Play Store vera il menu non esiste.
  */
 @Composable
 private fun AboutSection() {
@@ -235,7 +240,7 @@ private fun AboutSection() {
         footer = if (model.isCloud) "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali sono salvate cifrate nel tuo account BCW e su questo dispositivo."
         else "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali restano cifrate su questo dispositivo e vanno solo ai server di Classeviva.",
     ) {
-        item { ValueRow("Versione", VERSION, monospaced = true, onClick = ::versionTapped) }
+        item { ValueRow("Versione", VERSION, monospaced = true, onClick = if (DebugOverrides.isAvailable) ::versionTapped else null) }
         item { ValueRow("Build", BuildVariant.current.title, monospaced = true) }
         item {
             ListRow("Note di rilascio", subtitle = "Le novità dell'ultima versione di BCW", leading = { FormIcon("newReleases") }, enabled = !loadingNotes, onClick = {
@@ -556,8 +561,9 @@ private fun TimetablePane() {
     val store = model.timetable
     val synced = model.isCloud && p.syncs(SyncCategory.timetable)
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        // Build del Play Store senza BCW+: le impostazioni restano, ma l'orario è bloccato (come iOS 4.1).
-        if (!com.bcw.classeviva.data.PlusStore.isUnlocked) {
+        // Build del Play Store senza BCW+: attivi solo l'invito e la scheda; il resto si vede, spento (come iOS).
+        val locked = !com.bcw.classeviva.data.PlusStore.isUnlocked
+        if (locked) {
             ListGroup(footer = "L'orario, con la lezione in corso nelle notifiche e i widget, si sblocca con BCW+: un pagamento unico di ${com.bcw.classeviva.data.PlusStore.price}.") {
                 item {
                     NavigationRow(
@@ -570,22 +576,40 @@ private fun TimetablePane() {
         ListGroup(header = "Scheda", footer = "Nascosta, la scheda sparisce dalla barra e la lezione in corso nelle notifiche si spegne; i widget continuano a usare l'orario. Per riaverla torna qui.") {
             item { ToggleRow("Mostra la scheda Orario", p.showsTimetableTab, { p.set("showsTimetableTab", it) }, icon = "timetable") }
         }
-        ListGroup(header = "Vista e allineamento", footer = "Automatico: gli eventi iniziano all'ora o alla mezz'ora e durano 30 o 60 minuti. Libero: qualsiasi orario e durata. Le verifiche nascoste sono nel menu ⋯ dell'orario.") {
-            item {
-                ListRow("Allineamento", leading = { FormIcon(store.alignment.icon) }, trailing = {
-                    SelectButton(TTAlignment.entries.map { it to it.shortTitle }, store.alignment, { requestAlignment(ui, store, it) })
-                })
+        LockedOptions(locked) {
+            ListGroup(header = "Vista e allineamento", footer = "Automatico: gli eventi iniziano all'ora o alla mezz'ora e durano 30 o 60 minuti. Libero: qualsiasi orario e durata. Le verifiche nascoste sono nel menu ⋯ dell'orario.") {
+                item {
+                    ListRow("Allineamento", leading = { FormIcon(store.alignment.icon) }, trailing = {
+                        SelectButton(TTAlignment.entries.map { it to it.shortTitle }, store.alignment, { requestAlignment(ui, store, it) })
+                    })
+                }
+                item { ToggleRow("Mostra le verifiche nella lista", p.timetableShowsTests, { p.set("timetableShowsTests", it) }, icon = "test") }
             }
-            item { ToggleRow("Mostra le verifiche nella lista", p.timetableShowsTests, { p.set("timetableShowsTests", it) }, icon = "test") }
+            ListGroup(header = "Oggi", footer = "La card mostra l'evento in corso o il prossimo, con il tempo che manca. Nascosta, la lezione in corso parte comunque da sola se è attiva qui sotto.") {
+                item { ToggleRow("Card dell'evento in corso", p.timetableShowsNowCard, { p.set("timetableShowsNowCard", it) }, icon = "schedule", subtitle = "In cima all'orario di oggi") }
+                item { NavigationRow("Lezione in corso", { nav.push(Page.LiveUpdates) }, subtitle = liveUpdateSummary(), leading = { FormIcon("timer") }) }
+            }
+            TimetableBackupSection()
+            // Da un'altra app (iOS 4.1, richiesta dell'utente): gli orari esportati da Class Timetable.
+            ClassTimetableSection()
+            TimetableSyncSection()
         }
-        ListGroup(header = "Oggi", footer = "La card mostra l'evento in corso o il prossimo, con il tempo che manca. Nascosta, la lezione in corso parte comunque da sola se è attiva qui sotto.") {
-            item { ToggleRow("Card dell'evento in corso", p.timetableShowsNowCard, { p.set("timetableShowsNowCard", it) }, icon = "schedule", subtitle = "In cima all'orario di oggi") }
-            item { NavigationRow("Lezione in corso", { nav.push(Page.LiveUpdates) }, subtitle = liveUpdateSummary(), leading = { FormIcon("timer") }) }
-        }
-        TimetableBackupSection()
-        // Da un'altra app (iOS 4.1, richiesta dell'utente): gli orari esportati da Class Timetable.
-        ClassTimetableSection()
-        TimetableSyncSection()
+    }
+}
+
+/**
+ * Le opzioni dell'orario, spente e al 50% di opacità senza BCW+ (richiesta dell'utente, iOS 4.0): sopra c'è
+ * un velo che ferma i tocchi (non lo scorrimento della pagina) e TalkBack non le legge.
+ */
+@Composable
+private fun LockedOptions(locked: Boolean, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val alpha by animateFloatAsState(if (locked) 0.5f else 1f, Theme.motion.defaultEffectsSpec(), label = "locked")
+    Box {
+        Column(
+            Modifier.graphicsLayer { this.alpha = alpha }.then(if (locked) Modifier.clearAndSetSemantics { } else Modifier),
+            verticalArrangement = Arrangement.spacedBy(24.dp), content = content,
+        )
+        if (locked) Box(Modifier.matchParentSize().pointerInput(Unit) { })
     }
 }
 

@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Platform
 import com.bcw.classeviva.ui.BCWRoot
@@ -57,6 +58,8 @@ class MainActivity : FragmentActivity() {
         // Blocco: all'apertura e tornando dopo averla lasciata in secondo piano.
         if (stoppedAt > 0 && model.preferences.useLock && Platform.lockAvailable(this) && SystemClock.elapsedRealtime() - stoppedAt > 2_000) lock.locked = true
         model.refreshIfStale()
+        // Build del Play Store: acquisti fatti altrove, codici riscattati, pagamenti approvati e rimborsi.
+        model.scope.launch { PlusStore.refresh() }
         LiveUpdates.refresh(this)
         Widgets.publishPreviewsLater(this)
     }

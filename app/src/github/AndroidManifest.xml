@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo nella build GitHub: l'aggiornamento dentro all'app. Il Play Store non ammette app che si aggiornano
+     da sole, quindi la sua build non ha né il permesso né il codice (src/playStore). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Scarica la release di GitHub e chiede all'installer di sistema. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Risposta del PackageInstaller: apre la conferma di sistema. -->
+        <receiver android:name="com.bcw.classeviva.platform.InstallStatusReceiver" android:exported="false" />
+    </application>
+</manifest>

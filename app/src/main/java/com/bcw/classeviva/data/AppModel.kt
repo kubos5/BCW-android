@@ -1235,7 +1235,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     fun open(uri: android.net.Uri) {
         if (uri.scheme?.lowercase() != "bcw") return
         // `bcw://plus` (widget bloccati): la schermata di BCW+, anche senza account. Solo nella build del
-        // Play Store (per ora simulata dal menu di debug): nella build GitHub non fa nulla.
+        // Play Store: in quella GitHub non fa nulla.
         if (uri.host?.lowercase() == "plus") {
             PlusStore.presentPaywall()
             return

@@ -4,6 +4,7 @@ import android.app.Application
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.PlatformHooks
+import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.ReminderPlanItem
 import com.bcw.classeviva.platform.BackgroundRefresh
 import com.bcw.classeviva.platform.LiveUpdates
@@ -25,8 +26,9 @@ class BCWApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Prima di tutto il resto: BCW+ simulata e lezione in corso nei widget valgono anche in background.
+        // Prima di tutto il resto: BCW+ e le prove del menu di debug valgono anche in background (widget).
         DebugOverrides.init(this)
+        PlusStore.init(this)
         Notifier.createChannels(this)
         model = AppModel(this)
         // I colori del tema (ColorEngine, oltre 100 ms in debug) si generano in background mentre
@@ -56,6 +58,8 @@ class BCWApplication : Application() {
                 }
             }
         }
+        // Dopo un acquisto o un rimborso di BCW+ widget e lezione in corso si rifanno subito.
+        PlusStore.onChange = { model.hooks?.dataChanged() }
         // All'avvio in background (widget, notifiche) solo la cache: l'aggiornamento parte aprendo l'app.
         model.bootstrap(refresh = false)
     }

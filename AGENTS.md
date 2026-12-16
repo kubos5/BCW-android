@@ -15,7 +15,7 @@ Questa repo è la versione Android (Kotlin, Jetpack Compose, Material 3 Expressi
 | kubos5/BCW-android | Android (questa repo) | Kotlin, Compose | Porta su Android quello che c'è su iOS e web |
 | kubos5/BCW-api | Backend | Cloudflare Workers + D1 | Account BCW e sincronizzazione |
 
-Licenza MIT. Nome del pacchetto: `com.bcw.classeviva` (la build debug aggiunge il suffisso `.debug`).
+Licenza MIT. Nome del pacchetto: `com.bcw.classeviva` (la debug della build GitHub aggiunge il suffisso `.debug`). Due build, GitHub e Play Store: vedi la regola 11 e `docs/play-store.md`.
 
 ## 2. Regole da ricordare sempre
 
@@ -29,11 +29,13 @@ Licenza MIT. Nome del pacchetto: `com.bcw.classeviva` (la build debug aggiunge i
 8. Non usare mai credenziali Classeviva vere in test, screenshot o commit. Per provare l'app usa la modalità demo.
 9. Non committare `local.properties`, keystore (`*.jks`, `*.keystore`), APK o AAB: sono già in `.gitignore`.
 10. Se un comportamento nella specifica non è chiaro o iOS e web si contraddicono, non scegliere in silenzio: scrivilo nella descrizione della PR.
-11. BCW+ c'è, ma non si usa (richiesta dell'utente, dicembre 2026). BCW per Android ha una sola build, quella GitHub (`BuildVariant.compiled`): resta gratuita e open source e tutto ciò che su iOS è sbloccabile qui è sempre sbloccato. In attesa di una futura build del Play Store, schermate, asset e opzioni di BCW+ di iOS sono portati (`data/Plus.kt` con `BuildVariant`, `PlusStore` e `PlusAvatarStyle`, `ui/screens/plus/Plus.kt` con la schermata dell'acquisto e il grazie, emblema dell'avatar in Tu, "Riscatta un codice"), ma si vedono solo dal menu di debug (sezione 4), che fa sembrare la build GitHub quella del Play Store (`DebugOverrides.plus`). Non c'è Google Play Billing: acquisto, ripristino e codici sono simulati e non escono dal telefono. Le novità di BCW+ di iOS si portano allo stesso modo, sempre nascoste; BCW+ non va resa visibile fuori dal menu di debug senza una richiesta esplicita dell'utente. Non si portano le parti solo dell'App Store (acquisto promosso, `PurchaseIntent`, codici d'offerta veri, asset e immagini della pagina dell'App Store, `StoreAssets`, `FrozenClock`). In cima alle Impostazioni resta il banner "BCW per Android" (`ui/screens/settings/PlusBanner.kt`, come il banner "Build GitHub" di iOS, richiesta dell'utente di novembre 2026) che dice "Le funzioni BCW+ sono automaticamente sbloccate su Android"; si nasconde con la X e si rimostra da Impostazioni › Generale (chiave `showsPlusBanner`, come su iOS, non sincronizzata).
+11. Due build dalla stessa base di codice (`BuildVariant`, varianti Gradle `github` e `playStore`), come su iOS (richiesta dell'utente, dicembre 2026). La build GitHub resta gratuita con tutto sbloccato, menu di debug e aggiornamento dalle release. Nella build del Play Store orario, widget e notifica "Lezione in corso" si sbloccano con BCW+, un acquisto unico con Google Play Billing (`PlayBilling`, prodotto `bcw_plus`); tutto il resto è gratis. Ciò che su iOS richiede BCW+ la richiede anche qui, e solo lì: chiedi a `PlusStore.isUnlocked`, mai alla variante. Il codice che sta in una build sola va in `src/github` (menu di debug, installazione degli aggiornamenti, permesso `REQUEST_INSTALL_PACKAGES`) o in `src/playStore` (Google Play Billing), con le stesse firme nell'altra: il Play Store vieta alle app di aggiornarsi da sé, e su iOS il menu di debug nella build dell'App Store non c'è. Il menu di debug fa sembrare la build GitHub quella del Play Store (`DebugOverrides.plus`), con un negozio finto (`SimulatedBilling`). Non si portano le parti solo dell'App Store (acquisto promosso, `PurchaseIntent`, asset della pagina dell'App Store, `StoreAssets`, `FrozenClock`). In cima alle Impostazioni c'è il banner di `ui/screens/settings/PlusBanner.kt`: "Acquista BCW+" o il grazie nella build del Play Store, "Build GitHub" (stesso testo di iOS) nell'altra; gli ultimi due si nascondono con la X e si rimostrano da Impostazioni › Generale (chiave `showsPlusBanner`, come su iOS, non sincronizzata).
 
 ## 3. Come funziona
 
 ### 3.1 Struttura del codice
+
+Quasi tutto sta in `app/src/main`; ciò che è di una build sola in `app/src/github` e `app/src/playStore` (elenco in fondo).
 
 ```
 app/src/main/java/com/bcw/classeviva/
@@ -51,8 +53,9 @@ app/src/main/java/com/bcw/classeviva/
 │   ├── SecureStore.kt    Credenziali e sessioni cifrate (AES-GCM, chiave nell'Android Keystore)
 │   ├── Demo.kt           Server finto e deterministico per "Prova la demo"
 │   ├── Justification.kt  Giustificazioni online degli account genitore: configurazione della scuola e richiesta
-│   ├── Plus.kt           Build (`BuildVariant`) e BCW+ (`PlusStore`), inutilizzata: vedi la regola 11
-│   ├── DebugOverrides.kt Prove del menu di debug (BCW+ simulata, ora simulata, rete lenta o assente, lezione nei widget)
+│   ├── Plus.kt           Build (`BuildVariant`), BCW+ (`PlusStore`, `PlusBilling`): vedi la regola 11
+│   ├── SimulatedBilling.kt Negozio finto di BCW+ (menu di debug e prove)
+│   ├── Updates.kt        Note di rilascio e versioni nuove dalle release di GitHub
 │   └── timetable/        Orario: modello (Timetable.kt), layout, generatore, giorno predefinito (TimetableLogic.kt), salvataggio e backup (TimetableStore.kt), file di Class Timetable (ClassTimetable.kt), fasi della lezione in corso (LivePlan.kt)
 ├── platform/             Parti di sistema: Notifications.kt (canali e promemoria), BackgroundRefresh.kt (WorkManager), LiveUpdates.kt (notifica "Lezione in corso", allarmi e BootReceiver), Platform.kt (blocco biometrico)
 ├── widget/               Widget Glance sul modello di iOS: Widgets.kt (elenco `WidgetKind`, aggiornamento, anteprime della galleria), WidgetSnapshot.kt (dati), WidgetStyle.kt e WidgetArt.kt (colori, sfondo, testi e forme disegnati come immagini), TimetableWidgets.kt (Orario, Lezione in corso), AgendaWidgets.kt (Compiti e verifiche, Prossima verifica), AverageWidget.kt (Media), WidgetConfigActivity.kt (Personalizza), RenderedWidget.kt (un widget vero dentro all'app)
@@ -61,11 +64,22 @@ app/src/main/java/com/bcw/classeviva/
 │   ├── shell/            Shell.kt (barre e navigazione), Page.kt (descrittore di pagina), Motion.kt, UiController.kt
 │   ├── nav/Navigator.kt  Schede principali (Dashboard, Orario, Voti, Tu) e pila delle pagine aperte
 │   ├── components/       Componenti riutilizzabili (liste segmentate, chip, badge voto, anelli, barra del calendario, grafici, forme, logo, anteprime delle notifiche, supporto, note di rilascio)
-│   ├── screens/          Una cartella o un file per sezione: Dashboard, Grades, You, Search, Noticeboard, settings/ (anche DebugMenu.kt, WidgetGallery.kt, LiveUpdateSettings.kt, PlusBanner.kt), timetable/, login/, onboarding/ (anche BCWOrbit.kt), plus/
+│   ├── screens/          Una cartella o un file per sezione: Dashboard, Grades, You, Search, Noticeboard, settings/ (anche LiveUpdateSettings.kt, PlusBanner.kt), timetable/, login/, onboarding/ (anche BCWOrbit.kt), plus/
 │   ├── theme/            ColorEngine.kt (schema colori Material da un accento) e Theme.kt (ruoli, toni dei voti, colori delle materie)
 │   ├── icons/            Icone Material Symbols come tracciati (le stesse del web)
 │   └── viewer/           Anteprima dei file con zoom
 └── util/                 Dates.kt (orologio sostituibile nei test), Json.kt, Text.kt
+
+app/src/github/java/com/bcw/classeviva/       Solo nella build GitHub
+├── data/DebugOverrides.kt   Prove del menu di debug (BCW+ simulata, ora simulata, rete lenta o assente, lezione nei widget)
+├── data/UpdateInstaller.kt, platform/InstallStatusReceiver.kt, ui/components/UpdateSheet.kt   Aggiornamento dentro all'app
+├── data/PlusBillingFactory.kt   Negozio finto
+└── ui/screens/settings/     DebugMenu.kt, WidgetGallery.kt, GithubBuildSection.kt
+
+app/src/playStore/java/com/bcw/classeviva/    Solo nella build del Play Store
+├── data/PlayBilling.kt      BCW+ con Google Play Billing
+├── data/PlusBillingFactory.kt   Google Play, o il negozio finto nella debug con il file `plus-simulate`
+└── DebugOverrides.kt, UpdateSheet.kt, GithubOnly.kt   Versioni vuote di ciò che c'è solo nella build GitHub
 ```
 
 ### 3.2 Flusso dei dati
@@ -120,10 +134,11 @@ Serve per trovare su Android il codice che corrisponde a un file cambiato su iOS
 | Store/ArchiveModel.swift | js/store.js | ArchiveModel in data/AppModel.kt |
 | Calendario (EventKit) | js/calendar-export.js | data/CalendarExport.kt |
 | Store/WidgetExporter, BCWWidgets, Shared/Widgets | non c'è | widget/ (WidgetSnapshot.kt per i dati, un file per gruppo di widget) |
-| Features/Settings/WidgetGalleryView | non c'è | ui/screens/settings/WidgetGallery.kt, widget/RenderedWidget.kt |
+| Features/Settings/WidgetGalleryView | non c'è | ui/screens/settings/WidgetGallery.kt (`src/github`), widget/RenderedWidget.kt |
 | Store/LiveActivityManager, Shared/LiveActivity, TimetableActivityPlan | non c'è | platform/LiveUpdates.kt, data/timetable/LivePlan.kt, ui/screens/settings/LiveUpdateSettings.kt |
-| PlusStore, PlusViews, PlusPaywallView, emblema di BCW+ | non c'è | data/Plus.kt, ui/screens/plus/Plus.kt, ui/screens/settings/PlusBanner.kt (inutilizzati, regola 11) |
-| DebugMenuView.swift, DebugOverrides.swift | non c'è | ui/screens/settings/DebugMenu.kt, data/DebugOverrides.kt |
+| PlusStore (StoreKit), PlusViews, PlusPaywallView, emblema di BCW+ | non c'è | data/Plus.kt, data/PlayBilling.kt (`src/playStore`), ui/screens/plus/Plus.kt, ui/screens/settings/PlusBanner.kt (regola 11) |
+| BuildVariant, schema "BCW App Store", `APPSTORE` | non c'è | `BuildVariant` in data/Plus.kt, varianti `github` e `playStore` in app/build.gradle.kts |
+| DebugMenuView.swift, DebugOverrides.swift | non c'è | ui/screens/settings/DebugMenu.kt, data/DebugOverrides.kt (`src/github`) |
 | OnboardingBCWOrbit.swift | non c'è | ui/screens/onboarding/BCWOrbit.kt |
 | Theme/ | css/bcw.css, js/theme.js | ui/theme/ |
 | Components/, Design/ | js/components.js, css/bcw.css | ui/components/ e ui/shell/ |
@@ -155,14 +170,17 @@ Material 3 Expressive come sul web: stessi colori generati da un accento (predef
 Requisiti: JDK 17, Android SDK 36, Android Studio o solo la riga di comando. Minimo Android 8.0 (API 26); i Live Update richiedono Android 16.
 
 ```bash
-./gradlew :app:compileDebugKotlin     # compila l'app
-./gradlew :app:testDebugUnitTest      # prove automatiche
-./gradlew :app:assembleDebug          # APK di debug
-./gradlew :app:installDebug           # installa su telefono o emulatore
-./gradlew launchDebug                 # installa e avvia (serve sdk.dir in local.properties)
+./gradlew :app:compileGithubDebugKotlin :app:compilePlayStoreDebugKotlin   # compila le due build
+./gradlew :app:testGithubDebugUnitTest :app:testPlayStoreDebugUnitTest     # prove automatiche
+./gradlew :app:assembleGithubDebug         # APK di debug
+./gradlew :app:installGithubDebug          # installa su telefono o emulatore
+./gradlew :app:installPlayStoreDebug       # la build del Play Store, con BCW+
+./gradlew launchDebug                      # installa e avvia la build GitHub (serve sdk.dir in local.properties)
+./gradlew :app:assembleGithubRelease       # APK per le release di GitHub
+./gradlew :app:bundlePlayStoreRelease      # AAB per la Play Console (serve keystore.properties)
 ```
 
-La build debug ha ID `com.bcw.classeviva.debug`; la release `com.bcw.classeviva`. Per provare a mano usa "Prova la demo" (nessun account necessario).
+Tutte le build hanno ID `com.bcw.classeviva`, tranne la debug di GitHub (`com.bcw.classeviva.debug`). La debug del Play Store ha quello vero perché Google Play riconosce l'app dall'ID; quindi non sta accanto a una release (firme diverse: prima va disinstallata). Per provare a mano usa "Prova la demo" (nessun account necessario). Chiave di caricamento, Play Console, prodotto `bcw_plus` e prove dell'acquisto: `docs/play-store.md`.
 
 Le prestazioni (apertura, animazioni, cambio scheda) si giudicano sulla release, non sulla debug: la debug è `debuggable` e senza R8, e con Compose è 3-4 volte più lenta (misurato il 19/11/2026 sul Galaxy S24 Ultra: apertura a freddo circa 800 ms in debug, circa 200 ms in release, con lo stesso codice). La release è firmata con la chiave di debug, quindi si installa anche da Android Studio scegliendo la variante `release`. All'avvio non mettere lavoro pesante sul thread principale: i colori del tema si generano in background (`BCWApplication`). Le schede principali aperte restano composte e quelle non ancora aperte si preparano da nascoste un secondo dopo l'avvio (`TabsContent` in `Shell.kt`): cambiare scheda non le ricostruisce.
 
@@ -171,12 +189,13 @@ Le prestazioni (apertura, animazioni, cambio scheda) si giudicano sulla release,
 - `ThemeParityTest`: i colori generati da `ColorEngine` coincidono con quelli del web (riferimento `theme-ref.json`).
 - `DemoParityTest`: dati della demo identici a quelli del web (riferimento `demo-ref.json`, prodotto da `js/demo.js` con `TZ=Europe/Rome` e orologio fissato all'8/11/2026 alle 10:00).
 - `TimetableParityTest`: lettura e scrittura dell'orario, layout, generatore, palette, backup e giorno predefinito coincidono con `js/timetable.js` (riferimento `tt-ref.json`).
-- `AppUiTest`: avvia l'app vera con Robolectric (SDK 35, schermo 411 x 891 dp), percorre introduzione, demo, schede e Orario, e salva gli screenshot in `app/build/screenshots/`. Guardali: sono il modo di vedere cosa ha fatto la modifica.
+- `AppUiTest` (`src/testGithub`): avvia l'app vera con Robolectric (SDK 35, schermo 411 x 891 dp), percorre introduzione, demo, schede e Orario, e salva gli screenshot in `app/build/screenshots/`. Guardali: sono il modo di vedere cosa ha fatto la modifica.
+- `PlayStoreUiTest` (`src/testPlayStore`): la build del Play Store, con il negozio finto: cosa è bloccato senza BCW+, acquisto, pagamento in attesa, rete assente, ripristino, codice, rimborso. Screenshot `play-…`. Gli aiuti comuni alle due sono in `AppUiHarness` (`src/test`).
 - `ClassTimetableTest`: file di Class Timetable (lo stesso file d'esempio dell'autotest di iOS, una property list XML e una binaria) e importazione. `JustificationTest`: giustificazioni online, anche con la demo come account genitore. `NotificationTextsTest`: testi delle notifiche e dei promemoria con e senza "Nascondi i dettagli". `UpdatesTest`: versioni, release e testo delle note di rilascio. `HomeworkModuleTest`: compiti del modulo Compiti. `LivePlanTest`: fasi della lezione in corso. `ClassevivaClientTest`: rinnovo del token con un server finto (un solo accesso anche con sette richieste insieme).
 
 Solo nelle build di prova ci sono degli appigli per vedere ciò che senza un account vero non si vede (come le opzioni di avvio `-BCW…` di iOS): `OnboardingDebug` (account, account BCW ed errori di accesso finti nell'introduzione, li imposta `AppUiTest`), un file `demo-parent` nei dati dell'app (la demo diventa un account genitore, per le giustificazioni) e `update-endpoint.txt` (un altro indirizzo per le release o, con `file:`, un file JSON locale: note di rilascio e aggiornamento senza pubblicare una release). `AppUiTest` spegne l'avviso delle versioni nuove, che con la rete aprirebbe il suo foglio sopra le schermate.
 
-In tutte le build, anche nella release, c'è il menu di debug (richiesta dell'utente, come in iOS 4.1), nascosto di serie: si mostra da Impostazioni › Generale › Build GitHub › "Mostra il menu di debug" o con 7 tocchi su "Versione" in Impostazioni › Informazioni, e compare come Impostazioni › Debug. Contiene BCW+ come nella build del Play Store (l'unico modo per vederla), ora simulata, rete lenta o assente, schermate da aprire (introduzione da un passaggio, BCW+, note di rilascio, avvisi), galleria dei widget, prova della lezione in corso, notifiche di prova e diagnostica. Le prove cambiano solo come l'app si mostra: niente arriva a Classeviva o al server BCW.
+Nella build GitHub, anche nella release, c'è il menu di debug (richiesta dell'utente, come in iOS 4.1), nascosto di serie (nella build del Play Store non è compilato): si mostra da Impostazioni › Generale › Build GitHub › "Mostra il menu di debug" o con 7 tocchi su "Versione" in Impostazioni › Informazioni, e compare come Impostazioni › Debug. Contiene BCW+ come nella build del Play Store, ora simulata, rete lenta o assente, schermate da aprire (introduzione da un passaggio, BCW+, note di rilascio, avvisi), galleria dei widget, prova della lezione in corso, notifiche di prova e diagnostica. Le prove cambiano solo come l'app si mostra: niente arriva a Classeviva o al server BCW.
 
 I file `*-ref.json` in `app/src/test/resources/` sono il contratto con il web. Nella repo non c'è uno script che li rigeneri. Se il web cambia i dati di riferimento di proposito, rigenerali eseguendo i moduli JS del web nelle stesse condizioni (fuso Europe/Rome, data e ora fissate come sopra, stessi campi che il test legge) e poi adatta il codice Kotlin finché i test passano. Non modificare mai un riferimento a mano per far passare un test. Eccezione nota e documentata nel test: il separatore (`outline-variant`) dello stile Vivace con contrasto alto differisce leggermente tra le due librerie.
 
@@ -239,7 +258,7 @@ Per ogni modifica da portare:
 1. Trova il codice equivalente con la tabella 3.5 e con `grep -rn` sul testo italiano della funzione (le stringhe sono in codice).
 2. Leggi come Android risolve oggi quella cosa. Se la novità c'è già, non fare niente e annotalo nel registro.
 3. Confronta la specifica nuova con il comportamento attuale. Se la funzione esisteva in versione diversa, la modifica è un'evoluzione: cambia il minimo necessario.
-4. Individua tutti i punti toccati, perché una funzione di solito attraversa più strati: dati (`data/`), interfaccia (`ui/screens/`, `ui/components/`), impostazioni (`Preferences.kt`, `SettingsScreen.kt`, `SYNCED_PREFERENCES`), demo (`Demo.kt`), widget e notifica "Lezione in corso" (`widget/`, `platform/`, `data/timetable/LivePlan.kt`), BCW+ nascosta (`data/Plus.kt`, `ui/screens/plus/`, regola 11), introduzione (`Onboarding.kt`), ricerca (`SearchScreen.kt`) e test.
+4. Individua tutti i punti toccati, perché una funzione di solito attraversa più strati: dati (`data/`), interfaccia (`ui/screens/`, `ui/components/`), impostazioni (`Preferences.kt`, `SettingsScreen.kt`, `SYNCED_PREFERENCES`), demo (`Demo.kt`), widget e notifica "Lezione in corso" (`widget/`, `platform/`, `data/timetable/LivePlan.kt`), BCW+ (`data/Plus.kt`, `ui/screens/plus/`, regola 11), introduzione (`Onboarding.kt`), ricerca (`SearchScreen.kt`) e test.
 
 ### Passo 5: portare
 
@@ -253,10 +272,10 @@ Per ogni modifica da portare:
 
 ### Passo 6: verificare
 
-1. `./gradlew :app:compileDebugKotlin`
-2. `./gradlew :app:testDebugUnitTest`. Se un test di parità fallisce, o hai sbagliato tu, o il web ha cambiato i dati: in questo secondo caso rigenera il riferimento come spiegato sopra.
+1. `./gradlew :app:compileGithubDebugKotlin :app:compilePlayStoreDebugKotlin`
+2. `./gradlew :app:testGithubDebugUnitTest :app:testPlayStoreDebugUnitTest`. Se un test di parità fallisce, o hai sbagliato tu, o il web ha cambiato i dati: in questo secondo caso rigenera il riferimento come spiegato sopra.
 3. Aggiungi o aggiorna una prova in `AppUiTest` per la schermata toccata e guarda gli screenshot in `app/build/screenshots/`. Controlla tema chiaro e scuro.
-4. `./gradlew :app:installDebug` su emulatore o telefono, apri la demo e verifica le schermate toccate, anche con animazioni ridotte.
+4. `./gradlew :app:installGithubDebug` su emulatore o telefono, apri la demo e verifica le schermate toccate, anche con animazioni ridotte.
 5. Confronta a occhio con la demo del web (`node server.js` nella repo web, poi "Prova la demo") e con la descrizione del README di iOS.
 
 ### Passo 7: chiudere
@@ -266,7 +285,7 @@ Per ogni modifica da portare:
 3. Se l'elenco delle funzioni nel README cambia, aggiornalo.
 4. Se hai cambiato qualcosa di questo file (mappa dei percorsi, procedura), aggiornalo nella stessa PR.
 5. Apri la pull request verso `main` (sezione 8).
-6. Dopo l'unione, crea il tag `vX.Y.Z` come nelle altre repo.
+6. Dopo l'unione, crea il tag `vX.Y.Z` e la release su GitHub come nelle altre repo: le note di rilascio che l'app mostra vengono da lì, in tutte e due le build.
 
 ### Cose da ignorare quando si legge il diff di iOS
 
@@ -295,7 +314,8 @@ e apri una pull request in italiano per ciascuna funzione.
 
 - Dipendenze: tutte le versioni sono in `gradle/libs.versions.toml` (Compose BOM, Material 3 `1.5.0-alpha`, Glance, WorkManager, OkHttp, kotlinx.serialization, material-color-utilities). Material 3 Expressive è ancora in alpha: leggi le note di rilascio prima di aggiornarlo e controlla gli screenshot dopo. Non cambiare `materialkolor-mcu` senza rifare passare `ThemeParityTest`: i colori devono coincidere con quelli del web.
 - Aggiornare SDK: se alzi `compileSdk` o `targetSdk` (oggi 36) controlla permessi, notifiche, widget e Live Update, e che Robolectric supporti l'SDK dei test (oggi 35).
-- Release: la build `release` è ridotta con R8 (`proguard-rules.pro`) ed è firmata con la chiave di debug, così si installa senza una chiave propria. Per una distribuzione vera serve una firma propria, tenuta fuori dalla repo.
+- Release: la build `release` è ridotta con R8 (`proguard-rules.pro`). Quella GitHub è firmata con la chiave di debug, così si installa senza una chiave propria; quella del Play Store con la chiave di caricamento indicata in `keystore.properties`, fuori dalla repo (`docs/play-store.md`).
+- Google Play Billing (`playBilling` in `libs.versions.toml`): Google smette di accettare le versioni vecchie dopo circa due anni. Prima di aggiornarla leggi le note di migrazione e riprova l'acquisto con un account di prova. Il codice usa l'artefatto `billing`, non `billing-ktx`, che porterebbe una versione di Kotlin più nuova di quella del progetto.
 - Cambiamenti dell'API Classeviva: sono il motivo più probabile di una rottura improvvisa. Controlla `Api.kt` e `Models.kt`: la decodifica è volutamente tollerante (campi mancanti o di tipo diverso non devono far crashare l'app). Se trovi un cambio, sistema anche iOS e web, o segnalalo.
 - Icona: le sorgenti del marchio sono nel web (`icons/icon.svg`, `js/app-icon.js`) e in iOS (`AppIcon.icon`). Se cambiano, ridisegna `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml` e `ic_notification.xml`.
 - Icone dell'interfaccia: i tracciati in `ui/icons/IconPaths.kt` vengono da Material Symbols (come `js/icons.js` nel web). Per una nuova icona usa lo stesso tracciato del web.
@@ -312,6 +332,7 @@ Una riga per ogni versione raggiunta. Riempila al passo 7.
 | 4.0 | v4.0 | — | 17/11/2026 | Compiti del modulo Compiti (`homeworks/index`), note di rilascio dopo l'aggiornamento e in Impostazioni, aggiornamento dentro all'app dalle release GitHub (iOS usa "Scarica da GitHub"), "Leggi tutto" nella Bacheca, "Obiettivo" ed "E se prendessi…" comprimibili e collegati nella pagina della materia, passaggio dell'orario saltato se l'orario c'è già (controllo dell'orario sul server al massimo 4 s), testi accorciati, mikqsdev in "Su GitHub". Niente BCW+ (richiesta dell'utente: non esiste su Android) e niente rifacimenti solo iOS (Liquid Glass, Dynamic Island, icone App Store). Il web non ha una versione 4.0 con queste funzioni. Recuperati il 19/11/2026: testi accorciati dell'account BCW, di Informazioni, di Forme e movimento e della sincronizzazione dell'orario, versione in monospazio (`ValueRow(monospaced)`), avviso in Notifiche se BCW è limitata in background (equivalente di "Aggiorna app in background" di iOS) |
 | 4.1 | v4.1 (ramo `v4.1`, commit d435056; tag non ancora creato) | — (il web è alla 4.0.1) | 29/11/2026 | Introduzione (niente "Forme e movimento"; passaggio "Non perderti le cose importanti" con "Scegli le novità"; "Sei già dentro" per Classeviva, con uscita da uno o da tutti gli account, e per l'account BCW con "Rivedi impostazioni"; conferma di "Salta" con il cerchio dal pulsante del dialogo; colore di prima con il contorno; titoli centrati; fine senza nome per i genitori), "Nascondi i dettagli" (`notificationsHideDetails`, non sincronizzata, anche nei promemoria), Promemoria in una sottopagina con l'anteprima, notifiche per tipo appena arrivano i dati, "Hai bisogno di aiuto?" sotto gli errori di accesso (bcw.kubos5.com/support), importazione da Class Timetable (Impostazioni › Orario e un filtro per i file `.timetable`), giustificazioni online degli account genitore (provate solo con la demo, come su iOS), verifiche senza lezione nascoste di serie (`unmatched` di serie acceso, "Elimina tutte le regole" lo spegne). Su richiesta dell'utente anche le note di rilascio con l'aspetto di iOS e del web. Lasciati fuori: Liquid Glass (vetro di "Domani"/"Oggi", `tabReselection`), menu contestuali che sollevano la cella, ombre di dialoghi e menu e azioni vecchie dei fogli (problemi solo di SwiftUI), spaziatura della barra laterale (solo iPad: su Android la barra ha solo le quattro schede), BCW+ sull'avatar. Già su Android: "Esci dalla demo" nel cambio account, "Leggi tutto" con la sola icona, colori quattro per riga, `refreshAll` che aspetta quello in corso, piè di pagina dell'accesso senza salti |
 | 4.1 (build 3) | v4.1 (ramo `v4.1`, commit ceddb1a, build 3; tag non ancora creato) | — (il web è alla 4.0.1) | 10/12/2026 | Settimana e mese in cima che cambiano colore con la barra, "Mostra in Orario" e "Mostra in Dashboard" con il dettaglio dell'evento da `bcw://orario?…&evento=`, ore uguali di seguito in una card sola, barre e anelli ondulati con l'onda che cresce, media dell'andamento toccando o trascinando, "Esci dalla demo" solo senza account salvati, "Server ufficiale di BCW", verifiche senza lezione nascoste anche aggiornando dalla 4.0 (`testRuleDefaults41`), introduzione (orbita delle funzioni dell'account BCW, "Consigliato", ora dei promemoria, "Salta" senza conferma rivedendola, "Lezione in corso" e "Verifiche nell'orario" disattivate senza la scheda Orario), notifica "Orario di oggi" riscritta come "Lezione in corso" (fasi di `LivePlan`, sottopagina, "Ora estesa"), widget riscritti sul modello di iOS (tolto il "Marchio" dei widget, sfondo per widget in Personalizza, forme larghe e alte solo Android, anteprime generate nella galleria da Android 15), menu di debug e BCW+ nascosta (regola 11). Su richiesta dell'utente anche: Wear OS tolto, transizioni e fogli senza sfarfallio, velo sotto il menu "+" dell'Orario, banner "BCW per Android" alto quanto il contenuto, revisione del codice (rinnovo del token, promemoria dopo il riavvio, Dashboard dopo la ricerca, animazioni ridotte). Lasciati fuori: Liquid Glass, iPad (barra laterale, menu dell'avatar, introduzione larga, anteprime dell'iPad), App Group, acquisto promosso e codici veri dell'App Store, animazioni lente del menu di debug (su Android ci sono le opzioni sviluppatore). iPhone in orizzontale: Android aveva già la barra di navigazione laterale da 600 dp di larghezza, anche con il telefono girato |
+| 4.1.1 | v4.1 (come la riga sopra) | — | 13/12/2026 | Solo Android: build del Play Store con BCW+ e Google Play Billing accanto a quella GitHub (regola 11, `docs/play-store.md`), richiesta dell'utente. Il banner "BCW per Android" della build GitHub è diventato "Build GitHub", con il testo di iOS: "Le funzioni BCW+ sono automaticamente sbloccate su Android" non era più vero. Impostazioni › Orario senza BCW+ spente al 50% come su iOS. Corretto: i widget non rileggevano i dati se l'aggiornamento arrivava entro un minuto circa dal precedente (`Widgets.revision`). L'acquisto con Google Play vero è da provare quando `bcw_plus` esiste nella Play Console |
 
 Dopo la 4.1 (build 3) non resta niente da recuperare: controllato il 10/12/2026 sul ramo `v4.1` di iOS (commit ceddb1a); tra la 4.0 e la 4.0.1 di iOS ci sono solo gli asset dell'App Store e l'identificativo di BCW+, da non portare. Il web è ancora alla 4.0.1: quando arriverà alla 4.1, controlla la parità della demo (`evtTime`, `webJustifStatus`, `absences/librettowebconf`), il valore di serie di `unmatched` (oggi sul web è spento; il JSON scrive sempre il campo, quindi gli orari restano compatibili) e la chiave sincronizzata `plusAvatarStyle` (iOS e Android la sincronizzano già; `liveActivityExtendedTime` e `liveActivityTapAction` restano su ogni dispositivo). Quando esce una nuova versione, ricomincia dal passo 2.
 

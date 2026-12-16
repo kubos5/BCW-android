@@ -1,8 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+}
+
+// Chiave di caricamento per il Play Store: `keystore.properties` nella cartella principale, fuori dalla repo
+// (storeFile, storePassword, keyAlias, keyPassword). Vedi docs/play-store.md.
+val uploadKey = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
+    Properties().apply { file.inputStream().use(::load) }
 }
 
 android {
@@ -13,9 +21,38 @@ android {
         applicationId = "com.bcw.classeviva"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40100
-        versionName = "4.1"
+        versionCode = 40101
+        versionName = "4.1.1"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    signingConfigs {
+        if (uploadKey != null) create("upload") {
+            storeFile = rootProject.file(uploadKey.getProperty("storeFile"))
+            storePassword = uploadKey.getProperty("storePassword")
+            keyAlias = uploadKey.getProperty("keyAlias")
+            keyPassword = uploadKey.getProperty("keyPassword")
+        }
+    }
+
+    // Due build dalla stessa base di codice, come su iOS (`BuildVariant`), con lo stesso ID:
+    // - github: tutto sbloccato, menu di debug e aggiornamento dalle release di GitHub (`src/github`);
+    // - playStore: orario, widget e lezione in corso con BCW+, acquisto con Google Play (`src/playStore`).
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            isDefault = true
+            buildConfigField("boolean", "PLAY_STORE", "false")
+            // Firma di debug, così la build di release si installa anche senza una chiave propria.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        create("playStore") {
+            dimension = "store"
+            buildConfigField("boolean", "PLAY_STORE", "true")
+            // Senza la chiave di caricamento la build si prova sul telefono, ma la Play Console la rifiuta.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
+        }
     }
 
     buildTypes {
@@ -23,8 +60,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Firma di debug, così la build di release si installa anche senza una chiave propria.
-            signingConfig = signingConfigs.getByName("debug")
+            // La firma è quella della variante (qui sopra).
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -48,6 +84,14 @@ android {
         unitTests.isReturnDefaultValues = true
         // Le prove dell'interfaccia girano con Robolectric e hanno bisogno delle risorse (caratteri, stringhe).
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// Google Play riconosce l'app dall'ID: la debug del Play Store tiene quello vero (senza `.debug`), altrimenti
+// prezzo e acquisto di BCW+ non arrivano mai.
+androidComponents {
+    onVariants(selector().withFlavor("store" to "playStore").withBuildType("debug")) {
+        it.applicationId.set("com.bcw.classeviva")
     }
 }
 
@@ -86,6 +130,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.materialkolor.mcu)
+    "playStoreImplementation"(libs.google.play.billing)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
@@ -101,14 +146,22 @@ tasks.withType<Test>().configureEach {
     jvmArgs("-Duser.timezone=Europe/Rome", "-Duser.language=it", "-Duser.country=IT")
 }
 
-// `./gradlew launchDebug`: installa la build debug e la avvia. La debug ha l'ID `com.bcw.classeviva.debug`
+// Un bundle firmato con la chiave di debug la Play Console lo rifiuta: meglio saperlo subito.
+tasks.matching { it.name == "bundlePlayStoreRelease" }.configureEach {
+    val signed = uploadKey != null
+    doLast {
+        if (!signed) logger.warn("ATTENZIONE: manca keystore.properties, il bundle è firmato con la chiave di debug e la Play Console lo rifiuta (docs/play-store.md).")
+    }
+}
+
+// `./gradlew launchDebug`: installa la build debug (GitHub) e la avvia. La debug ha l'ID `com.bcw.classeviva.debug`
 // (vedi applicationIdSuffix), non `com.bcw.classeviva` che è quello della release: con l'ID sbagliato
 // `am start` risponde "Activity class ... does not exist".
 val debugActivity = "com.bcw.classeviva.debug/com.bcw.classeviva.MainActivity"
 tasks.register<Exec>("launchDebug") {
     group = "application"
-    description = "Installa la build debug sul dispositivo e la avvia."
-    dependsOn("installDebug")
+    description = "Installa la build debug (GitHub) sul dispositivo e la avvia."
+    dependsOn("installGithubDebug")
     // sdk.dir in local.properties è scritto con i ':' e i '\' escapati (es. C\:\\Users\\...).
     val sdkDir = rootProject.file("local.properties").readLines()
         .first { it.startsWith("sdk.dir=") }.substringAfter("=")
