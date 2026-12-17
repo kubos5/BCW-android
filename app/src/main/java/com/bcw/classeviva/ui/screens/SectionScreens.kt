@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AbsenceKind
+import com.bcw.classeviva.data.Attendance
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.ArchiveModel
@@ -750,18 +751,28 @@ fun CalendarScreen() {
     val done = school.count { it.date < today }
     val total = school.size
     fun range(h: Pair<LocalDate, LocalDate>) = if (h.first == h.second) Fmt.longDay(h.first) else "${Fmt.shortDay(h.first)} – ${Fmt.shortDay(h.second)}"
+    // Le assenze servono alla card sotto l'anno scolastico (4.1.2).
+    LaunchedEffect(model.cacheOwner) { if (model.absences.isEmpty()) model.loadAbsences() }
+    val owner = model.cacheOwner
+    val attendance = Attendance.of(days, model.absences, today, model.preferences.absenceLimit(owner))
+    var editingLimit by remember { mutableStateOf(false) }
     PageScaffold(title = "Calendario", gap = 18.dp) {
         if (total > 0) block("progress") {
-            Card {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Eyebrow("Anno scolastico")
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(done.toString(), style = Theme.type.numeral(44), color = Theme.scheme.onSurface)
-                        Text("di $total giorni di lezione", style = Theme.type.style(15), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+            // L'anno e, collegata subito sotto, la card delle assenze (come "Obiettivo" ed "E se prendessi…").
+            val r = Theme.radii
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Card(shape = if (attendance != null) RoundedCornerShape(topStart = r.xl, topEnd = r.xl, bottomStart = r.xs, bottomEnd = r.xs) else null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Eyebrow("Anno scolastico")
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(done.toString(), style = Theme.type.numeral(44), color = Theme.scheme.onSurface)
+                            Text("di $total giorni di lezione", style = Theme.type.style(15), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+                        }
+                        WavyProgress(done.toFloat() / maxOf(total, 1), Modifier.fillMaxWidth())
+                        Text(plural(total - done, "Manca 1 giorno di scuola", "Mancano # giorni di scuola"), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
                     }
-                    WavyProgress(done.toFloat() / maxOf(total, 1), Modifier.fillMaxWidth())
-                    Text(plural(total - done, "Manca 1 giorno di scuola", "Mancano # giorni di scuola"), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
                 }
+                if (attendance != null) AttendanceCard(attendance, RoundedCornerShape(topStart = r.xs, topEnd = r.xs, bottomStart = r.xl, bottomEnd = r.xl)) { editingLimit = true }
             }
         }
         holidays.firstOrNull { !it.second.isBefore(today) }?.let { next ->
@@ -790,4 +801,97 @@ fun CalendarScreen() {
             }
         }
     }
+    if (editingLimit && attendance != null) {
+        AbsenceLimitDialog(
+            current = attendance.limit, default = Attendance.defaultLimit(attendance.schoolDays), custom = attendance.isCustomLimit,
+            onDismiss = { editingLimit = false },
+            onSave = { model.preferences.setAbsenceLimit(owner, it); editingLimit = false },
+        )
+    }
+}
+
+/**
+ * Le assenze dell'anno (4.1.2, richiesta dell'utente): i giorni di assenza finora, la parte dei giorni
+ * di lezione in classe e da assente in una barra divisa, e quante assenze restano prima del limite della
+ * scuola (di serie un quarto dei giorni di lezione; si cambia con la matita).
+ */
+@Composable
+private fun AttendanceCard(attendance: Attendance, shape: androidx.compose.ui.graphics.Shape, onEditLimit: () -> Unit) {
+    val good = Theme.colors.good
+    val poor = Theme.colors.poor
+    Card(shape = shape) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Eyebrow("Assenze")
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(attendance.absences.toString(), style = Theme.type.numeral(44), color = Theme.scheme.onSurface)
+                Text(if (attendance.absences == 1) "giorno di assenza finora" else "giorni di assenza finora", style = Theme.type.style(15),
+                    color = Theme.scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+            }
+            val present = attendance.presentShare
+            val absent = attendance.absentShare
+            if (present != null && absent != null) {
+                // Presenze e assenze in una barra divisa, con lo spazio tra le due parti come le barre di M3.
+                Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (present > 0) Box(Modifier.weight(present.toFloat()).height(10.dp).clip(CircleShape).background(good.color))
+                    if (absent > 0) Box(Modifier.weight(absent.toFloat()).height(10.dp).clip(CircleShape).background(poor.color))
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(good.color))
+                    Text("Presenze ${percent(present)}", style = Theme.type.style(13, 550), color = Theme.scheme.onSurface, modifier = Modifier.padding(start = 6.dp).weight(1f))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(poor.color))
+                    Text("Assenze ${percent(absent)}", style = Theme.type.style(13, 550), color = Theme.scheme.onSurface, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+            HorizontalDivider(color = Theme.scheme.outlineVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    val remaining = attendance.remaining
+                    Text(
+                        when {
+                            remaining > 0 -> plural(remaining, "Puoi fare ancora 1 assenza", "Puoi fare ancora # assenze")
+                            remaining == 0 -> "Hai raggiunto il limite di assenze"
+                            else -> plural(-remaining, "Hai superato il limite di 1 assenza", "Hai superato il limite di # assenze")
+                        },
+                        style = Theme.type.style(15, 600), color = if (remaining > 0) Theme.scheme.onSurface else poor.color,
+                    )
+                    Text(
+                        if (attendance.isCustomLimit) plural(attendance.limit, "Limite della scuola: 1 giorno", "Limite della scuola: # giorni")
+                        else plural(attendance.limit, "Limite: 1 giorno, un quarto dei giorni di lezione", "Limite: # giorni, un quarto dei giorni di lezione"),
+                        style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onEditLimit) { Icon("edit", contentDescription = "Cambia le assenze consentite") }
+            }
+        }
+    }
+}
+
+private fun percent(value: Double): String = java.text.NumberFormat.getPercentInstance(Dates.italian).apply { maximumFractionDigits = 1; minimumFractionDigits = 0 }.format(value)
+
+/** Le assenze che la scuola consente in un anno, se non sono un quarto dei giorni di lezione. */
+@Composable
+private fun AbsenceLimitDialog(current: Int, default: Int, custom: Boolean, onDismiss: () -> Unit, onSave: (Int?) -> Unit) {
+    var text by remember { mutableStateOf(current.toString()) }
+    val value = text.trim().toIntOrNull()?.takeIf { it in 0..366 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Assenze consentite") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "I giorni di assenza che la tua scuola consente in un anno. Di serie sono un quarto dei giorni di lezione ($default): " +
+                        "per la validità dell'anno serve la frequenza di almeno tre quarti dell'orario.",
+                    style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant,
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    text, { text = it.filter(Char::isDigit).take(3) }, label = { Text("Giorni") }, singleLine = true, isError = value == null,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (custom) TextButton(onClick = { onSave(null) }) { Text("Usa il valore di serie ($default)") }
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(if (value == default) null else value) }, enabled = value != null) { Text("Salva") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    )
 }

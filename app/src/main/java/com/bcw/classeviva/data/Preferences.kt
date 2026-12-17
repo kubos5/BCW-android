@@ -89,6 +89,10 @@ class Preferences(private val store: SharedPreferences) {
             "showsPlusBanner" to JsonPrimitive(true),
             // Solo su questo dispositivo, come su iOS: compiti del modulo Compiti già presi da Classeviva.
             "classevivaDoneHomework" to JsonArray(emptyList()),
+            // Dalla 4.1.2 (richiesta dell'utente): assenze consentite scelte a mano in Tu › Calendario
+            // scolastico, per account (id dell'account → giorni). Senza una scelta vale un quarto dei
+            // giorni di lezione. Si sincronizza (gli account abbinati hanno lo stesso id ovunque).
+            "absenceLimits" to JsonObject(emptyMap()),
             // Come su iOS 4.1: aspetto dell'immagine profilo in Tu con BCW+ (si sincronizza, come su iOS).
             "plusAvatarStyle" to JsonPrimitive("emblem"),
         )
@@ -214,6 +218,15 @@ class Preferences(private val store: SharedPreferences) {
     fun resetAppearance() {
         values = values + appearanceKeys.associateWith { defaults.getValue(it) }
         save()
+    }
+
+    /** Le assenze consentite scelte per un account (`null`: quelle di serie). */
+    fun absenceLimit(owner: String): Int? =
+        ((values["absenceLimits"] as? JsonObject)?.get(owner) as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.toInt()?.takeIf { it >= 0 }
+
+    fun setAbsenceLimit(owner: String, limit: Int?) {
+        val current = (values["absenceLimits"] as? JsonObject) ?: JsonObject(emptyMap())
+        set("absenceLimits", JsonObject(if (limit == null) current - owner else current + (owner to JsonPrimitive(limit))))
     }
 
     fun newsEnabled(kind: NewsKind) = kind.name in strings("newsNotifications")
