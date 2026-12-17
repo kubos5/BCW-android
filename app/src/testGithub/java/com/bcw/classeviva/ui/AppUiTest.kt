@@ -635,6 +635,8 @@ class AppUiTest : AppUiHarness() {
         click("Lezione in corso")
         waitForText("Toccando la notifica")
         shot("live-settings")
+        scrollTo("Avanzamento")
+        shot("live-settings-progress")
         val manager = rule.activity.getSystemService(android.app.NotificationManager::class.java)
         try {
             rule.runOnUiThread {
@@ -1458,5 +1460,154 @@ class AppUiTest : AppUiHarness() {
         for ((state, snapshot) in states) {
             for (kind in kinds) widgetSheet("widget-$state-${kind.name}", kind, com.bcw.classeviva.widget.WidgetPreview(snapshot), state == "empty")
         }
+    }
+
+    // MARK: 4.1.2
+
+    /** Il visore con i documenti d'ufficio (4.1.2): Word, Excel (due fogli) e PowerPoint. */
+    private fun showViewer(file: File, name: String, type: String) {
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val ui = androidx.compose.runtime.remember { com.bcw.classeviva.ui.shell.UiController(rule.activity, scope) }
+                com.bcw.classeviva.ui.theme.BCWTheme(com.bcw.classeviva.ui.theme.ThemeSettings.from(model.preferences)) {
+                    androidx.compose.runtime.CompositionLocalProvider(com.bcw.classeviva.ui.shell.LocalUi provides ui) {
+                        com.bcw.classeviva.ui.viewer.FileViewer(com.bcw.classeviva.ui.shell.ViewerFile(file, name, type)) {}
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun officePreviews() {
+        settle(2000)
+        val dir = File(rule.activity.cacheDir, "office").apply { mkdirs() }
+        showViewer(com.bcw.classeviva.ui.viewer.OfficeSamples.docx(File(dir, "verifica.docx")), "Verifica di storia.docx", "application/octet-stream")
+        waitForText("Il Rinascimento")
+        check(rule.onAllNodesWithText("Anteprima semplificata", substring = true).fetchSemanticsNodes().isNotEmpty()) { "Manca la nota dell'anteprima" }
+        shot("office-docx")
+        showViewer(com.bcw.classeviva.ui.viewer.OfficeSamples.xlsx(File(dir, "voti.xlsx")), "Voti.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        waitForText("Matematica")
+        check(rule.onAllNodesWithText("03/11/2026").fetchSemanticsNodes().isNotEmpty()) { "Data di Excel non convertita" }
+        shot("office-xlsx")
+        click("Promemoria")
+        waitForText("Ripassare le equazioni")
+        shot("office-xlsx-sheet2")
+        showViewer(com.bcw.classeviva.ui.viewer.OfficeSamples.pptx(File(dir, "canto.pptx")), "Schema canto V.pptx", "application/octet-stream")
+        waitForText("Struttura del canto")
+        check(rule.onAllNodesWithText("Diapositiva 2 di 3", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()) { "Manca il numero della diapositiva" }
+        shot("office-pptx")
+        // Un file che si dice Word ma non lo è: l'avviso e "Apri con…".
+        showViewer(File(dir, "rotto.docx").apply { writeText("non è un documento") }, "rotto.docx", "application/octet-stream")
+        waitForText("Apri con…")
+        shot("office-broken")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun officePreviewsDark() {
+        settle(2000)
+        val dir = File(rule.activity.cacheDir, "office").apply { mkdirs() }
+        showViewer(com.bcw.classeviva.ui.viewer.OfficeSamples.docx(File(dir, "verifica.docx")), "Verifica di storia.docx", "application/octet-stream")
+        waitForText("Il Rinascimento")
+        shot("office-docx-dark")
+        showViewer(com.bcw.classeviva.ui.viewer.OfficeSamples.xlsx(File(dir, "voti.xlsx")), "Voti.xlsx", "application/octet-stream")
+        waitForText("Matematica")
+        shot("office-xlsx-dark")
+    }
+
+    /** Tu › Calendario scolastico: la card delle assenze sotto l'anno scolastico e le assenze consentite. */
+    @Test
+    fun calendarAttendance() {
+        startDemo()
+        rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+        settle()
+        scrollTo("Calendario scolastico")
+        click("Calendario scolastico")
+        waitForText("giorni di assenza finora")
+        shot("calendar-attendance")
+        // Il dialogo delle assenze consentite ha un campo di testo: in Robolectric un campo di testo in un
+        // dialogo non lascia mai Compose fermo, quindi qui il limite si cambia direttamente.
+        rule.runOnUiThread { model.preferences.setAbsenceLimit(model.cacheOwner, 0) }
+        waitFor("limite raggiunto o superato", seconds = 5) {
+            listOf("Hai superato il limite", "Hai raggiunto il limite").any { rule.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        }
+        shot("calendar-attendance-custom")
+        rule.runOnUiThread { model.preferences.setAbsenceLimit(model.cacheOwner, null) }
+    }
+
+    /** Impostazioni › Dashboard: le due viste, per il layout mobile e per quello desktop. */
+    @Test
+    fun dashboardLayouts() {
+        startDemo()
+        rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+        settle()
+        clickDescription("Impostazioni")
+        settle()
+        click("Dashboard")
+        waitForText("Vista nel layout desktop")
+        shot("settings-dashboard")
+    }
+
+    /** Sullo schermo largo la Dashboard usa la vista del layout desktop, scelta a parte. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun dashboardDesktopLayout() {
+        rule.runOnUiThread {
+            model.preferences.set("dashboardMode", kotlinx.serialization.json.JsonPrimitive("list"))
+            model.preferences.set("dashboardModeDesktop", kotlinx.serialization.json.JsonPrimitive("calendar"))
+        }
+        try {
+            startDemo()
+            settle(2000)
+            shot("dashboard-desktop-calendar")
+        } finally {
+            rule.runOnUiThread { model.preferences.set("dashboardModeDesktop", kotlinx.serialization.json.JsonPrimitive("list")) }
+        }
+    }
+
+    /** Impostazioni › Debug › Demo: la demo come account genitore, per provare le giustificazioni. */
+    @Test
+    fun debugDemoParent() {
+        try {
+            startDemo()
+            rule.runOnUiThread { com.bcw.classeviva.data.DebugOverrides.menuVisible = true }
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle()
+            clickDescription("Impostazioni")
+            settle()
+            scrollTo("Debug")
+            click("Debug")
+            waitForText("Schermata di BCW+")
+            scrollTo("Demo come account genitore")
+            shot("debug-demo")
+            click("Demo come account genitore")
+            waitFor("demo come account genitore") { model.isParentAccount }
+            settle(3000)
+            shot("debug-demo-parent")
+            check(com.bcw.classeviva.data.DebugOverrides.demoParent) { "La prova non risulta attiva" }
+        } finally {
+            rule.runOnUiThread {
+                com.bcw.classeviva.data.DebugOverrides.reset()
+                com.bcw.classeviva.data.DebugOverrides.menuVisible = false
+            }
+        }
+    }
+
+    /** Pagina di una materia: "Obiettivo" ed "E se prendessi…" con la freccia allineata a destra, e l'andamento. */
+    @Test
+    fun subjectPage() {
+        startDemo()
+        rule.onNode(hasText("Voti") and hasClickAction()).performClick()
+        settle()
+        scrollTo("Materie")
+        click("Materie")
+        settle()
+        scrollTo("Matematica")
+        click("Matematica")
+        settle()
+        scrollTo("Obiettivo")
+        shot("subject-goal")
     }
 }
