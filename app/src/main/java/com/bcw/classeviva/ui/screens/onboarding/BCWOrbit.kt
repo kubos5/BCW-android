@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.bcw.classeviva.ui.components.ShapeNames
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.components.drawShapeOutline
@@ -248,7 +249,12 @@ internal fun BCWOrbit(diameter: Dp, orbit: BCWOrbitState, modifier: Modifier = M
             val turn = if (inner) innerTurn else outerTurn
             val radius = if (inner) innerRadius else outerRadius
             // L'orbita e le sue tre funzioni girano insieme; le icone girano al contrario e restano dritte.
-            Box(Modifier.size(diameter).graphicsLayer { rotationZ = turn.value }, contentAlignment = Alignment.Center) {
+            // L'orbita della funzione scelta sta sopra l'altra: dove due icone si sovrappongono, quella
+            // scelta resta sempre davanti (prima l'esterna copriva sempre l'interna).
+            Box(
+                Modifier.zIndex(if (orbit.selected.isInner == inner) 1f else 0f).size(diameter).graphicsLayer { rotationZ = turn.value },
+                contentAlignment = Alignment.Center,
+            ) {
                 val wave = remember(diameter, density) {
                     with(density) { wavyCircle(outerRadius.toPx(), max(1.5.dp.toPx(), diameter.toPx() * 0.008f), 18) }
                 }
@@ -269,6 +275,7 @@ internal fun BCWOrbit(diameter: Dp, orbit: BCWOrbitState, modifier: Modifier = M
                     FeatureChip(
                         feature, chip, selected = orbit.selected == feature, inner = inner,
                         modifier = Modifier
+                            .zIndex(if (orbit.selected == feature) 1f else 0f)
                             .graphicsLayer {
                                 val p = progress.value
                                 val angle = Math.toRadians(feature.angle)
