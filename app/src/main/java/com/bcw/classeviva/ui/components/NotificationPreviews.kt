@@ -155,7 +155,7 @@ fun NewsPreview(grades: Boolean, notices: Boolean, hidingDetails: Boolean) {
  * la notifica con la forma della materia, il tempo che manca e la giornata divisa nei colori delle materie.
  */
 @Composable
-fun LiveUpdatePreview(extended: Boolean, enabled: Boolean, showsChip: Boolean) {
+fun LiveUpdatePreview(extended: Boolean, enabled: Boolean, showsChip: Boolean, lessonOnly: Boolean = true) {
     val s = Theme.scheme
     val c = Theme.colors
     val reduced = Theme.reducedMotion
@@ -195,7 +195,11 @@ fun LiveUpdatePreview(extended: Boolean, enabled: Boolean, showsChip: Boolean) {
                     Text("Ma", style = Theme.type.style(15, 700, rounded = true), color = s.surface)
                 }
             }
-            LiveDayBar(listOf(2f to math, 1f to c.breakTint, 2f to c.subject(3).color, 2f to c.subject(1).color), progress = 0.3f, tracker = math)
+            // Solo la lezione (di serie) o tutta la giornata, come la scelta in "Barra".
+            AnimatedContent(lessonOnly, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "liveBar") { only ->
+                if (only) LiveDayBar(listOf(1f to math), progress = 0.5f, tracker = math)
+                else LiveDayBar(listOf(2f to math, 1f to c.breakTint, 2f to c.subject(3).color, 2f to c.subject(1).color), progress = 0.3f, tracker = math)
+            }
         }
     }
 }

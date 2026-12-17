@@ -76,6 +76,20 @@ enum class LiveTapAction(val title: String) {
 }
 
 /**
+ * Cosa segue la barra della notifica (Impostazioni › Orario › Lezione in corso, chiave
+ * `liveActivityProgress`, solo su questo dispositivo): di serie, dalla 4.1.2, solo la lezione in corso
+ * (o l'attesa e l'intervallo in corso); altrimenti tutta la giornata, divisa nei colori delle materie.
+ */
+enum class LiveProgress(val title: String) {
+    lesson("Solo la lezione in corso"),
+    day("Tutta la giornata");
+
+    companion object {
+        fun of(value: String): LiveProgress = entries.firstOrNull { it.name == value } ?: lesson
+    }
+}
+
+/**
  * La lezione in corso in una notifica che si aggiorna da sola, come l'attività in diretta dell'app iOS
  * (su Android 16 è un Live Update: in evidenza nella barra di stato e nella schermata di blocco).
  *
@@ -312,7 +326,10 @@ object LiveUpdates {
             .setContentTitle(texts.title)
             .setContentText(texts.text)
             .setLargeIcon(phaseBitmap(context, phase, colors, accent, 160))
-            .setStyle(progress(context, plan, phase, now, colors))
+            .setStyle(
+                if (LiveProgress.of(prefs.string("liveActivityProgress")) == LiveProgress.lesson) phaseProgress(context, phase, now, colors)
+                else progress(context, plan, phase, now, colors),
+            )
             .setOngoing(!finished)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -403,6 +420,29 @@ object LiveUpdates {
             style.addProgressPoint(NotificationCompat.ProgressStyle.Point(at).setColor(colors.scheme.error.toArgb()))
         }
         style.setProgress(((now - dayStart) / 1000).toInt().coerceIn(0, total))
+        val tracker = phaseBitmap(context, phase, colors, accent(phase, colors), 72, outlined = true)
+        style.setProgressTrackerIcon(IconCompat.createWithBitmap(tracker))
+        return style
+    }
+
+    /**
+     * Solo la fase in corso nella barra (4.1.2, richiesta dell'utente): la lezione nel colore della
+     * materia, l'attesa prima dell'inizio e gli intervalli neutri, a lezioni finite la barra piena. Un
+     * punto rosso dove comincia una verifica: all'inizio della lezione, o alla fine dell'attesa se la
+     * prossima lezione ne ha una.
+     */
+    private fun phaseProgress(context: Context, phase: LivePhase, now: Long, colors: BCWColors): NotificationCompat.ProgressStyle {
+        val style = NotificationCompat.ProgressStyle().setStyledByProgress(true)
+        val neutral = colors.scheme.outlineVariant.toArgb()
+        val finished = phase.kind == LivePhase.Kind.finished
+        val total = ((phase.countdownEnd - phase.start) / 1000).toInt().coerceAtLeast(1)
+        val color = if (phase.kind == LivePhase.Kind.lesson) phase.lesson?.tint?.let { tintColor(it, colors).toArgb() } ?: neutral else neutral
+        style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(total).setColor(color))
+        if (phase.lesson?.isTest == true && !finished) {
+            val at = if (phase.kind == LivePhase.Kind.lesson) 0 else total
+            style.addProgressPoint(NotificationCompat.ProgressStyle.Point(at).setColor(colors.scheme.error.toArgb()))
+        }
+        style.setProgress(if (finished) total else ((now - phase.start) / 1000).toInt().coerceIn(0, total))
         val tracker = phaseBitmap(context, phase, colors, accent(phase, colors), 72, outlined = true)
         style.setProgressTrackerIcon(IconCompat.createWithBitmap(tracker))
         return style

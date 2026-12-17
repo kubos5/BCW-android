@@ -80,6 +80,9 @@ class Preferences(private val store: SharedPreferences) {
             // compatto nella barra di stato ("Ora estesa" spento) e cosa fa un tocco sulla notifica.
             "liveActivityExtendedTime" to JsonPrimitive(false),
             "liveActivityTapAction" to JsonPrimitive("timetable"),
+            // Dalla 4.1.2 (richiesta dell'utente): la barra segue solo la lezione in corso ("lesson") o
+            // tutta la giornata ("day"). Solo su questo dispositivo, come le altre due.
+            "liveActivityProgress" to JsonPrimitive("lesson"),
             // Come su iOS: avviso di una versione nuova su GitHub (Impostazioni › Generale). Non si sincronizza.
             "updateAlerts" to JsonPrimitive(true),
             // Come su iOS (`showsPlusBanner`): banner in cima alle Impostazioni. Non si sincronizza.

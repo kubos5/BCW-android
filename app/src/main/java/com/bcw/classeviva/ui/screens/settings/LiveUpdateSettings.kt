@@ -4,9 +4,11 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.PlusStore
+import com.bcw.classeviva.platform.LiveProgress
 import com.bcw.classeviva.platform.LiveTapAction
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Notifier
@@ -53,7 +55,10 @@ fun LiveUpdateSettingsScreen() {
     fun refresh() = LiveUpdates.refresh(context)
     PageScaffold(title = "Lezione in corso", gap = 24.dp) {
         block("preview") {
-            LiveUpdatePreview(p.bool("liveActivityExtendedTime"), enabled = available && p.liveUpdates, showsChip = promotion != null)
+            LiveUpdatePreview(
+                p.bool("liveActivityExtendedTime"), enabled = available && p.liveUpdates, showsChip = promotion != null,
+                lessonOnly = LiveProgress.of(p.string("liveActivityProgress")) == LiveProgress.lesson,
+            )
         }
         block("toggle") {
             ListGroup(
@@ -101,6 +106,16 @@ fun LiveUpdateSettingsScreen() {
                                 refresh()
                             }, icon = "timer", subtitle = "Come 1:23:45", enabled = available)
                         }
+                    }
+                }
+                ListGroup(header = "Barra", footer = "Di serie la barra segue solo la lezione in corso, o l'attesa e l'intervallo. Con tutta la giornata ogni lezione ha un tratto nel colore della materia.") {
+                    item {
+                        ListRow("Avanzamento", leading = { FormIcon("timeline") }, enabled = available, trailing = {
+                            SelectButton(
+                                LiveProgress.entries.map { it to it.title }, LiveProgress.of(p.string("liveActivityProgress")),
+                                { p.set("liveActivityProgress", it.name); refresh() }, androidx.compose.ui.Modifier.fillMaxWidth(0.55f), enabled = available, maxLines = 2,
+                            )
+                        })
                     }
                 }
                 ListGroup(header = "Tocco", footer = "«Mostra l'evento» apre la lezione in corso o la prossima, o l'intervallo; a lezioni finite il giorno.") {
