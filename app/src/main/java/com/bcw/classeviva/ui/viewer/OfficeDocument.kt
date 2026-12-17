@@ -14,8 +14,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Anteprima semplificata dei documenti d'ufficio (4.1.2, richiesta dell'utente), come Quick Look su
- * iOS: Word, Excel e PowerPoint (Office Open XML: docx, xlsx, pptx e varianti), OpenDocument (odt, ods,
- * odp, odg), RTF, CSV e l'immagine d'anteprima dei file di Pages, Numbers e Keynote. Si legge solo il
+ * iOS: Word, Excel e PowerPoint (Office Open XML: docx, xlsx, pptx e varianti; Office 97-2003: doc,
+ * xls, ppt, in `LegacyOffice`), OpenDocument (odt, ods, odp, odg), RTF, CSV e l'immagine d'anteprima
+ * dei file di Pages, Numbers e Keynote. Si legge solo il
  * contenuto (testo con grassetto, corsivo, titoli, elenchi, tabelle, immagini, fogli e diapositive), non
  * l'impaginazione: per quella c'è "Apri con…". Niente esce dal telefono.
  *
@@ -54,6 +55,8 @@ sealed interface OfficeDocument {
         private val powerPointTypes = setOf("pptx", "pptm", "ppsx", "ppsm", "potx", "potm")
         private val openDocumentTypes = setOf("odt", "ott", "ods", "ots", "odp", "otp", "odg", "otg")
         private val iWorkTypes = setOf("pages", "numbers", "key")
+        private val legacyTypes = setOf("doc", "dot", "xls", "xlt", "ppt", "pps", "pot")
+        private val legacyMime = setOf("application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint")
 
         /** Il file si può leggere qui? Dal nome o, se il nome non basta, dal tipo. */
         fun supports(name: String, type: String): Boolean = kindOf(name, type) != null
@@ -67,6 +70,7 @@ sealed interface OfficeDocument {
                     t.startsWith("application/vnd.ms-powerpoint.presentation.macroenabled") -> "ooxml"
                 ext in openDocumentTypes || t.startsWith("application/vnd.oasis.opendocument.") -> "odf"
                 ext in iWorkTypes || t.startsWith("application/vnd.apple.") || t.startsWith("application/x-iwork") -> "iwork"
+                ext in legacyTypes || t in legacyMime -> "legacy"
                 ext == "rtf" || t == "application/rtf" || t == "text/rtf" -> "rtf"
                 ext == "csv" || ext == "tsv" || t == "text/csv" || t == "text/tab-separated-values" -> "csv"
                 else -> null
@@ -74,13 +78,22 @@ sealed interface OfficeDocument {
         }
 
         /** Legge il file; `null` se non è un formato conosciuto o non si riesce a leggere. */
+        /**
+         * Il contenuto del file, o `null` se non si riesce a leggere. Il formato vero si riconosce dai
+         * primi byte: capita che un ".doc" sia un RTF o un docx rinominato, o un ".xls" un CSV.
+         */
         fun read(file: File, name: String, type: String): OfficeDocument? = runCatching {
-            when (kindOf(name, type)) {
-                "ooxml" -> Zip(file).use { OoxmlReader(it).read() }
-                "odf" -> Zip(file).use { OdfReader(it).read() }
-                "iwork" -> Zip(file).use { iWorkPreview(it) }
-                "rtf" -> Rtf.parse(readLimited(file))
-                "csv" -> Csv.parse(readLimited(file), name)
+            val kind = kindOf(name, type) ?: return null
+            val head = file.inputStream().use { readUpTo(it, 8) }
+            fun starts(vararg bytes: Int) = head.size >= bytes.size && bytes.indices.all { head[it] == bytes[it].toByte() }
+            when {
+                starts(0x50, 0x4B, 0x03, 0x04) -> Zip(file).use { zip ->
+                    if (kind == "iwork") iWorkPreview(zip)
+                    else OoxmlReader(zip).read() ?: OdfReader(zip).read() ?: iWorkPreview(zip)
+                }
+                starts(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1) -> LegacyOffice.read(file)
+                starts(0x7B, 0x5C, 0x72, 0x74, 0x66) || starts(0xEF, 0xBB, 0xBF, 0x7B, 0x5C, 0x72, 0x74, 0x66) -> Rtf.parse(readLimited(file))
+                kind == "csv" -> Csv.parse(readLimited(file), name)
                 else -> null
             }
         }.getOrNull()
@@ -512,30 +525,8 @@ internal class OoxmlReader(private val zip: Zip) {
         val custom = styles.child("numFmts")?.children()?.associate { (it.attr("numFmtId") ?: "") to (it.attr("formatCode") ?: "") } ?: emptyMap()
         return styles.child("cellXfs")?.children()?.filter { it.local == "xf" }?.map { xf ->
             val id = xf.attr("numFmtId")?.toIntOrNull() ?: 0
-            val code = custom[id.toString()]
-            when {
-                id in 14..17 -> CellFormat.date
-                id in 18..21 || id in 45..47 -> CellFormat.time
-                id == 22 -> CellFormat.dateTime
-                id == 9 || id == 10 -> CellFormat.percent
-                code != null -> formatOf(code)
-                else -> CellFormat.general
-            }
+            cellFormat(id, custom[id.toString()])
         } ?: emptyList()
-    }
-
-    private fun formatOf(code: String): CellFormat {
-        // Senza le parti tra virgolette, i colori e i caratteri con la barra davanti.
-        val clean = code.replace(Regex("\"[^\"]*\""), "").replace(Regex("\\[[^]]*]"), "").replace(Regex("\\\\."), "").lowercase()
-        val date = clean.contains('y') || clean.contains('d') || (clean.contains('m') && !clean.contains('h') && !clean.contains('s'))
-        val time = clean.contains('h') || clean.contains('s')
-        return when {
-            clean.contains('%') -> CellFormat.percent
-            date && time -> CellFormat.dateTime
-            date -> CellFormat.date
-            time -> CellFormat.time
-            else -> CellFormat.general
-        }
     }
 
     private fun excelSheet(name: String, sheet: Element, shared: List<String>, formats: List<CellFormat>, date1904: Boolean): OfficeDocument.Sheet {
@@ -572,7 +563,7 @@ internal class OoxmlReader(private val zip: Zip) {
     }
 
     private fun excelValue(c: Element, shared: List<String>, formats: List<CellFormat>, date1904: Boolean): String {
-        val v = c.child("v")?.textContent
+        val v = c.child("v")?.textContent?.takeIf { it.isNotEmpty() }
         // Una formula mai calcolata (file scritti da programmi, non da Excel): la formula stessa.
         if (v == null && c.attr("t") != "inlineStr") return c.child("f")?.textContent?.takeIf { it.isNotBlank() }?.let { "=$it" } ?: ""
         return when (c.attr("t")) {
@@ -1245,6 +1236,30 @@ fun columnName(index: Int): String = letters(index + 1)
 
 /** Come si mostra il numero di una cella di Excel (dal formato del suo stile). */
 internal enum class CellFormat { general, date, time, dateTime, percent }
+
+/** Il tipo di un formato numerico di Excel (anche dei file .xls): i formati predefiniti per numero, gli altri dal codice. */
+internal fun cellFormat(id: Int, code: String?): CellFormat = when {
+    id in 14..17 -> CellFormat.date
+    id in 18..21 || id in 45..47 -> CellFormat.time
+    id == 22 -> CellFormat.dateTime
+    id == 9 || id == 10 -> CellFormat.percent
+    code != null -> formatOf(code)
+    else -> CellFormat.general
+}
+
+private fun formatOf(code: String): CellFormat {
+    // Senza le parti tra virgolette, i colori e i caratteri con la barra davanti.
+    val clean = code.replace(Regex("\"[^\"]*\""), "").replace(Regex("\\[[^]]*]"), "").replace(Regex("\\\\."), "").lowercase()
+    val date = clean.contains('y') || clean.contains('d') || (clean.contains('m') && !clean.contains('h') && !clean.contains('s'))
+    val time = clean.contains('h') || clean.contains('s')
+    return when {
+        clean.contains('%') -> CellFormat.percent
+        date && time -> CellFormat.dateTime
+        date -> CellFormat.date
+        time -> CellFormat.time
+        else -> CellFormat.general
+    }
+}
 
 /** Un numero di Excel come lo mostrerebbe un foglio in italiano (date dal numero seriale). */
 internal fun excelNumber(value: Double, kind: CellFormat, date1904: Boolean): String {

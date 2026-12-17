@@ -13,7 +13,8 @@ import java.util.zip.ZipOutputStream
 /**
  * Anteprima dei documenti d'ufficio (4.1.2): Word, Excel, PowerPoint, OpenDocument, RTF e CSV. I file
  * sono scritti qui a mano, ridotti all'osso ma con la stessa struttura di quelli di Office e LibreOffice
- * (anche gli elenchi che stanno nello stile del paragrafo, come "Elenco puntato" di Word).
+ * (anche gli elenchi che stanno nello stile del paragrafo, come "Elenco puntato" di Word). I file di
+ * Office 97-2003 sono in [LegacyOfficeTest].
  */
 class OfficeDocumentTest {
     private val files = ArrayList<File>()
@@ -56,7 +57,9 @@ class OfficeDocumentTest {
         assertTrue(OfficeDocument.supports("lettera.rtf", "application/rtf"))
         assertTrue(OfficeDocument.supports("tema.pages", ""))
         assertFalse(OfficeDocument.supports("foto.jpg", "image/jpeg"))
-        assertFalse(OfficeDocument.supports("vecchio.doc", "application/msword"))
+        assertTrue(OfficeDocument.supports("vecchio.doc", "application/msword"))
+        assertTrue(OfficeDocument.supports("file", "application/vnd.ms-excel"))
+        assertTrue(OfficeDocument.supports("lezione.PPT", ""))
         assertFalse(OfficeDocument.supports("note.txt", "text/plain"))
     }
 
