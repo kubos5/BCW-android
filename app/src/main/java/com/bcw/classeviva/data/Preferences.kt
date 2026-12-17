@@ -40,8 +40,12 @@ const val DEFAULT_ACCENT = "#a23e2f"
 class Preferences(private val store: SharedPreferences) {
     companion object {
         private const val KEY = "bcw.preferences"
+        /** Aggiornamenti dei valori di serie già fatti su questo dispositivo (vedi `markDefaultsUpdate`). */
+        private const val DEFAULTS_KEY = "bcw.preferences.defaultsUpdates"
         val defaults: Map<String, JsonElement> = mapOf(
-            "averageMode" to JsonPrimitive("allGrades"),
+            // Dalla 4.1.2 la media delle medie è il calcolo di serie (richiesta dell'utente): chi aveva
+            // ancora quello vecchio di serie passa al nuovo una volta sola (`averageModeDefaults412`).
+            "averageMode" to JsonPrimitive("subjectAverages"),
             "weightedAverage" to JsonPrimitive(false),
             "targetAverage" to JsonPrimitive(7),
             "useLock" to JsonPrimitive(false),
@@ -98,9 +102,26 @@ class Preferences(private val store: SharedPreferences) {
     var onChange: (() -> Unit)? = null
 
     init {
-        val stored = (parseJson(store.getString(KEY, null) ?: "{}") as? JsonObject) ?: JsonObject(emptyMap())
+        val text = store.getString(KEY, null)
+        val stored = (parseJson(text ?: "{}") as? JsonObject) ?: JsonObject(emptyMap())
         values = defaults + stored - obsoleteKeys
-        if (obsoleteKeys.any { it in stored }) persist()
+        var changed = obsoleteKeys.any { it in stored }
+        // Valori di serie cambiati (come `testRuleDefaults41` dell'orario): una volta sola per
+        // dispositivo, chi aveva ancora il valore di serie vecchio riceve quello nuovo. Le scelte
+        // fatte dopo restano. La sincronizzazione lo vede come una modifica fatta qui.
+        if (markDefaultsUpdate("averageModeDefaults412") && text != null && (stored["averageMode"] as? JsonPrimitive)?.content == "allGrades") {
+            values = values + ("averageMode" to JsonPrimitive("subjectAverages"))
+            changed = true
+        }
+        if (changed) persist()
+    }
+
+    /** `true` la prima volta per questo dispositivo; poi l'aggiornamento resta segnato in `DEFAULTS_KEY`. */
+    private fun markDefaultsUpdate(name: String): Boolean {
+        val done = store.getStringSet(DEFAULTS_KEY, null) ?: emptySet()
+        if (name in done) return false
+        store.edit().putStringSet(DEFAULTS_KEY, done + name).apply()
+        return true
     }
 
     operator fun get(key: String): JsonElement? = values[key]
@@ -144,7 +165,7 @@ class Preferences(private val store: SharedPreferences) {
 
     // MARK: Valori
 
-    val averageMode: AverageMode get() = runCatching { AverageMode.valueOf(string("averageMode")) }.getOrDefault(AverageMode.allGrades)
+    val averageMode: AverageMode get() = runCatching { AverageMode.valueOf(string("averageMode")) }.getOrDefault(AverageMode.subjectAverages)
     val weightedAverage: Boolean get() = bool("weightedAverage")
     val targetAverage: Double get() = double("targetAverage")
     val dashboardMode: DashboardMode get() = runCatching { DashboardMode.valueOf(string("dashboardMode")) }.getOrDefault(DashboardMode.list)

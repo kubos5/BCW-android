@@ -59,16 +59,29 @@ class GradeBook(
             SubjectSummary(id, list.firstOrNull()?.subjectName ?: "Materia", list.sortedByDescending { it.date }, average(list, weighted))
         }.sortedWith { a, b -> byName(a.name, b.name) }
 
-    /** Andamento della media nel tempo: un punto per giorno (la media a fine giornata). */
+    /**
+     * Andamento della media nel tempo: un punto per giorno (la media a fine giornata). Senza una
+     * materia segue il modo di calcolo scelto: con la media delle medie ogni punto è la media delle
+     * medie delle materie con i voti fino a quel giorno, come il numero grande dei Voti.
+     */
     fun runningAverage(subjectId: Long? = null, period: Int? = null): List<TrendPoint> {
         var list = gradesIn(period).filter { it.countsTowardAverage }
         if (subjectId != null) list = list.filter { it.subjectId == subjectId }
         list = list.sortedBy { it.date }
+        val bySubject = subjectId == null && mode == AverageMode.subjectAverages
         val points = mutableListOf<TrendPoint>()
         val running = mutableListOf<Grade>()
+        val perSubject = LinkedHashMap<Long, MutableList<Grade>>()
+        val subjectAverages = HashMap<Long, Double>()
         for (g in list) {
-            running += g
-            val avg = average(running, weighted) ?: continue
+            val avg = if (bySubject) {
+                val grades = perSubject.getOrPut(g.subjectId) { mutableListOf() }.apply { add(g) }
+                average(grades, weighted)?.let { subjectAverages[g.subjectId] = it }
+                if (subjectAverages.isEmpty()) null else subjectAverages.values.sum() / subjectAverages.size
+            } else {
+                running += g
+                average(running, weighted)
+            } ?: continue
             if (points.isNotEmpty() && points.last().date == g.date) points[points.size - 1] = TrendPoint(g.date, avg)
             else points += TrendPoint(g.date, avg)
         }
