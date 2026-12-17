@@ -53,6 +53,7 @@ import com.bcw.classeviva.ui.components.Chevron
 import com.bcw.classeviva.ui.components.ChipFlow
 import com.bcw.classeviva.ui.components.ChipRow
 import com.bcw.classeviva.ui.components.Collapsible
+import com.bcw.classeviva.ui.components.FittingText
 import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.DetailRow
 import com.bcw.classeviva.ui.components.EmptyState
@@ -259,8 +260,13 @@ private fun TrendHeader(points: List<TrendPoint>, delta: Double, selection: Tren
             Text("Andamento della media", style = Theme.type.style(14, 600), color = Theme.scheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(GradeFormat.average(shown.value), style = Theme.type.numeral(34), color = Theme.scheme.onSurface)
-                Text(if (index == null) "ultimo voto" else Fmt.longDay(shown.date), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 6.dp))
+                // Sempre su una riga (4.1.2): se il giorno per intero non entra se ne usa una forma più
+                // corta, così trascinando il grafico non scende.
+                val day = shown.date
+                FittingText(
+                    if (index == null) listOf("ultimo voto") else listOf(Fmt.longDay(day), "${Fmt.weekdayShort(day)} ${Fmt.dayMonth(day)}", "${Fmt.weekdayShort(day)} ${Fmt.shortDay(day)}", Fmt.shortDay(day)),
+                    Theme.type.style(13), Theme.scheme.onSurfaceVariant, Modifier.weight(1f).padding(bottom = 6.dp),
+                )
             }
         }
         StatusChip("${if (delta >= 0) "+" else "−"}${GradeFormat.average(kotlin.math.abs(delta))}", if (delta >= 0) "trendingUp" else "trendingDown", if (delta >= 0) Tone.good else Tone.poor)

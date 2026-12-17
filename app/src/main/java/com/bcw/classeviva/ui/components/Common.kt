@@ -158,3 +158,24 @@ fun DatePickerSheet(
         DatePicker(state = state)
     }
 }
+
+/**
+ * Una riga sola che non va mai a capo, così l'altezza non cambia: il primo testo che entra nella
+ * larghezza disponibile, dal più lungo al più corto; se non ne entra nessuno, l'ultimo con i puntini.
+ * Serve dove il testo cambia mentre si trascina (il giorno sopra il grafico della media): con
+ * schermi stretti o caratteri grandi una seconda riga spostava tutto in basso.
+ */
+@Composable
+fun FittingText(
+    candidates: List<String>,
+    style: androidx.compose.ui.text.TextStyle,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val max = constraints.maxWidth
+        val text = candidates.firstOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= max } ?: candidates.lastOrNull() ?: ""
+        Text(text, style = style, color = color, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
