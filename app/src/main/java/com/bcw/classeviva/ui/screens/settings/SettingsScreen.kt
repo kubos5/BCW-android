@@ -543,8 +543,13 @@ private fun GradesPane() {
 @Composable
 private fun DashboardPane() {
     val p = LocalModel.current.preferences
-    ListGroup(header = "Dashboard", footer = "La vista Lista mostra in alto la settimana, la vista Calendario il mese intero. \"Nei prossimi giorni\" c'è nella vista Lista. Il titolo abbreviato mostra la data in forma breve (es. \"Gio 1 ott\"); in automatico si rimpicciolisce solo se il nome completo non entra.") {
-        item { ListRow("Vista", trailing = { SelectButton(DashboardMode.entries.map { it to it.title }, p.dashboardMode, { p.set("dashboardMode", it.name) }) }) }
+    val desktop = com.bcw.classeviva.ui.shell.LocalShell.current.wide
+    ListGroup(header = "Dashboard", footer = "La vista Lista mostra in alto la settimana, la vista Calendario il mese intero. Il layout mobile è quello degli schermi stretti, con la barra in basso; il layout desktop quello degli schermi larghi, con la barra di lato (tablet, telefono in orizzontale). \"Nei prossimi giorni\" c'è nella vista Lista. Il titolo abbreviato mostra la data in forma breve (es. \"Gio 1 ott\"); in automatico si rimpicciolisce solo se il nome completo non entra.") {
+        // Una vista per layout (4.1.2), sincronizzate a parte: "In uso" dice quale si vede ora.
+        for (d in listOf(false, true)) item(if (d) "viewDesktop" else "viewMobile") {
+            ListRow(if (d) "Vista nel layout desktop" else "Vista nel layout mobile", subtitle = if (d == desktop) "In uso ora" else null,
+                trailing = { SelectButton(DashboardMode.entries.map { it to it.title }, p.dashboardMode(d), { p.set(p.dashboardModeKey(d), it.name) }) })
+        }
         item { ToggleRow("Mostra \"Nei prossimi giorni\"", p.showUpcomingDays, { p.set("showUpcomingDays", it) }) }
         item { ListRow("Abbrevia il titolo", trailing = { SelectButton(TitleAbbreviation.entries.map { it to it.title }, p.titleAbbreviation, { p.set("titleAbbreviation", it.name) }) }) }
     }

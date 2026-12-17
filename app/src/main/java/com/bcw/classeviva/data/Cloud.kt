@@ -230,7 +230,7 @@ enum class SyncCategory(val title: String, val subtitle: String, val icon: Strin
  * locali blocco, promemoria, notifiche, colori del sistema e aggiornamenti in corso.
  */
 val SYNCED_PREFERENCES = listOf(
-    "averageMode", "weightedAverage", "targetAverage", "dashboardMode", "hideCompletedHomework", "showUpcomingDays",
+    "averageMode", "weightedAverage", "targetAverage", "dashboardMode", "dashboardModeDesktop", "hideCompletedHomework", "showUpcomingDays",
     "completedHomework", "collapsedSections", "timetableMode", "timetableShowsTests", "timetableShowsNowCard",
     "titleAbbreviation", "showsTimetableTab", "plusAvatarStyle", "absenceLimits",
     "appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText",
@@ -245,6 +245,7 @@ private val validators: Map<String, (JsonElement) -> Boolean> = mapOf(
     "weightedAverage" to isBool,
     "targetAverage" to { v -> (v as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.let { it in 1.0..10.0 } == true },
     "dashboardMode" to oneOf("list", "calendar"),
+    "dashboardModeDesktop" to oneOf("list", "calendar"),
     "hideCompletedHomework" to isBool,
     "showUpcomingDays" to isBool,
     "completedHomework" to { v -> v is JsonArray && v.all { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.longOrNull != null } },
@@ -273,6 +274,19 @@ private fun validSettings(values: Map<String, JsonElement>): Map<String, JsonEle
             put(key, if (key == "accentColor") JsonPrimitive((value as JsonPrimitive).content.lowercase()) else value)
         }
     }
+}
+
+/**
+ * Il documento del server come lo vede questa versione. Le impostazioni salvate solo da versioni
+ * precedenti alla 4.1.2 hanno una vista sola della Dashboard (`dashboardMode`): vale anche per il
+ * layout desktop finché un dispositivo aggiornato non ne salva una a parte. Così non serve un
+ * server aggiornato e le versioni vecchie, che conservano le chiavi che non conoscono, continuano a
+ * cambiare solo la vista del layout mobile.
+ */
+internal fun upgradedSettings(data: JsonObject?): JsonObject? {
+    if (data == null || data.containsKey("dashboardModeDesktop")) return data
+    val legacy = data["dashboardMode"] ?: return data
+    return JsonObject(data + ("dashboardModeDesktop" to legacy))
 }
 
 private fun pick(values: Map<String, JsonElement>?, keys: Collection<String>): Map<String, JsonElement> =
@@ -491,10 +505,10 @@ class CloudSync(private val model: AppModel, private val prefs: SharedPreference
         var remoteVersion: Int
         if (fetchFirst) {
             val r = request("GET", "/sync/settings")
-            remoteData = r["data"] as? JsonObject
+            remoteData = upgradedSettings(r["data"] as? JsonObject)
             remoteVersion = (r["version"] as? JsonPrimitive)?.intOrNull ?: 0
         } else {
-            remoteData = settingsState.remote
+            remoteData = upgradedSettings(settingsState.remote)
             remoteVersion = settingsState.version
         }
         repeat(3) {
@@ -529,7 +543,7 @@ class CloudSync(private val model: AppModel, private val prefs: SharedPreference
                 return
             } catch (e: CloudError) {
                 if (e.code != "conflict") throw e
-                remoteData = e.document as? JsonObject
+                remoteData = upgradedSettings(e.document as? JsonObject)
                 remoteVersion = e.version ?: 0
             }
         }

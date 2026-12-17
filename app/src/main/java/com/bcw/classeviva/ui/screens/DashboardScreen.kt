@@ -229,7 +229,9 @@ private fun DashboardContent() {
     val haptics = LocalHapticFeedback.current
     val selection = rememberDaySelection { Dates.today().plusDays(1) }
     val swipe = rememberDaySwipeState()
-    val mode = prefs.dashboardMode
+    // Layout mobile e desktop (schermi larghi, con la barra laterale) hanno ognuno la sua vista (4.1.2).
+    val desktop = com.bcw.classeviva.ui.shell.LocalShell.current.wide
+    val mode = prefs.dashboardMode(desktop)
     val month = mode == DashboardMode.calendar
     var picking by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
@@ -278,7 +280,7 @@ private fun DashboardContent() {
                 onMenu = { menu = true },
                 menu = {
                     BCWMenu(menu, { menu = false }, buildList {
-                        for (m in DashboardMode.entries) add(MenuItem(m.title, m.icon, checked = mode == m) { prefs.set("dashboardMode", m.name) })
+                        for (m in DashboardMode.entries) add(MenuItem(m.title, m.icon, checked = mode == m) { prefs.set(prefs.dashboardModeKey(desktop), m.name) })
                         add(null)
                         add(MenuItem("Vai a oggi", "sun") { select(Dates.today()) })
                         // Lo stesso giorno nella scheda Orario (anche dalla vista Calendario); non c'è con la scheda nascosta.

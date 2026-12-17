@@ -758,7 +758,9 @@ private fun AppearancePage(onNext: () -> Unit) {
 private fun DashboardPage(onNext: () -> Unit) {
     val p = LocalModel.current.preferences
     val haptics = LocalHapticFeedback.current
-    val mode = p.dashboardMode
+    // La vista del layout in cui si sta facendo l'introduzione (come la shell: desktop da 600 dp).
+    val desktop = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    val mode = p.dashboardMode(desktop)
     StepPage(
         "Come vuoi la Dashboard?",
         "È la prima cosa che vedi: i prossimi compiti, le verifiche e gli eventi. Si cambia anche dopo, in Impostazioni › Dashboard.",
@@ -770,7 +772,7 @@ private fun DashboardPage(onNext: () -> Unit) {
                     PreviewChoice(
                         if (m == DashboardMode.list) "Lista" else "Calendario", if (m == DashboardMode.list) "Vista compatta" else "Vista estesa",
                         selected = mode == m, modifier = Modifier.weight(1f),
-                        onClick = { if (mode != m) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); p.set("dashboardMode", m.name) } },
+                        onClick = { if (mode != m) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); p.set(p.dashboardModeKey(desktop), m.name) } },
                     ) { DashboardPreview(m) }
                 }
             }

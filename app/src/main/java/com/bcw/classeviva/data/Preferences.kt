@@ -52,6 +52,10 @@ class Preferences(private val store: SharedPreferences) {
             "homeworkReminders" to JsonPrimitive(false),
             "reminderHour" to JsonPrimitive(18),
             "dashboardMode" to JsonPrimitive("list"),
+            // Dalla 4.1.2 (richiesta dell'utente): la vista della Dashboard nel layout desktop (schermi
+            // larghi, con la barra di navigazione laterale) si sceglie a parte; `dashboardMode` resta
+            // quella del layout mobile, così le versioni precedenti continuano a leggerla.
+            "dashboardModeDesktop" to JsonPrimitive("list"),
             "appearance" to JsonPrimitive("system"),
             "accentColor" to JsonPrimitive(DEFAULT_ACCENT),
             "colorStyle" to JsonPrimitive("tonalSpot"),
@@ -113,6 +117,14 @@ class Preferences(private val store: SharedPreferences) {
         val stored = (parseJson(text ?: "{}") as? JsonObject) ?: JsonObject(emptyMap())
         values = defaults + stored - obsoleteKeys
         var changed = obsoleteKeys.any { it in stored }
+        // Aggiornando alla 4.1.2 la vista del layout desktop parte da quella scelta finora, così un
+        // tablet resta com'era. Senza impostazioni salvate vale il valore di serie.
+        if (text != null && "dashboardModeDesktop" !in stored) {
+            (stored["dashboardMode"] as? JsonPrimitive)?.takeIf { it.isString && it.content in DashboardMode.entries.map(DashboardMode::name) }?.let {
+                values = values + ("dashboardModeDesktop" to it)
+                changed = true
+            }
+        }
         // Valori di serie cambiati (come `testRuleDefaults41` dell'orario): una volta sola per
         // dispositivo, chi aveva ancora il valore di serie vecchio riceve quello nuovo. Le scelte
         // fatte dopo restano. La sincronizzazione lo vede come una modifica fatta qui.
@@ -175,7 +187,15 @@ class Preferences(private val store: SharedPreferences) {
     val averageMode: AverageMode get() = runCatching { AverageMode.valueOf(string("averageMode")) }.getOrDefault(AverageMode.subjectAverages)
     val weightedAverage: Boolean get() = bool("weightedAverage")
     val targetAverage: Double get() = double("targetAverage")
-    val dashboardMode: DashboardMode get() = runCatching { DashboardMode.valueOf(string("dashboardMode")) }.getOrDefault(DashboardMode.list)
+    /** Vista della Dashboard nel layout mobile (`dashboardMode`, quella di sempre). */
+    val dashboardMode: DashboardMode get() = dashboardMode(desktop = false)
+
+    /** La chiave della vista della Dashboard nel layout desktop o in quello mobile. */
+    fun dashboardModeKey(desktop: Boolean): String = if (desktop) "dashboardModeDesktop" else "dashboardMode"
+
+    /** Vista della Dashboard nel layout desktop (schermi larghi, barra laterale) o mobile: si scelgono a parte. */
+    fun dashboardMode(desktop: Boolean): DashboardMode =
+        runCatching { DashboardMode.valueOf(string(dashboardModeKey(desktop))) }.getOrDefault(DashboardMode.list)
     val appearance: AppearanceMode get() = runCatching { AppearanceMode.valueOf(string("appearance")) }.getOrDefault(AppearanceMode.system)
     val titleAbbreviation: TitleAbbreviation get() = runCatching { TitleAbbreviation.valueOf(string("titleAbbreviation")) }.getOrDefault(TitleAbbreviation.automatic)
     val hideCompletedHomework: Boolean get() = bool("hideCompletedHomework")
