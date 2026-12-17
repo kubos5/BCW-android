@@ -39,6 +39,7 @@ object DebugOverrides {
     private const val MENU_VISIBLE = "debug.menuVisible"
     private const val PLUS = "debug.plus"
     private const val WIDGET_NOW_LESSON = "debug.widgetNowLesson"
+    private const val DEMO_PARENT = "debug.demoParent"
 
     private var store: SharedPreferences? = null
 
@@ -50,6 +51,9 @@ object DebugOverrides {
         menuVisibleState = prefs.getBoolean(MENU_VISIBLE, false)
         plusState = prefs.getString(PLUS, null)?.let { runCatching { PlusState.valueOf(it) }.getOrNull() } ?: PlusState.automatic
         widgetNowLessonState = prefs.getBoolean(WIDGET_NOW_LESSON, false)
+        demoParentState = prefs.getBoolean(DEMO_PARENT, false)
+        // Accende soltanto: il file `demo-parent` delle build di prova (letto da `AppModel`) resta valido.
+        if (demoParentState) DemoTransport.parentDemo = true
         nowMinute = null
         network = Network.normal
     }
@@ -57,6 +61,7 @@ object DebugOverrides {
     private var menuVisibleState by mutableStateOf(false)
     private var plusState by mutableStateOf(PlusState.automatic)
     private var widgetNowLessonState by mutableStateOf(false)
+    private var demoParentState by mutableStateOf(false)
 
     /**
      * La voce Debug nelle Impostazioni (richiesta dell'utente, 4.1): di serie nascosta. Si mostra da
@@ -105,6 +110,19 @@ object DebugOverrides {
         }
 
     /**
+     * La demo come account genitore (4.1.2, richiesta dell'utente), per provare le giustificazioni online
+     * di assenze, ritardi e uscite: tessera da genitore e assenze da giustificare. Resta salvata. Chi la
+     * cambia riapre la demo, se è aperta (`AppModel.restartDemo`).
+     */
+    var demoParent: Boolean
+        get() = demoParentState
+        set(value) {
+            demoParentState = value
+            DemoTransport.parentDemo = value
+            store?.edit()?.putBoolean(DEMO_PARENT, value)?.apply()
+        }
+
+    /**
      * L'orario fa come se fosse questo minuto del giorno (evento in corso, card "Adesso", linea dell'ora).
      * Solo finché l'app resta aperta; i widget veri usano l'ora vera.
      */
@@ -117,12 +135,13 @@ object DebugOverrides {
 
     /** Qualche prova è attiva (per l'avviso in cima al menu). */
     val isActive: Boolean
-        get() = plus != PlusState.automatic || widgetNowLesson || nowMinute != null || network != Network.normal
+        get() = plus != PlusState.automatic || widgetNowLesson || nowMinute != null || network != Network.normal || demoParent
 
-    /** Toglie tutte le prove. */
+    /** Toglie tutte le prove (la demo da genitore torna studente alla prossima apertura della demo). */
     fun reset() {
         plus = PlusState.automatic
         widgetNowLesson = false
+        if (demoParent) demoParent = false
         nowMinute = null
         network = Network.normal
     }

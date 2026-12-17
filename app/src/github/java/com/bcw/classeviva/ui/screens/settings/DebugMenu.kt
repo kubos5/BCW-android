@@ -61,7 +61,14 @@ fun LazyListScope.debugPane() {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
             if (DebugOverrides.isActive) {
                 ListGroup(footer = "Alcune prove sono attive: l'app non si comporta come al solito.") {
-                    item { ButtonRow("Togli tutte le prove", "x", { DebugOverrides.reset() }) }
+                    item {
+                        val model = LocalModel.current
+                        ButtonRow("Togli tutte le prove", "x", {
+                            val parent = DebugOverrides.demoParent
+                            DebugOverrides.reset()
+                            if (parent) model.restartDemo()
+                        })
+                    }
                 }
             }
             PlusSection()
@@ -70,6 +77,7 @@ fun LazyListScope.debugPane() {
     block("debug-screens") { ScreensSection() }
     block("debug-interface") { InterfaceSection() }
     block("debug-network") { NetworkSection() }
+    block("debug-demo") { DemoSection() }
     block("debug-widgets") { WidgetsSection() }
     block("debug-live") { LiveSection() }
     block("debug-notifications") { NotificationsSection() }
@@ -198,6 +206,29 @@ private fun NetworkSection() {
             }
             ValueRow("Compiti da", route, icon = "listUnchecked")
         }
+    }
+}
+
+// MARK: - Demo
+
+/**
+ * La demo come account genitore (4.1.2, richiesta dell'utente; prima solo con il file `demo-parent`):
+ * nelle Assenze compaiono le giustificazioni online di assenze, ritardi e uscite.
+ */
+@Composable
+private fun DemoSection() {
+    val model = LocalModel.current
+    ListGroup(
+        header = "Demo",
+        footer = "Con l'account genitore la demo ha la tessera di un genitore e nelle Assenze si possono giustificare assenze, ritardi e uscite. Cambiandolo la demo si riapre. Le giustificazioni restano nella demo: non arriva niente a Classeviva.",
+    ) {
+        item {
+            ToggleRow("Demo come account genitore", DebugOverrides.demoParent, { on ->
+                DebugOverrides.demoParent = on
+                model.restartDemo()
+            }, icon = "users", subtitle = if (DebugOverrides.demoParent) "Account genitore" else "Account studente")
+        }
+        if (!model.isDemo) item { ButtonRow("Apri la demo", "school", { model.startDemo() }) }
     }
 }
 

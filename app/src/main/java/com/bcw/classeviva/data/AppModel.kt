@@ -413,6 +413,19 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         hooks?.dataChanged()
     }
 
+    /**
+     * Riapre la demo da capo (menu di debug, demo come account genitore): i dati salvati della demo si
+     * cancellano, così la tessera e le assenze arrivano di nuovo dal server finto. L'orario resta.
+     */
+    fun restartDemo() {
+        if (!isDemo) return
+        changeSession {
+            resetData()
+            DiskCache.remove("demo")
+            beginDemo()
+        }
+    }
+
     /** Chiude la demo e cancella i suoi dati (cache e orario). */
     private fun leaveDemo() {
         resetData()
