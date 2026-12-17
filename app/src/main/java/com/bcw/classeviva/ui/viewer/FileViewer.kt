@@ -59,7 +59,8 @@ import java.io.File
 
 /**
  * Anteprima dei file (come Quick Look nell'app iOS e `js/viewer.js` sul web): immagini e PDF con lo
- * zoom, testo; per il resto "Apri con…". Sempre: condividi e apri con un'altra app.
+ * zoom, testo, documenti di Office, OpenDocument, RTF, CSV e iWork (`OfficeContent`, 4.1.2); per il
+ * resto "Apri con…". Sempre: condividi e apri con un'altra app.
  */
 @Composable
 fun FileViewer(file: ViewerFile, onDismiss: () -> Unit) {
@@ -76,6 +77,7 @@ fun FileViewer(file: ViewerFile, onDismiss: () -> Unit) {
                 when {
                     file.type.startsWith("image/") -> ImageContent(file.file)
                     file.type == "application/pdf" || file.name.endsWith(".pdf", true) -> PdfContent(file.file)
+                    OfficeDocument.supports(file.name, file.type) -> OfficeContent(file)
                     file.type.startsWith("text/") -> TextContent(file.file)
                     else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         EmptyState("Anteprima non disponibile", "file", "Apri il file con un'altra app.") {
@@ -89,7 +91,7 @@ fun FileViewer(file: ViewerFile, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun Zoomable(content: @Composable (Modifier) -> Unit) {
+internal fun Zoomable(content: @Composable (Modifier) -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val state = rememberTransformableState { _, zoom, pan, _ ->
@@ -126,7 +128,7 @@ private fun ImageContent(file: File) {
 }
 
 @Composable
-private fun PdfContent(file: File) {
+internal fun PdfContent(file: File) {
     var pages by remember(file) { mutableStateOf<List<Bitmap>?>(null) }
     var failed by remember(file) { mutableStateOf(false) }
     LaunchedEffect(file) {
