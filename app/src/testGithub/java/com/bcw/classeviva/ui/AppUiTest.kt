@@ -1099,6 +1099,8 @@ class AppUiTest : AppUiHarness() {
         click("Crea l'anteprima")
         waitForText("Anteprima dell'orario")
         click("Applica")
+        // L'orario generato si salva un attimo dopo: con tutte le prove insieme può non esserci ancora.
+        waitFor("l'orario generato") { model.timetable.timetable.entries.any { !it.isBreak } }
         settle(1500)
         val found = mutableListOf<String>()
 
