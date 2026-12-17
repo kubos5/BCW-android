@@ -401,9 +401,10 @@ private fun GoalCalculator(list: List<Grade>, weighted: Boolean, collapsible: Bo
     Card(shape = shape) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val heading = @Composable {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Shaped("cookie9Sided", Theme.scheme.primaryContainer, 44.dp) { Icon("target", size = 22.dp, tint = Theme.scheme.onPrimaryContainer) }
-                    Column {
+                    // Il testo prende lo spazio libero, così il chevron sta sul bordo destro come in "E se prendessi…".
+                    Column(Modifier.weight(1f)) {
                         Text("Obiettivo", style = Theme.type.style(16, 600), color = Theme.scheme.onSurface)
                         if (!collapsible || open) Text("Quanto ti serve per arrivarci", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
                         else summary()?.let { Text(it, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant) }
