@@ -496,7 +496,9 @@ private fun UpcomingDays(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         DateBadge(day, highlighted = events.any { it.kind == AgendaKind.test }, today = Dates.isToday(day),
                             modifier = Modifier.clip(RoundedCornerShape(Theme.radii.l)).clickable { onSelect(day) })
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // Lo spazio sopra le voci sta dentro a `Collapsible`: con `spacedBy` restava fino alla fine
+                        // della chiusura e poi spariva di colpo (come nella card "Obiettivo").
+                        Column(Modifier.weight(1f)) {
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(Theme.radii.m)).clickable {
                                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -511,6 +513,7 @@ private fun UpcomingDays(
                                 Chevron(closed)
                             }
                             Collapsible(!closed) {
+                                Spacer(Modifier.height(6.dp))
                                 ListGroup { for (e in sorted) item(e.id) { AgendaCell(e, expanded, onExpandedChange, scope = "up") } }
                             }
                         }
