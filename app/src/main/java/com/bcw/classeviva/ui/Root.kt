@@ -180,7 +180,9 @@ private fun ThemeReveal(ui: UiController, content: @Composable BoxScope.() -> Un
         ui.revealer = { point, change ->
             if (reduced || snapshot != null) change()
             else scope.launch {
-                val image = runCatching { layer.toImageBitmap() }.getOrNull()
+                // Se la foto non riesce (succede dove la GPU non si può rileggere, come in alcuni
+                // emulatori) Android dà un'immagine senza bitmap: allora il cambio è immediato.
+                val image = runCatching { layer.toImageBitmap().takeIf { it.width > 0 && it.height > 0 } }.getOrNull()
                 if (image == null) {
                     change()
                     return@launch
