@@ -399,7 +399,10 @@ private fun GoalCalculator(list: List<Grade>, weighted: Boolean, collapsible: Bo
         else -> "Per ${GradeFormat.short(target)} ti serve almeno ${GradeFormat.average(needed)}"
     }
     Card(shape = shape) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Niente spaziatura nella colonna: lo spazio tra intestazione e modulo sta dentro a `Collapsible`
+        // (come in "E se prendessi…"). Con `spacedBy` lo spazio restava finché la sezione si chiudeva e
+        // spariva tutto insieme alla fine, quindi la card si chiudeva con uno scatto.
+        Column {
             val heading = @Composable {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Shaped("cookie9Sided", Theme.scheme.primaryContainer, 44.dp) { Icon("target", size = 22.dp, tint = Theme.scheme.onPrimaryContainer) }
@@ -420,7 +423,7 @@ private fun GoalCalculator(list: List<Grade>, weighted: Boolean, collapsible: Bo
                 content = { heading() },
             ) else heading()
             Collapsible(!collapsible || open) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Media desiderata", style = Theme.type.style(15), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f))
                         Stepper(GradeFormat.short(target), { prefs.set("targetAverage", maxOf(4.0, target - 0.25)) }, { prefs.set("targetAverage", minOf(10.0, target + 0.25)) }, target > 4, target < 10)

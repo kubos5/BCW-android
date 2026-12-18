@@ -1254,6 +1254,69 @@ class AppUiTest : AppUiHarness() {
     }
 
     /**
+     * "Obiettivo" nella pagina di una materia (4.1.2): aprendosi e chiudendosi la card cambia altezza
+     * con la molla fino in fondo, senza scatti. Prima lo spazio tra intestazione e modulo (`spacedBy`
+     * della colonna) restava finché `Collapsible` non toglieva il contenuto e poi spariva in un solo
+     * fotogramma: la card si chiudeva con uno scatto di 14 dp. Si segue, fotogramma per fotogramma,
+     * il titolo della card collegata sotto ("E se prendessi…").
+     */
+    @Test
+    fun goalCardCollapse() {
+        startDemo()
+        rule.onNode(hasText("Voti") and hasClickAction()).performClick()
+        settle()
+        scrollTo(hasText("Materie") and hasClickAction(), "«Materie»")
+        rule.onNode(hasText("Materie") and hasClickAction()).performClick()
+        settle()
+        val subject = model.grades.minByOrNull { it.subjectName }!!.subjectName
+        scrollTo(hasClickAction() and hasText(subject, substring = true, ignoreCase = true), "la materia $subject")
+        val subjectCell = rule.onAllNodes(hasClickAction() and hasText(subject, substring = true, ignoreCase = true))
+            .fetchSemanticsNodes().first { it.layoutInfo.isPlaced }.id
+        rule.onNode(SemanticsMatcher("materia") { it.id == subjectCell }).performClick()
+        waitForText("Obiettivo")
+        settle()
+        scrollTo("Obiettivo")
+        val density = rule.activity.resources.displayMetrics.density
+        // "E se prendessi…" c'è anche nei Voti, sotto la pagina della materia: conta quello della stessa lista di "Obiettivo".
+        fun listId(node: androidx.compose.ui.semantics.SemanticsNode): Int? {
+            var parent = node.parent
+            while (parent != null) {
+                if (androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex in parent.config) return parent.id
+                parent = parent.parent
+            }
+            return null
+        }
+        val list = listId(rule.onNodeWithText("Obiettivo").fetchSemanticsNode())
+        fun below() = rule.onAllNodesWithText("E se prendessi…").fetchSemanticsNodes()
+            .first { it.layoutInfo.isPlaced && listId(it) == list }.boundsInRoot.top
+        /** Posizioni del titolo sotto dopo un tocco su "Obiettivo", un fotogramma (16 ms) alla volta. */
+        fun toggle(): List<Float> {
+            val tops = mutableListOf(below())
+            rule.onNodeWithText("Obiettivo").performClick()
+            repeat(90) {
+                rule.mainClock.advanceTimeBy(16)
+                tops += below()
+            }
+            return tops
+        }
+        fun dp(px: Float) = "%.1f".format(px / density)
+        val closed = below()
+        val opening = toggle()
+        shot("grades-goal-open")
+        val open = opening.last()
+        check(open - closed > 60 * density) { "«Obiettivo» non si è aperta (${dp(open - closed)} dp)" }
+        val closing = toggle()
+        shot("grades-goal-closed")
+        val steps = closing.zipWithNext { a, b -> b - a }.filter { kotlin.math.abs(it) >= 1f }
+        println("Obiettivo, chiusura (dp per fotogramma): " + steps.joinToString(" ") { dp(it) })
+        check(kotlin.math.abs(closing.last() - closed) < 1f) { "Chiusa, la card non torna all'altezza di prima (${dp(closing.last() - closed)} dp)" }
+        // Una molla che si ferma fa passi sempre più piccoli: un ultimo passo grande è uno scatto.
+        check(kotlin.math.abs(steps.last()) < 2 * density) { "La card si chiude con uno scatto di ${dp(-steps.last())} dp nell'ultimo fotogramma" }
+        val openSteps = opening.zipWithNext { a, b -> b - a }.filter { kotlin.math.abs(it) >= 1f }
+        check(kotlin.math.abs(openSteps.last()) < 2 * density) { "La card si apre con uno scatto di ${dp(openSteps.last())} dp nell'ultimo fotogramma" }
+    }
+
+    /**
      * Barre e anelli ondulati (`WaveRamp`, iOS 4.1): dritti finché la parte piena è più corta di una
      * lunghezza d'onda, poi l'onda cresce fino a 1,5 lunghezze d'onda; ondulati anche pieni.
      */
