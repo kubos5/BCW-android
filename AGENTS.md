@@ -285,7 +285,7 @@ Per ogni modifica da portare:
 3. Se l'elenco delle funzioni nel README cambia, aggiornalo.
 4. Se hai cambiato qualcosa di questo file (mappa dei percorsi, procedura), aggiornalo nella stessa PR.
 5. Apri la pull request verso `main` (sezione 8).
-6. Dopo l'unione, crea il tag `vX.Y.Z` e la release su GitHub come nelle altre repo: le note di rilascio che l'app mostra vengono da lì, in tutte e due le build. I due APK (`BCW_vX.Y.Z.apk` e `BCW_vX.Y.Z.PLAYSTORE.apk`) li compila e li allega il workflow `.github/workflows/release.yml`, firmati con la chiave fissa (`docs/firma.md`).
+6. Dopo l'unione, crea il tag `vX.Y.Z` e la release su GitHub come nelle altre repo: le note di rilascio che l'app mostra vengono da lì, in tutte e due le build. I due APK (`BCW_vX.Y.Z.apk` e `BCW_vX.Y.Z_PLAYSTORE.apk`) li compila e li allega il workflow `.github/workflows/release.yml`, firmati con la chiave fissa (`docs/firma.md`).
 
 ### Cose da ignorare quando si legge il diff di iOS
 
