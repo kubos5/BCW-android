@@ -57,7 +57,7 @@ android {
             dimension = "store"
             buildConfigField("boolean", "PLAY_STORE", "true")
             // Per la Play Console serve la chiave di caricamento. Senza, quella delle release di GitHub (per l'APK
-            // `BCW_v….PLAYSTORE.apk` che il workflow allega) o quella di debug, per provare la build sul telefono.
+            // `BCW_v…_PLAYSTORE.apk` che il workflow allega) o quella di debug, per provare la build sul telefono.
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.findByName("github")
                 ?: signingConfigs.getByName("debug")
         }

@@ -23,7 +23,7 @@ La chiave del Play Store è un'altra cosa: lì la firma definitiva la mette Goog
 
 ## Le release, con il workflow
 
-`.github/workflows/release.yml` (Actions › APK della release) parte quando si pubblica una release su GitHub. Compila la build GitHub e quella del Play Store firmate con la chiave fissa, controlla che `versionName` sia quella del tag e che il certificato sia quello qui sopra, e allega alla release `BCW_vX.Y.Z.apk` e `BCW_vX.Y.Z.PLAYSTORE.apk`. L'aggiornamento dentro all'app prende quello senza `PLAYSTORE`.
+`.github/workflows/release.yml` (Actions › APK della release) parte quando si pubblica una release su GitHub. Compila la build GitHub e quella del Play Store firmate con la chiave fissa, controlla che `versionName` sia quella del tag e che il certificato sia quello qui sopra, e allega alla release `BCW_vX.Y.Z.apk` e `BCW_vX.Y.Z_PLAYSTORE.apk`. L'aggiornamento dentro all'app prende quello senza `PLAYSTORE`.
 
 1. Aggiorna `versionName` e `versionCode` in `app/build.gradle.kts`, apri la pull request e uniscila.
 2. Pubblica la release: tag `vX.Y.Z` su `main`, titolo "BCW per Android vX.Y.Z", note di rilascio.

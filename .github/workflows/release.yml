@@ -1,5 +1,5 @@
 # APK delle release di GitHub. Quando si pubblica una release, compila la build GitHub e quella del Play Store
-# firmate con la chiave fissa (secret della repo) e le allega come BCW_vX.Y.Z.apk e BCW_vX.Y.Z.PLAYSTORE.apk.
+# firmate con la chiave fissa (secret della repo) e le allega come BCW_vX.Y.Z.apk e BCW_vX.Y.Z_PLAYSTORE.apk.
 # Per rifarli: Actions › APK della release › Run workflow, con il tag. Vedi docs/firma.md.
 name: APK della release
 
@@ -75,8 +75,8 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           version=${TAG#v}
           cp app/build/outputs/apk/github/release/app-github-release.apk "BCW_$TAG.apk"
-          cp app/build/outputs/apk/playStore/release/app-playStore-release.apk "BCW_$TAG.PLAYSTORE.apk"
-          for apk in "BCW_$TAG.apk" "BCW_$TAG.PLAYSTORE.apk"; do
+          cp app/build/outputs/apk/playStore/release/app-playStore-release.apk "BCW_${TAG}_PLAYSTORE.apk"
+          for apk in "BCW_$TAG.apk" "BCW_${TAG}_PLAYSTORE.apk"; do
             name=$("$tools/aapt2" dump badging "$apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
             if [ "$name" != "$version" ]; then
               echo "::error::$apk ha versionName $name, il tag è $TAG: aggiorna app/build.gradle.kts"
@@ -93,7 +93,7 @@ jobs:
       - name: Allega gli APK alla release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "BCW_$TAG.apk" "BCW_$TAG.PLAYSTORE.apk" --clobber -R "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" "BCW_$TAG.apk" "BCW_${TAG}_PLAYSTORE.apk" --clobber -R "$GITHUB_REPOSITORY"
 
       - name: Cancella la chiave
         if: always()
