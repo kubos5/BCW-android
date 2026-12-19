@@ -7,8 +7,6 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <!-- Aggiornamento dentro all'app: scarica la release di GitHub e chiede all'installer di sistema. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Apri con, condividi, calendario e schede personalizzate del browser. -->
     <queries>
@@ -110,8 +108,6 @@
 
         <receiver android:name=".platform.ReminderReceiver" android:exported="false" />
         <receiver android:name=".platform.LiveUpdateReceiver" android:exported="false" />
-        <!-- Risposta del PackageInstaller all'aggiornamento dentro all'app: apre la conferma di sistema. -->
-        <receiver android:name=".platform.InstallStatusReceiver" android:exported="false" />
         <receiver android:name=".platform.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

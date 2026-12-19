@@ -10,6 +10,8 @@ import android.os.Build
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -47,6 +49,7 @@ import com.bcw.classeviva.BuildConfig
 import com.bcw.classeviva.MainActivity
 import com.bcw.classeviva.R
 import com.bcw.classeviva.data.AppModel
+import com.bcw.classeviva.ui.theme.BCWColors
 import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.bcwColors
 import com.bcw.classeviva.util.Dates
@@ -55,6 +58,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -130,18 +134,31 @@ abstract class BCWWidget(val kind: WidgetKind, private val preview: WidgetPrevie
     override val sizeMode: SizeMode = SizeMode.Exact
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    /** Ciò che il widget disegna: i dati dell'app e il tema. */
+    private class Content(val settings: ThemeSettings, val light: BCWColors, val dark: BCWColors, val snapshot: WidgetSnapshot)
+
+    private suspend fun load(context: Context): Content {
         val model = Widgets.model(context)
         val settings = ThemeSettings.from(model.preferences)
         val light = bcwColors(context, settings, dark = false)
         val dark = bcwColors(context, settings, dark = true)
         // Lo stato dell'app si legge sul thread principale, come fa l'interfaccia.
-        val snapshot = preview?.snapshot ?: withContext(Dispatchers.Main) { WidgetSnapshot.from(model, light, dark) }
+        return Content(settings, light, dark, preview?.snapshot ?: withContext(Dispatchers.Main) { WidgetSnapshot.from(model, light, dark) })
+    }
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val loaded = Widgets.revision.value
+        val first = load(context)
         provideContent {
+            // Glance tiene viva la composizione per quasi un minuto e intanto non ripassa da qui: senza
+            // rileggere i dati a ogni aggiornamento, dopo l'acquisto di BCW+ il widget resterebbe bloccato.
+            val content by produceState(first) {
+                if (preview == null) Widgets.revision.collect { if (it != loaded) value = load(context) }
+            }
             val background = preview?.background ?: WidgetBackground.of(currentState<Preferences>()[Widgets.backgroundKey])
-            val palette = remember(background) { WidgetPalette(light, dark, background, settings) }
+            val palette = remember(background, content) { WidgetPalette(content.light, content.dark, background, content.settings) }
             CompositionLocalProvider(LocalPalette provides palette, LocalFrozen provides (preview?.frozen == true)) {
-                WidgetRoot(kind, snapshot)
+                WidgetRoot(kind, content.snapshot)
             }
         }
     }
@@ -242,13 +259,22 @@ object Widgets {
     /** Lo sfondo scelto per un widget (stato di Glance del widget). */
     val backgroundKey = stringPreferencesKey("background")
 
+    /** Cresce a ogni aggiornamento dei dati: i widget con la composizione ancora viva li rileggono. */
+    val revision = MutableStateFlow(0)
+
     /** Ridisegna tutti i widget aggiunti. */
     suspend fun updateAll(context: Context) {
-        for (kind in WidgetKind.entries) update(context, kind)
+        revision.value += 1
+        for (kind in WidgetKind.entries) redraw(context, kind)
     }
 
     /** Ridisegna i widget di un tipo, se ce ne sono. */
     suspend fun update(context: Context, kind: WidgetKind) {
+        revision.value += 1
+        redraw(context, kind)
+    }
+
+    private suspend fun redraw(context: Context, kind: WidgetKind) {
         if (count(context, kind) > 0) kind.widget().updateAll(context)
     }
 

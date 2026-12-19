@@ -12,6 +12,7 @@ import com.bcw.classeviva.BCWApplication
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.NewsKind
 import com.bcw.classeviva.data.Phase
+import com.bcw.classeviva.data.PlusStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -45,6 +46,8 @@ object BackgroundRefresh {
         withContext(Dispatchers.Main) {
             val model = app.model
             if (model.phase == Phase.signedIn && !model.isDemo) model.refreshAll()
+            // Un acquisto di BCW+ completato con l'app chiusa va confermato a Google entro tre giorni.
+            PlusStore.refresh()
         }
         LiveUpdates.refresh(context)
     }

@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.Phase
+import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ButtonRow
 import com.bcw.classeviva.ui.components.ListGroup
@@ -64,6 +65,7 @@ import com.bcw.classeviva.ui.nav.Navigator
 import com.bcw.classeviva.ui.screens.login.AddAccountSheet
 import com.bcw.classeviva.ui.screens.login.LoginScreen
 import com.bcw.classeviva.ui.screens.onboarding.OnboardingScreen
+import com.bcw.classeviva.ui.screens.plus.PlusPaywall
 import com.bcw.classeviva.ui.screens.settings.AccountsSection
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalNavigator
@@ -264,11 +266,13 @@ private fun Overlays() {
         )
     }
     ui.viewer?.let { FileViewer(it) { ui.viewer = null } }
-    // BCW+ (build del Play Store, per ora solo simulata dal menu di debug): dal banner delle Impostazioni,
-    // dalla scheda Orario, dall'introduzione e dai widget bloccati. Sopra anche all'introduzione.
-    if (com.bcw.classeviva.data.PlusStore.isPaywallPresented) {
-        com.bcw.classeviva.ui.screens.plus.PlusPaywall { com.bcw.classeviva.data.PlusStore.isPaywallPresented = false }
-    }
+    // BCW+ (build del Play Store): dal banner delle Impostazioni, dalla scheda Orario, dall'introduzione e
+    // dai widget bloccati. Sopra anche all'introduzione.
+    if (PlusStore.isPaywallPresented) PlusPaywall { PlusStore.isPaywallPresented = false }
+    // BCW+ arrivata da fuori (un codice, un pagamento approvato): il grazie appena niente lo copre, mai sopra
+    // l'introduzione, il blocco o un altro foglio.
+    val canThank = PlusStore.pendingThanks && model.phase != Phase.launching && !ui.isBlocked && !ui.hasOverlay
+    LaunchedEffect(canThank) { if (canThank) PlusStore.presentThanks() }
     val candidates = ui.linkCandidates
     if (candidates.isNotEmpty() && model.isCloud) {
         val one = candidates.size == 1
@@ -315,8 +319,8 @@ private fun OpenedTimetable(lock: LockState) {
             return@LaunchedEffect
         }
         // Senza BCW+ l'orario è bloccato (build del Play Store): al posto dell'importazione la schermata dell'acquisto.
-        if (!com.bcw.classeviva.data.PlusStore.isUnlocked) {
-            com.bcw.classeviva.data.PlusStore.presentPaywall()
+        if (!PlusStore.isUnlocked) {
+            PlusStore.presentPaywall()
             return@LaunchedEffect
         }
         scope.launch { com.bcw.classeviva.ui.screens.timetable.openClassTimetable(ui, context, uri) { request = it } }

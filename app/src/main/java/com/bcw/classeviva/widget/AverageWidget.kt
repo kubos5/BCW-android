@@ -307,7 +307,7 @@ private fun gradeDay(date: LocalDate, today: LocalDate): String {
 // MARK: - Senza BCW+
 
 /**
- * Nella build del Play Store senza BCW+ (simulata dal menu di debug), come `LockedWidgetView` di iOS:
+ * Nella build del Play Store senza BCW+, come `LockedWidgetView` di iOS:
  * al posto del contenuto solo una scritta che dice che i widget richiedono BCW+; un tocco apre la
  * schermata dell'acquisto (`bcw://plus`).
  */

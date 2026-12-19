@@ -1,5 +1,6 @@
 package com.bcw.classeviva.ui.screens.settings
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -51,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.bcw.classeviva.data.BuildVariant
-import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.PlusAvatarStyle
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.ui.components.ButtonRow
@@ -64,6 +64,7 @@ import com.bcw.classeviva.ui.components.ShapeNames
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.components.ToggleRow
 import com.bcw.classeviva.ui.icons.Icon
+import com.bcw.classeviva.ui.screens.plus.REDEEM_FAILED
 import com.bcw.classeviva.ui.screens.plus.drawSpinningShape
 import com.bcw.classeviva.ui.shell.rememberSpin
 import com.bcw.classeviva.ui.shell.LocalModel
@@ -72,16 +73,15 @@ import com.bcw.classeviva.ui.theme.Theme
 import kotlinx.coroutines.launch
 
 /** Gli stati del banner in cima alle Impostazioni. */
-private enum class BannerKind { buy, thanks, android }
+private enum class BannerKind { buy, thanks, github }
 
 /**
  * Banner in cima a Tu › Impostazioni (`PlusBanner` di iOS), in uno di tre stati:
  * - "Acquista BCW+" con il prezzo (build del Play Store senza acquisto): apre la schermata dell'acquisto e
  *   non si può nascondere;
  * - "Grazie per il supporto" con un cuore (una forma di Material nel colore del testo), dopo l'acquisto;
- * - "BCW per Android" (la build GitHub, tutto sbloccato: richiesta dell'utente).
- * Gli ultimi due si nascondono con la X e si rimostrano da Impostazioni › Generale. Oggi la build del Play
- * Store si vede solo con il menu di debug.
+ * - "Build GitHub" (tutto sbloccato).
+ * Gli ultimi due si nascondono con la X e si rimostrano da Impostazioni › Generale.
  */
 @Composable
 fun PlusBanner() {
@@ -102,7 +102,7 @@ fun PlusBanner() {
         when (state) {
             BannerKind.buy -> BuyBanner()
             BannerKind.thanks -> ThanksBanner()
-            BannerKind.android -> AndroidBanner()
+            BannerKind.github -> GithubBanner()
         }
     }
 }
@@ -112,7 +112,7 @@ private fun plusBannerKind(shows: Boolean): BannerKind? = when {
     BuildVariant.isPlayStore && !PlusStore.isPurchased -> BannerKind.buy
     !shows -> null
     BuildVariant.isPlayStore -> BannerKind.thanks
-    else -> BannerKind.android
+    else -> BannerKind.github
 }
 
 /** Il banner c'è (per decidere se dargli posto nelle Impostazioni). */
@@ -173,14 +173,14 @@ private fun ThanksBanner() {
 }
 
 @Composable
-private fun AndroidBanner() {
+private fun GithubBanner() {
     val model = LocalModel.current
     val ui = LocalUi.current
     val s = Theme.scheme
     val ink = s.onSecondaryContainer
     BannerCard(container = s.secondaryContainer, decoration = "clover8Leaf", decorationTint = s.secondary) {
-        Shaped("cookie12Sided", s.secondary, 52.dp) { Icon("android", size = 28.dp, tint = s.onSecondary) }
-        BannerText("BCW per Android", "Le funzioni BCW+ sono automaticamente sbloccate su Android", ink)
+        Shaped("cookie12Sided", s.secondary, 52.dp) { Icon("github", size = 26.dp, tint = s.onSecondary) }
+        BannerText("Build GitHub", "In questa build, tutte le funzioni sono sbloccate", ink)
         HideButton(ink) { hide(model.preferences, ui) }
     }
 }
@@ -269,6 +269,7 @@ private fun PlayStoreSection() {
     val ui = LocalUi.current
     val prefs = model.preferences
     val scope = rememberCoroutineScope()
+    val activity = LocalActivity.current
     val purchased = PlusStore.isPurchased
     ListGroup(
         header = "BCW+",
@@ -295,48 +296,19 @@ private fun PlayStoreSection() {
         item {
             ButtonRow("Ripristina acquisti", "refresh", {
                 scope.launch {
-                    val found = PlusStore.restore()
-                    ui.toast(if (found) "BCW+ è attiva" else "Nessun acquisto di BCW+ trovato su questo account Google")
+                    ui.toast(when (PlusStore.restore()) {
+                        PlusStore.RestoreResult.found -> "BCW+ è attiva"
+                        PlusStore.RestoreResult.notFound -> "Nessun acquisto di BCW+ trovato su questo account Google"
+                        PlusStore.RestoreResult.unavailable -> "Google Play non risponde: controlla la connessione e di aver fatto l'accesso nel Play Store"
+                    })
                 }
             }, enabled = !PlusStore.isRestoring)
         }
         // I codici si usano di rado (richiesta dell'utente, iOS 4.1), quindi in fondo.
         if (!purchased) item {
             ButtonRow("Riscatta un codice", "key", {
-                scope.launch { if (!PlusStore.redeemCode()) ui.toast("Per ora i codici di BCW+ si riscattano solo nella versione del Play Store") }
+                if (activity != null) scope.launch { if (!PlusStore.redeemCode(activity)) ui.toast(REDEEM_FAILED) }
             })
-        }
-    }
-}
-
-@Composable
-private fun GithubBuildSection() {
-    val model = LocalModel.current
-    val ui = LocalUi.current
-    val prefs = model.preferences
-    val scope = rememberCoroutineScope()
-    var checking by remember { androidx.compose.runtime.mutableStateOf(false) }
-    ListGroup(
-        header = "Build GitHub",
-        footer = "In questa build tutto è sbloccato, comprese le funzioni di BCW+. All'apertura BCW controlla su GitHub se c'è una versione più recente, che si installa dentro all'app.",
-    ) {
-        item { ToggleRow("Mostra il banner nelle Impostazioni", prefs.showsPlusBanner, { prefs.set("showsPlusBanner", it) }, icon = "android") }
-        item { ToggleRow("Avvisa delle nuove versioni", prefs.updateAlerts, { prefs.set("updateAlerts", it) }, icon = "systemUpdate") }
-        // Il menu di debug, di serie nascosto (richiesta dell'utente, iOS 4.1): la voce va in fondo alle Impostazioni.
-        item { ToggleRow("Mostra il menu di debug", DebugOverrides.menuVisible, { DebugOverrides.menuVisible = it }, icon = "tune", subtitle = "In fondo alle Impostazioni") }
-        item {
-            ButtonRow("Cerca aggiornamenti", "update", {
-                if (checking) return@ButtonRow
-                checking = true
-                scope.launch {
-                    val result = ui.updates.latestUpdate()
-                    checking = false
-                    result.fold(
-                        onSuccess = { release -> if (release == null) ui.toast("Hai già l'ultima versione di BCW") else ui.updateRelease = release },
-                        onFailure = { ui.toast("Non riesco a contattare GitHub: riprova più tardi") },
-                    )
-                }
-            }, enabled = !checking)
         }
     }
 }

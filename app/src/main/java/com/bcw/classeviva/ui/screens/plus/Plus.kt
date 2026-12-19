@@ -1,5 +1,6 @@
 package com.bcw.classeviva.ui.screens.plus
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -113,9 +114,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-// BCW+ (iOS 4.0 e 4.1: `PlusPaywallView`, `PlusViews`, `PlusAvatarRing` e `PlusEmblem`). Su Android non si
-// compra ancora: queste schermate si vedono solo dal menu di debug, che fa sembrare la build GitHub quella
-// del Play Store (richiesta dell'utente, 4.1), in attesa della versione del Play Store.
+// BCW+ (iOS 4.0 e 4.1: `PlusPaywallView`, `PlusViews`, `PlusAvatarRing` e `PlusEmblem`): si vede nella build
+// del Play Store, e in quella GitHub solo quando il menu di debug la fa sembrare quella del Play Store.
 
 // MARK: - Pezzi
 
@@ -158,6 +158,9 @@ private fun PlusFeatureRow(icon: String, shape: String, tint: Color, title: Stri
 
 // MARK: - Schermata di BCW+
 
+/** "Riscatta un codice" non si è aperto: il Play Store non c'è, o è la build GitHub. */
+const val REDEEM_FAILED = "I codici di BCW+ si riscattano nel Play Store, che qui non si apre."
+
 /** Margine della card in alto dal bordo del foglio, uguale in alto, a destra e a sinistra (come su iOS). */
 private val SHEET_INSET = 6.dp
 
@@ -197,8 +200,10 @@ fun PlusPaywall(onDismiss: () -> Unit) {
             ) { Icon("x", size = 22.dp, contentDescription = "Chiudi") }
         }
     }
-    // BCW+ arrivata da fuori mentre la schermata è aperta (un codice riscattato altrove).
-    LaunchedEffect(PlusStore.isPurchased) { if (PlusStore.isPurchased && !thanked && PlusStore.opensOnThanks) thanked = true }
+    // BCW+ arrivata da fuori mentre la schermata è aperta (un codice, un pagamento approvato). Dal menu di
+    // debug la schermata si apre anche con BCW+ già attiva: conta solo se cambia.
+    val purchasedBefore = remember { PlusStore.isPurchased }
+    LaunchedEffect(PlusStore.isPurchased) { if (PlusStore.isPurchased && !purchasedBefore) thanked = true }
     DisposableEffect(Unit) { onDispose { PlusStore.opensOnThanks = false } }
 }
 
@@ -206,6 +211,7 @@ fun PlusPaywall(onDismiss: () -> Unit) {
 @Composable
 private fun PlusOffer(onThanks: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val activity = LocalActivity.current
     val haptics = LocalHapticFeedback.current
     var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val reduced = Theme.reducedMotion
@@ -223,9 +229,11 @@ private fun PlusOffer(onThanks: () -> Unit) {
     fun buy() {
         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
         message = null
+        if (activity == null) return
         scope.launch {
-            when (val result = PlusStore.purchase()) {
+            when (val result = PlusStore.purchase(activity)) {
                 PlusStore.PurchaseResult.Purchased -> thank()
+                PlusStore.PurchaseResult.Pending -> message = "Acquisto in attesa di approvazione: BCW+ si attiverà da sola appena confermato." to false
                 PlusStore.PurchaseResult.Cancelled -> Unit
                 is PlusStore.PurchaseResult.Failed -> message = result.message to true
             }
@@ -310,7 +318,13 @@ private fun PlusOffer(onThanks: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                 TextButton(onClick = {
                     message = null
-                    scope.launch { if (PlusStore.restore()) thank() else message = "Nessun acquisto di BCW+ trovato su questo account Google." to true }
+                    scope.launch {
+                        when (PlusStore.restore()) {
+                            PlusStore.RestoreResult.found -> thank()
+                            PlusStore.RestoreResult.notFound -> message = "Nessun acquisto di BCW+ trovato su questo account Google." to true
+                            PlusStore.RestoreResult.unavailable -> message = "Google Play non risponde. Controlla la connessione e di aver fatto l'accesso nel Play Store." to true
+                        }
+                    }
                 }, enabled = !busy) {
                     if (PlusStore.isRestoring) CircularProgressIndicator(Modifier.padding(end = 6.dp).size(14.dp), strokeWidth = 2.dp)
                     Text("Ripristina acquisti")
@@ -318,7 +332,7 @@ private fun PlusOffer(onThanks: () -> Unit) {
                 // Discreto: si usa di rado (richiesta dell'utente, iOS 4.1).
                 TextButton(onClick = {
                     message = null
-                    scope.launch { if (!PlusStore.redeemCode()) message = "Per ora i codici di BCW+ si riscattano solo nella versione del Play Store." to true }
+                    if (activity != null) scope.launch { if (!PlusStore.redeemCode(activity)) message = REDEEM_FAILED to true }
                 }, enabled = !busy) { Text("Riscatta un codice") }
             }
         }
