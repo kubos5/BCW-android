@@ -13,6 +13,7 @@
 *.keystore
 *.jks
 /keystore.properties
+/github-signing.properties
 /app/release/
 /app/github/
 /app/playStore/

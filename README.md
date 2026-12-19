@@ -58,6 +58,8 @@ Da terminale:
 
 Per firmare e pubblicare la build del Play Store: [docs/play-store.md](docs/play-store.md).
 
+Per firmare gli APK delle release di GitHub, con la chiave fissa e il workflow che li allega: [docs/firma.md](docs/firma.md).
+
 **Requisiti:** Android 8.0 (API 26) o più; Live Updates da Android 16; per compilare JDK 17 e SDK 36.
 
 ### Prove
