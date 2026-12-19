@@ -37,7 +37,7 @@ Questa chiave firma solo ciò che si carica: la firma definitiva la mette Google
 ./gradlew :app:bundlePlayStoreRelease
 ```
 
-Il risultato è `app/build/outputs/bundle/playStoreRelease/app-playStore-release.aab`. Senza `keystore.properties` la build riesce lo stesso ma è firmata con la chiave di debug (Gradle lo dice), e la Play Console la rifiuta.
+Il risultato è `app/build/outputs/bundle/playStoreRelease/app-playStore-release.aab`. Senza `keystore.properties` la build riesce lo stesso ma è firmata con la chiave delle release di GitHub (`docs/firma.md`) o con quella di debug, che non vanno caricate.
 
 A ogni caricamento `versionCode` in `app/build.gradle.kts` deve crescere: `MAGGIORE*10000 + MINORE*100 + PATCH`. La 4.1.1 è 40101.
 
@@ -104,6 +104,6 @@ Da provare: acquisto riuscito, rifiutato e in attesa; riavvio senza rete; "Ripri
 
 Gli account sviluppatore personali creati dopo il 13 novembre 2023 devono fare un test chiuso con almeno 12 tester iscritti per 14 giorni di fila prima di chiedere l'accesso alla produzione ([requisiti](https://support.google.com/googleplay/android-developer/answer/14151465)). Quindi: Test interno, Test chiuso per due settimane, richiesta di accesso, Produzione.
 
-Dopo ogni versione pubblica anche la release su GitHub con il tag `vX.Y.Z` e l'APK della build GitHub (`./gradlew :app:assembleGithubRelease`): le note di rilascio che BCW mostra dopo un aggiornamento vengono da lì, in tutte e due le build.
+Dopo ogni versione pubblica anche la release su GitHub con il tag `vX.Y.Z`: le note di rilascio che BCW mostra dopo un aggiornamento vengono da lì, in tutte e due le build. I due APK li allega il workflow delle release (`docs/firma.md`).
 
-La build GitHub è firmata con la chiave di debug del computer che la compila: compilala sempre sullo stesso, altrimenti chi ha già BCW non riesce ad aggiornarla. Google sta anche introducendo la [verifica degli sviluppatori](https://developer.android.com/developer-verification/guides) per le app installate fuori dal Play Store (in quattro Paesi dal 30 settembre 2026, negli altri dal 2027): oltre alla chiave del Play Store andrà registrata quella della build GitHub.
+Dalla 4.1.1 la build GitHub è firmata con una chiave fissa (`docs/firma.md`), così chi ha già BCW riesce ad aggiornarla. Google sta anche introducendo la [verifica degli sviluppatori](https://developer.android.com/developer-verification/guides) per le app installate fuori dal Play Store (in quattro Paesi dal 30 settembre 2026, negli altri dal 2027): oltre alla chiave del Play Store andrà registrata quella della build GitHub.
