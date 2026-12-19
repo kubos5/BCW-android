@@ -82,9 +82,17 @@ jobs:
               echo "::error::$apk ha versionName $name, il tag è $TAG: aggiorna app/build.gradle.kts"
               exit 1
             fi
-            certificate=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            # Il formato cambia con la versione dei build-tools ("Signer #1 certificate…" fino alla 36, "V2 Signer:
+            # certificate…" dalla 37): conta ogni riga con il certificato, e devono dare tutte quello atteso.
+            if ! signers=$("$tools/apksigner" verify --print-certs "$apk"); then
+              echo "$signers"
+              echo "::error::$apk non supera la verifica della firma"
+              exit 1
+            fi
+            certificate=$(printf '%s\n' "$signers" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u | paste -sd ' ' -)
             if [ "$certificate" != "$CERTIFICATE_SHA256" ]; then
-              echo "::error::$apk è firmato con un'altra chiave ($certificate)"
+              echo "$signers"
+              echo "::error::$apk è firmato con un'altra chiave (${certificate:-nessun certificato letto})"
               exit 1
             fi
             echo "$apk: versione $name, firma $certificate"
