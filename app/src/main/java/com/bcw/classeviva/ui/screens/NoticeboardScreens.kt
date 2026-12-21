@@ -187,7 +187,9 @@ fun NoticeDetailScreen(id: Long) {
                 Eyebrow(notice.category, Theme.scheme.primary)
                 SelectionContainer { Text(detail?.title?.trim()?.ifEmpty { null } ?: notice.title, style = Theme.type.style(24, 500, rounded = true), color = Theme.scheme.onSurface) }
                 notice.publishedAt?.let { Text("Pubblicata ${Fmt.longDay(it.toLocalDate()).lowercase()} ${it.year}", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant) }
-                if (notice.validFrom != null && notice.validTo != null) Text("Valida dal ${Fmt.shortDay(notice.validFrom)} al ${Fmt.shortDayWithYear(notice.validTo)}", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
+                val validFrom = notice.validFrom
+                val validTo = notice.validTo
+                if (validFrom != null && validTo != null) Text("Valida dal ${Fmt.shortDay(validFrom)} al ${Fmt.shortDayWithYear(validTo)}", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
             }
         }
         if (loading) block("loading") { LoadingCard() }

@@ -1,7 +1,7 @@
 package com.bcw.classeviva.data
 
 import android.content.Context
-import com.bcw.classeviva.BuildConfig
+import com.bcw.classeviva.core.BuildConfig
 import java.io.File
 
 /**

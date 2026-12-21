@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bcw.classeviva.data.companion.CompanionLink
+import com.bcw.classeviva.data.companion.CompanionSide
 import com.bcw.classeviva.data.timetable.TimetableStore
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.StableID
@@ -45,6 +47,17 @@ interface PlatformHooks {
     fun notify(title: String, body: String, tag: String, channel: String)
     fun rescheduleReminders(plan: List<ReminderPlanItem>)
     fun dataChanged()
+
+    /** Telefono: BCW Companion chiede gli account (con l'app in secondo piano serve una notifica). */
+    fun companionAskedAccounts() = Unit
+
+    /** Orologio: gli account del telefono sono arrivati. */
+    fun companionAccountsReceived() = Unit
+
+    /** Orologio, menu di debug: diagnostica senza nomi né credenziali, riquadri e complicazioni, notifica di prova. */
+    fun companionDiagnostics(): String = ""
+    fun companionReloadWidgets() = Unit
+    fun companionTestNotification(kind: NewsKind?) = Unit
 }
 
 data class ReminderPlanItem(val id: String, val fireAt: LocalDateTime, val title: String, val body: String)
@@ -59,14 +72,17 @@ fun accountInitials(account: SavedAccount): String {
 
 fun accountColorID(account: SavedAccount): Long = StableID.make(account.id)
 
-/** Stato globale dell'app: sessione, account salvati, dati del registro e operazioni (`js/store.js`). */
-class AppModel(context: Context, var hooks: PlatformHooks? = null) {
+/**
+ * Stato globale dell'app: sessione, account salvati, dati del registro e operazioni (`js/store.js`). Lo stesso sul
+ * telefono e su BCW Companion (`side`), che accede da sé e tiene i suoi account.
+ */
+class AppModel(context: Context, var hooks: PlatformHooks? = null, val side: CompanionSide = CompanionSide.phone) {
     private val appContext = context.applicationContext
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val defaults: SharedPreferences = appContext.getSharedPreferences("bcw.state", Context.MODE_PRIVATE)
     private val secure = SecureStore(appContext)
 
-    val preferences = Preferences(appContext.getSharedPreferences("bcw.prefs", Context.MODE_PRIVATE))
+    val preferences = Preferences(appContext.getSharedPreferences("bcw.prefs", Context.MODE_PRIVATE), side)
     val timetable = TimetableStore(appContext.filesDir)
 
     var phase by mutableStateOf(Phase.launching)
@@ -94,6 +110,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private var cloudRefreshedAt = 0L
     private var cloudRefreshing = false
     val sync = CloudSync(this, defaults, scope)
+    /** Collegamento con l'altro dispositivo (telefono o orologio); parte con `CompanionLink.start`. */
+    val companion = CompanionLink(this, side, defaults)
 
     // Dati del registro
     var loginName by mutableStateOf<String?>(null)
@@ -150,18 +168,30 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         BCWServer.prefs = defaults
         // Solo nelle build di prova: un file `demo-parent` nei dati dell'app fa della demo un account
         // genitore, per provare le giustificazioni (come `-BCWDemoParent YES` di iOS).
-        if (com.bcw.classeviva.BuildConfig.DEBUG && File(appContext.filesDir, "demo-parent").exists()) DemoTransport.parentDemo = true
-        preferences.onPersist = { sync.settingsChanged() }
+        if (com.bcw.classeviva.core.BuildConfig.DEBUG && File(appContext.filesDir, "demo-parent").exists()) DemoTransport.parentDemo = true
+        preferences.onPersist = {
+            sync.settingsChanged()
+            companion.settingsChanged()
+        }
         // Un cambio d'impostazioni (es. il tema o la media) ridisegna anche i widget.
         preferences.onChange = {
             gradeBookCache = null
-            hooks?.dataChanged()
+            dataChanged()
         }
-        timetable.onSaved = { owner -> sync.timetableChanged(owner) }
+        timetable.onSaved = { owner ->
+            sync.timetableChanged(owner)
+            companion.timetableSaved(owner)
+        }
         // Widget e notifica "Lezione in corso" seguono ogni cambio dell'orario mostrato, anche quello
         // arrivato dall'account BCW (prima si ridisegnavano solo dopo un salvataggio su questo telefono).
-        timetable.onChanged = { hooks?.dataChanged() }
+        timetable.onChanged = { dataChanged() }
         timetable.remoteFile = { owner, name -> sync.fetchFile(owner, name) }
+    }
+
+    /** Qualcosa che si vede fuori dalle schermate è cambiato: widget (o riquadri), promemoria, altro dispositivo. */
+    fun dataChanged() {
+        hooks?.dataChanged()
+        companion.schedulePublish()
     }
 
     private fun resetFields() {
@@ -205,6 +235,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private val activeKey = "activeAccount"
     private val cloudActiveKey = "activeCloudAccount"
     private val demoKey = "demoMode"
+    private val sharedSessionKey = "companionSharedCloudSession"
 
     private val onboardingKey = "onboardingCompleted"
 
@@ -225,6 +256,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val text = secure.get(sessionKey) ?: return null
         return parseSession(parseJson(text) as? JsonObject)
     }
+
+    /** Account salvati su questo dispositivo, anche quando si usa l'account BCW. */
+    val localAccounts: List<SavedAccount> get() = if (cloud != null) readAccounts(localAccountsKey) else accounts
 
     val activeAccount: SavedAccount? get() = accounts.firstOrNull { it.id == activeAccountID }
 
@@ -393,7 +427,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             loadFromCache(c)
             if (refresh) refreshAll()
         }
-        hooks?.dataChanged()
+        dataChanged()
     }
 
     /** Apre la demo, anche con un account collegato (uscendo si torna a quello). */
@@ -410,7 +444,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         timetable.load("demo")
         phase = Phase.signedIn
         if (refresh) scope.launch { refreshAll() }
-        hooks?.dataChanged()
+        dataChanged()
     }
 
     /**
@@ -500,7 +534,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         saveActiveID(null)
         hooks?.rescheduleReminders(emptyList())
         phase = Phase.signedOut
-        hooks?.dataChanged()
+        dataChanged()
     }
 
     private fun resetData() {
@@ -553,7 +587,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     /** Accede (o crea l'account) e passa agli account Classeviva abbinati. Restituisce quelli locali da abbinare. */
     suspend fun cloudSignIn(username: String, password: String, register: Boolean = false): List<SavedAccount> {
         val response = CloudAPI.json("POST", if (register) "/auth/register" else "/auth/login",
-            body = obj("username" to username.trim(), "password" to password, "client" to CloudAPI.CLIENT_NAME))
+            body = obj("username" to username.trim(), "password" to password, "client" to CloudAPI.clientName))
         val session = parseSession(response) ?: throw CloudError("decoding", "Risposta inattesa dal server BCW.")
         return enterCloud(session)
     }
@@ -570,6 +604,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             sync.reset()
             cloud = session
             secure.put(sessionKey, session.toJson().toString())
+            defaults.edit().remove(sharedSessionKey).apply()
             accounts = list
             saveAccounts()
             val first = list.firstOrNull()
@@ -699,7 +734,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val session = cloud ?: return
         // Le ultime modifiche in attesa partono prima di uscire (al massimo 3 secondi).
         withTimeoutOrNull(3000) { sync.flush() }
-        scope.launch { runCatching { CloudAPI.request("POST", "/auth/logout", session.token) } }
+        // Una sessione ricevuta dal telefono ("Accedi con il telefono" di BCW Companion) è la stessa del telefono:
+        // chiuderla sul server farebbe uscire anche lui. Si dimentica e basta.
+        if (!sharesCloudSessionWithPhone) scope.launch { runCatching { CloudAPI.request("POST", "/auth/logout", session.token) } }
         leaveCloud()
     }
 
@@ -722,7 +759,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             }
             secure.put(sessionKey, null)
             secure.put(cloudAccountsKey, null)
-            defaults.edit().remove(cloudActiveKey).apply()
+            defaults.edit().remove(cloudActiveKey).remove(sharedSessionKey).apply()
             sync.reset()
             cloud = null
             accounts = readAccounts(localAccountsKey)
@@ -732,10 +769,47 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         }
     }
 
+    /** La sessione dell'account BCW è quella del telefono, arrivata con "Accedi con il telefono" (BCW Companion). */
+    val sharesCloudSessionWithPhone: Boolean get() = defaults.getBoolean(sharedSessionKey, false)
+
+    /**
+     * Account arrivati dal telefono ("Accedi con il telefono" di BCW Companion, come iOS 4.2). Quelli del
+     * dispositivo si aggiungono a quelli già salvati qui (o li aggiornano, con un id proprio di questo
+     * dispositivo); la sessione dell'account BCW, se c'è, prende il posto di quella di prima con i suoi account
+     * abbinati (stesso id del server). Poi si apre l'account che il telefono sta usando, o il primo.
+     */
+    fun adoptCompanionAccounts(local: List<SavedAccount>, session: BCWSession?, cloudAccounts: List<SavedAccount>, activeProfile: Credentials?) {
+        changeSession {
+            if (isDemo) leaveDemo()
+            var stored = readAccounts(localAccountsKey)
+            for (account in local) {
+                val existing = stored.firstOrNull { matches(it, account.credentials) }
+                stored = if (existing == null) stored + account.copy(id = newUUID())
+                else stored.map { if (it.id == existing.id) it.copy(credentials = account.credentials, name = account.name, school = account.school ?: it.school) else it }
+            }
+            writeAccounts(localAccountsKey, stored)
+            if (session != null) {
+                if (cloud?.token != session.token) sync.reset()
+                cloud = session
+                secure.put(sessionKey, session.toJson().toString())
+                defaults.edit().putBoolean(sharedSessionKey, true).apply()
+                accounts = cloudAccounts
+                saveAccounts()
+                cloudNotice = null
+                cloudRefreshedAt = System.currentTimeMillis()
+                sync.pullSettings()
+            } else if (cloud == null) {
+                accounts = stored
+            }
+            val target = activeProfile?.let { profile -> accounts.firstOrNull { matches(it, profile) } } ?: accounts.firstOrNull()
+            if (target != null) activate(target) else endSession()
+        }
+    }
+
     suspend fun changeCloudPassword(current: String, new: String) {
         val session = cloud ?: return
         val response = CloudAPI.json("PUT", "/me/password", session.token,
-            obj("currentPassword" to current, "newPassword" to new, "client" to CloudAPI.CLIENT_NAME))
+            obj("currentPassword" to current, "newPassword" to new, "client" to CloudAPI.clientName))
         val token = response.str("token") ?: return
         val updated = session.copy(token = token)
         cloud = updated
@@ -752,7 +826,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     fun settingsApplied() {
         gradeBookCache = null
         if (phase == Phase.signedIn) rescheduleReminders()
-        hooks?.dataChanged()
+        companion.settingsChanged()
+        dataChanged()
     }
 
     // MARK: Lato Classeviva
@@ -826,7 +901,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         // l'agenda salvata: prima di averla letta li avrebbe solo cancellati.
         cacheReady = true
         if (phase == Phase.signedIn) rescheduleReminders()
-        hooks?.dataChanged()
+        dataChanged()
     }
 
     private var refreshJob: Job? = null
@@ -850,7 +925,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
                     if (c !== client) return@launch
                     lastError = when {
                         e.isOffline -> { isOffline = true; OFFLINE_MESSAGE }
-                        e is APIError.WrongCredentials -> "Le credenziali di $displayName non sono più valide. Accedi di nuovo da Tu › Gestisci account › Aggiungi account."
+                        e is APIError.WrongCredentials -> "Le credenziali di $displayName non sono più valide. Accedi di nuovo da ${if (side == CompanionSide.watch) "Account › Aggiungi" else "Tu › Gestisci account › Aggiungi"} account."
                         else -> e.message
                     }
                     return@launch
@@ -876,7 +951,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
                     isRefreshing = false
                 }
                 gradeBookCache = null
-                hooks?.dataChanged()
+                dataChanged()
             }
         }
         refreshJob = job
@@ -1043,7 +1118,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     fun rescheduleReminders() {
         val p = preferences
-        hooks?.rescheduleReminders(if (p.homeworkReminders) Reminders.plan(agenda, p.reminderHour, p.completed, hidingDetails = p.notificationsHideDetails) else emptyList())
+        // Sull'orologio i promemoria del telefono arrivano già: i suoi servono solo se lì BCW non c'è.
+        val enabled = p.homeworkReminders && !(side == CompanionSide.watch && companion.status.isInstalled)
+        hooks?.rescheduleReminders(if (enabled) Reminders.plan(agenda, p.reminderHour, p.completed, hidingDetails = p.notificationsHideDetails) else emptyList())
     }
 
     // MARK: Lezioni

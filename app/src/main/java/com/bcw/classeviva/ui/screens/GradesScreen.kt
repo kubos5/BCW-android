@@ -283,14 +283,14 @@ fun GradeCard(grade: Grade, book: GradeBook, expanded: Boolean, onToggle: () -> 
                 Column(Modifier.weight(1f)) {
                     SubjectTag(grade.subjectName, grade.subjectId)
                     Text("${grade.kind} · ${Fmt.shortDay(grade.date)}", style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
-                    if (grade.notes != null && !expanded) Text(grade.notes, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!expanded) grade.notes?.let { Text(it, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 Chevron(!expanded, rotateUp = true)
             }
             Collapsible(expanded) {
                 Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (grade.notes != null) {
-                        Text(grade.notes, style = Theme.type.style(14), color = Theme.scheme.onSurface,
+                    grade.notes?.let { notes ->
+                        Text(notes, style = Theme.type.style(14), color = Theme.scheme.onSurface,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.m)).background(Theme.scheme.surfaceContainerHigh).padding(12.dp))
                     }
                     DetailRow("Data", Fmt.longDay(grade.date))

@@ -14,8 +14,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.bcw.classeviva.MainActivity
-import com.bcw.classeviva.R
+import com.bcw.classeviva.core.R
 import com.bcw.classeviva.data.ReminderPlanItem
 import com.bcw.classeviva.util.Dates
 
@@ -25,7 +24,11 @@ object Notifier {
     const val REMINDERS = "reminders"
     const val LIVE = "live"
 
-    fun createChannels(context: Context) {
+    /** L'activity da aprire toccando una notifica: la imposta l'app (telefono o orologio) all'avvio del processo. */
+    var activity: Class<*>? = null
+
+    /** `live`: anche il canale della lezione in corso (solo sul telefono). */
+    fun createChannels(context: Context, live: Boolean = true) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(NEWS, "Novità", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Nuovi voti, comunicazioni, note, assenze, compiti e verifiche"
@@ -33,7 +36,7 @@ object Notifier {
         manager.createNotificationChannel(NotificationChannel(REMINDERS, "Promemoria", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "La sera prima di ogni compito o verifica"
         })
-        manager.createNotificationChannel(NotificationChannel(LIVE, "Lezione in corso", NotificationManager.IMPORTANCE_LOW).apply {
+        if (live) manager.createNotificationChannel(NotificationChannel(LIVE, "Lezione in corso", NotificationManager.IMPORTANCE_LOW).apply {
             description = "La lezione in corso e la prossima, durante la giornata"
             setShowBadge(false)
         })
@@ -43,7 +46,7 @@ object Notifier {
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     fun openApp(context: Context, link: String? = null, request: Int = 0): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent = (activity?.let { Intent(context, it) } ?: Intent().setPackage(context.packageName)).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (link != null) intent.data = Uri.parse(link)
         return PendingIntent.getActivity(context, request, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }

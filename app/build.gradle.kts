@@ -26,8 +26,9 @@ android {
         applicationId = "com.bcw.classeviva"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40102
-        versionName = "4.1.2"
+        // La versione sta in gradle/libs.versions.toml, comune a BCW Companion.
+        versionCode = libs.versions.bcwCode.get().toInt()
+        versionName = libs.versions.bcw.get()
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -48,14 +49,12 @@ android {
         create("github") {
             dimension = "store"
             isDefault = true
-            buildConfigField("boolean", "PLAY_STORE", "false")
             // La chiave fissa delle release, se c'è: chi ha installato un APK di GitHub aggiorna sopra senza
             // disinstallare. Senza, la chiave di debug, così la release si compila e si installa lo stesso.
             signingConfig = signingConfigs.findByName("github") ?: signingConfigs.getByName("debug")
         }
         create("playStore") {
             dimension = "store"
-            buildConfigField("boolean", "PLAY_STORE", "true")
             // Per la Play Console serve la chiave di caricamento. Senza, quella delle release di GitHub (per l'APK
             // `BCW_v…_PLAYSTORE.apk` che il workflow allega) o quella di debug, per provare la build sul telefono.
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.findByName("github")
@@ -117,7 +116,7 @@ kotlin {
 }
 
 dependencies {
-    implementation(libs.androidx.core.ktx)
+    implementation(project(":core"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)
@@ -134,11 +133,7 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.browser)
-    implementation(libs.okhttp)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.materialkolor.mcu)
-    "playStoreImplementation"(libs.google.play.billing)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

@@ -160,7 +160,7 @@ fun AbsenceRow(absence: Absence, showsReason: Boolean = false, modifier: Modifie
             Column(Modifier.weight(1f)) {
                 Text(absence.kind.title, style = titleStyle, color = Theme.scheme.onSurface)
                 Text(absence.detail, style = detailStyle, color = Theme.scheme.onSurfaceVariant)
-                if (showsReason && absence.justificationReason != null) RowCaption(absence.justificationReason)
+                if (showsReason) absence.justificationReason?.let { RowCaption(it) }
             }
             if (pill == null) Icon("checkSealFill", size = 22.dp, tint = Theme.colors.good.color, contentDescription = "Giustificata")
             else Pill(if (short) pill.second else pill.first, color = pill.third, modifier = Modifier.semantics { contentDescription = pill.first })

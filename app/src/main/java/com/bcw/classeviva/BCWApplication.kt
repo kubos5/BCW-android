@@ -29,6 +29,7 @@ class BCWApplication : Application() {
         // Prima di tutto il resto: BCW+ e le prove del menu di debug valgono anche in background (widget).
         DebugOverrides.init(this)
         PlusStore.init(this)
+        Notifier.activity = MainActivity::class.java
         Notifier.createChannels(this)
         model = AppModel(this)
         // I colori del tema (ColorEngine, oltre 100 ms in debug) si generano in background mentre

@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.bcw.classeviva.BuildConfig
+import com.bcw.classeviva.core.BuildConfig
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -85,6 +85,7 @@ object PlusStore {
 
     private const val PURCHASED = "plusPurchased"
     private const val PRICE = "plusPrice"
+    private const val COMPANION = "plusCompanion"
 
     /** Il grazie da solo vale per un acquisto recente: uno vecchio (telefono nuovo) è un ripristino. */
     private const val THANKS_WINDOW_MS = 2 * 86_400_000L
@@ -102,8 +103,18 @@ object PlusStore {
     /** Acquisto fatto e non rimborsato (nella build GitHub, quello finto del menu di debug). */
     val isPurchased: Boolean get() = DebugOverrides.purchased ?: purchased
 
-    /** Orario, widget e notifica "Lezione in corso" sono disponibili. */
-    val isUnlocked: Boolean get() = !BuildVariant.isPlayStore || isPurchased
+    /** BCW Companion: BCW+ è sbloccata sul telefono (lo dice `CompanionLink`), quindi vale anche sull'orologio. */
+    private var companionUnlocked by mutableStateOf(false)
+
+    /** Orario, widget, notifica "Lezione in corso" e BCW Companion sono disponibili. */
+    val isUnlocked: Boolean get() = !BuildVariant.isPlayStore || isPurchased || (companionUnlocked && DebugOverrides.purchased == null)
+
+    fun updateCompanionUnlocked(value: Boolean) {
+        if (companionUnlocked == value) return
+        companionUnlocked = value
+        prefs?.edit()?.putBoolean(COMPANION, value)?.apply()
+        onChange()
+    }
 
     /** Ha acquistato BCW+ (solo nella build del Play Store: in quella GitHub è tutto sbloccato senza acquisto). */
     val isSupporter: Boolean get() = BuildVariant.isPlayStore && isPurchased
@@ -151,6 +162,7 @@ object PlusStore {
         access = Mutex()
         purchased = saved.getBoolean(PURCHASED, false)
         storePrice = saved.getString(PRICE, null)
+        companionUnlocked = saved.getBoolean(COMPANION, false)
         isPaywallPresented = false
         opensOnThanks = false
         pendingThanks = false

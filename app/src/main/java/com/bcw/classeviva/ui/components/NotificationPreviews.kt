@@ -74,7 +74,7 @@ fun NotificationMock(title: String, message: String, modifier: Modifier = Modifi
         verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(34.dp).clip(CircleShape).background(s.primary), contentAlignment = Alignment.Center) {
-            Image(painterResource(R.drawable.ic_notification), contentDescription = null, modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(s.onPrimary))
+            Image(painterResource(com.bcw.classeviva.core.R.drawable.ic_notification), contentDescription = null, modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(s.onPrimary))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -183,7 +183,7 @@ fun LiveUpdatePreview(extended: Boolean, enabled: Boolean, showsChip: Boolean, l
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Image(painterResource(R.drawable.ic_notification), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(s.primary))
+                Image(painterResource(com.bcw.classeviva.core.R.drawable.ic_notification), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(s.primary))
                 Text("BCW · Adesso · 1 di 3 · 24:59", style = Theme.type.style(12), color = s.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

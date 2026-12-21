@@ -131,7 +131,8 @@ fun accountFromServer(remote: JsonObject?): SavedAccount? {
 }
 
 object CloudAPI {
-    const val CLIENT_NAME = "BCW per Android"
+    /** Come si chiama questa app nell'elenco delle sessioni dell'account BCW (la imposta BCW Companion). */
+    var clientName = "BCW per Android"
     private val jsonType = "application/json".toMediaType()
 
     /** Richiesta all'API di BCW: restituisce il JSON (o i byte con `binary`); gli errori diventano `CloudError`. */
@@ -214,6 +215,9 @@ enum class SyncCategory(val title: String, val subtitle: String, val icon: Strin
     timetable("Orario", "Eventi, colori, note e file di ogni account abbinato", "timetable");
 
     companion object {
+        /** Restano uguali sul telefono e su BCW Companion anche con le impostazioni separate (iOS 4.2). */
+        val companionAlwaysShared = setOf(homework, timetable)
+
         private val appearanceKeys = setOf("appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText")
 
         /** La voce di un'impostazione sincronizzata; quelle nuove o sconosciute stanno in Impostazioni. */
@@ -268,7 +272,7 @@ private val validators: Map<String, (JsonElement) -> Boolean> = mapOf(
     "roundedText" to oneOf("titles", "all", "none"),
 )
 
-private fun validSettings(values: Map<String, JsonElement>): Map<String, JsonElement> = buildMap {
+fun validSettings(values: Map<String, JsonElement>): Map<String, JsonElement> = buildMap {
     for ((key, value) in values) {
         if (validators[key]?.invoke(value) == true) {
             put(key, if (key == "accentColor") JsonPrimitive((value as JsonPrimitive).content.lowercase()) else value)
@@ -283,7 +287,7 @@ private fun validSettings(values: Map<String, JsonElement>): Map<String, JsonEle
  * server aggiornato e le versioni vecchie, che conservano le chiavi che non conoscono, continuano a
  * cambiare solo la vista del layout mobile.
  */
-internal fun upgradedSettings(data: JsonObject?): JsonObject? {
+fun upgradedSettings(data: JsonObject?): JsonObject? {
     if (data == null || data.containsKey("dashboardModeDesktop")) return data
     val legacy = data["dashboardMode"] ?: return data
     return JsonObject(data + ("dashboardModeDesktop" to legacy))

@@ -103,7 +103,8 @@ object News {
             val fresh = current.filter { it.id !in seen }
             if (fresh.isEmpty()) continue
             write(store, owner, kind, (stored + fresh.map { it.id }).takeLast(MAX_SEEN))
-            if (prefs.newsEnabled(kind)) toNotify += kind to fresh
+            // L'orologio non ripete le notifiche che il telefono ha appena mandato (`CompanionLink.delivers`).
+            if (prefs.newsEnabled(kind) && model.companion.delivers(kind)) toNotify += kind to fresh
         }
         if (toNotify.isEmpty()) return
         val hiding = prefs.notificationsHideDetails

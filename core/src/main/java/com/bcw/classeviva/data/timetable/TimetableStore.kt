@@ -140,6 +140,9 @@ class TimetableStore(private val root: File) {
 
     fun storedText(owner: String): String? = runCatching { documentFile(owner).takeIf { it.exists() }?.readText() }.getOrNull()
 
+    /** Quando è stato scritto l'orario salvato di un account (0 se non c'è), per unire telefono e orologio. */
+    fun modifiedAt(owner: String): Long = documentFile(owner).lastModified()
+
     /** Copia orario e file a un proprietario che non ha ancora un orario (account abbinato a BCW). */
     fun copyData(from: String, to: String) {
         val text = storedText(from) ?: return

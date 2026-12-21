@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bcw.classeviva.data.companion.CompanionDebugState
+import com.bcw.classeviva.data.companion.NowScene
 import kotlinx.coroutines.delay
 
 /**
@@ -28,6 +30,9 @@ object DebugOverrides {
         playStoreLocked("Play Store, senza BCW+"),
         playStoreUnlocked("Play Store, con BCW+"),
     }
+
+    /** BCW Companion: cosa mostra la pagina Adesso (evento vero o finto). Solo finché l'app resta aperta. */
+    var scene by mutableStateOf(NowScene.automatic)
 
     /** Rete simulata per le richieste a Classeviva (anche nella demo). */
     enum class Network(val title: String) {
@@ -56,6 +61,7 @@ object DebugOverrides {
         if (demoParentState) DemoTransport.parentDemo = true
         nowMinute = null
         network = Network.normal
+        scene = NowScene.automatic
     }
 
     private var menuVisibleState by mutableStateOf(false)
@@ -135,7 +141,8 @@ object DebugOverrides {
 
     /** Qualche prova è attiva (per l'avviso in cima al menu). */
     val isActive: Boolean
-        get() = plus != PlusState.automatic || widgetNowLesson || nowMinute != null || network != Network.normal || demoParent
+        get() = plus != PlusState.automatic || widgetNowLesson || nowMinute != null || network != Network.normal || demoParent ||
+            scene != NowScene.automatic
 
     /** Toglie tutte le prove (la demo da genitore torna studente alla prossima apertura della demo). */
     fun reset() {
@@ -144,6 +151,21 @@ object DebugOverrides {
         if (demoParent) demoParent = false
         nowMinute = null
         network = Network.normal
+        scene = NowScene.automatic
+    }
+
+    /** BCW Companion: le prove attive, come le vede il menu di debug del telefono. */
+    val companionState: CompanionDebugState
+        get() = CompanionDebugState(menuVisible, plus.name, scene, network.name, widgetNowLesson, nowMinute)
+
+    /** BCW Companion: le prove scelte dal menu di debug del telefono. */
+    fun applyCompanionState(state: CompanionDebugState) {
+        state.menuVisible?.let { menuVisible = it }
+        plus = PlusState.entries.firstOrNull { it.name == state.plus } ?: PlusState.automatic
+        network = Network.entries.firstOrNull { it.name == state.network } ?: Network.normal
+        widgetNowLesson = state.widgetNowLesson
+        scene = state.scene
+        nowMinute = state.clockMinute
     }
 
     /** Prima di ogni richiesta a Classeviva (trasporto vero e demo): attesa o errore di rete. */

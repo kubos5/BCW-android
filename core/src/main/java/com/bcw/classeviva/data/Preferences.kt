@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bcw.classeviva.data.companion.CompanionSide
 import com.bcw.classeviva.util.parseJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -37,7 +38,7 @@ const val DEFAULT_ACCENT = "#a23e2f"
  * Impostazioni dell'app: un documento JSON con le stesse chiavi del web e dell'app iOS, così si
  * sincronizzano con l'account BCW. I valori sono stato di Compose: le viste si aggiornano da sole.
  */
-class Preferences(private val store: SharedPreferences) {
+class Preferences(private val store: SharedPreferences, private val side: CompanionSide = CompanionSide.phone) {
     companion object {
         private const val KEY = "bcw.preferences"
         /** Aggiornamenti dei valori di serie già fatti su questo dispositivo (vedi `markDefaultsUpdate`). */
@@ -97,6 +98,9 @@ class Preferences(private val store: SharedPreferences) {
             // scolastico, per account (id dell'account → giorni). Senza una scelta vale un quarto dei
             // giorni di lezione. Si sincronizza (gli account abbinati hanno lo stesso id ovunque).
             "absenceLimits" to JsonObject(emptyMap()),
+            // Come su iOS 4.2: BCW Companion usa le stesse impostazioni del telefono (Impostazioni › Companion).
+            // Passa tra telefono e orologio (`CompanionLink`), non all'account BCW.
+            "companionSharesSettings" to JsonPrimitive(true),
             // Come su iOS 4.1: aspetto dell'immagine profilo in Tu con BCW+ (si sincronizza, come su iOS).
             "plusAvatarStyle" to JsonPrimitive("emblem"),
         )
@@ -219,8 +223,15 @@ class Preferences(private val store: SharedPreferences) {
     val showsPlusBanner: Boolean get() = bool("showsPlusBanner")
     val plusAvatarStyle: PlusAvatarStyle get() = PlusAvatarStyle.of(string("plusAvatarStyle"))
 
-    /** La voce si sincronizza con l'account BCW (scelta solo per questo dispositivo). */
-    fun syncs(category: SyncCategory): Boolean = category.name !in strings("unsyncedCategories")
+    /** Impostazioni uguali sul telefono e su BCW Companion. */
+    val companionSharesSettings: Boolean get() = bool("companionSharesSettings")
+
+    /**
+     * La voce si sincronizza con l'account BCW (scelta solo per questo dispositivo). Su BCW Companion con le
+     * impostazioni separate dal telefono restano solo quelle che sono sempre uguali (compiti fatti e orario).
+     */
+    fun syncs(category: SyncCategory): Boolean = category.name !in strings("unsyncedCategories") &&
+        (side == CompanionSide.phone || companionSharesSettings || category in SyncCategory.companionAlwaysShared)
 
     fun setSyncs(category: SyncCategory, enabled: Boolean) {
         val list = strings("unsyncedCategories").filter { it != category.name }.toMutableList()

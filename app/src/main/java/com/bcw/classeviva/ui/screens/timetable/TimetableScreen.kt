@@ -564,7 +564,9 @@ private fun DraftHeader(store: TimetableStore) {
         Shaped("sunny", c.copy(alpha = 0.14f), 52.dp, rotation = angle) { Icon("wand", size = 24.dp, tint = c) }
         Column(Modifier.weight(1f)) {
             Text("Anteprima dell'orario", style = Theme.type.style(17, 600, rounded = true), color = c)
-            val range = if (draft.from != null && draft.to != null) " (${Fmt.shortDay(draft.from)} – ${Fmt.shortDay(draft.to)})" else ""
+            val from = draft.from
+            val to = draft.to
+            val range = if (from != null && to != null) " (${Fmt.shortDay(from)} – ${Fmt.shortDay(to)})" else ""
             Text(
                 "${plural(lessons, "1 lezione ricavata", "# lezioni ricavate")} da ${plural(draft.analyzedDays, "1 giorno", "# giorni")} di registro$range",
                 style = Theme.type.style(12, lineHeight = 16.sp), color = c.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp),

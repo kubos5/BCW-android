@@ -5,6 +5,9 @@
 .DS_Store
 /build/
 /app/build/
+/core/build/
+/wear/build/
+.kotlin/
 /captures/
 .externalNativeBuild/
 .cxx/
@@ -17,3 +20,6 @@
 /app/release/
 /app/github/
 /app/playStore/
+/wear/release/
+/wear/github/
+/wear/playStore/

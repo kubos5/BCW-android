@@ -35,47 +35,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.bcw.classeviva.R
 import com.bcw.classeviva.data.AppearanceMode
-import com.bcw.classeviva.data.DEFAULT_ACCENT
-import com.bcw.classeviva.data.Preferences
-
-enum class CornerStyle(val title: String) { square("Meno arrotondati"), standard("Standard"), round("Più arrotondati") }
-enum class MotionStyle(val title: String) { expressive("Espressive"), standard("Standard"), reduced("Ridotte") }
-enum class RoundedText(val title: String) { titles("Solo i titoli"), all("Tutto il testo"), none("Nessuno") }
-
-/** Le scelte di Impostazioni › Aspetto che decidono il tema. */
-@Immutable
-data class ThemeSettings(
-    val appearance: AppearanceMode = AppearanceMode.system,
-    val accent: String = DEFAULT_ACCENT,
-    val style: ColorStyle = ColorStyle.tonalSpot,
-    val contrast: ContrastLevel = ContrastLevel.standard,
-    val corners: CornerStyle = CornerStyle.standard,
-    val motion: MotionStyle = MotionStyle.expressive,
-    val roundedText: RoundedText = RoundedText.titles,
-    val dynamicColor: Boolean = false,
-    /** In bianco e nero (prima apertura, finché non si sceglie un colore nell'introduzione). */
-    val monochrome: Boolean = false,
-) {
-    companion object {
-        fun from(p: Preferences) = ThemeSettings(
-            appearance = p.appearance,
-            accent = normalizeHex(p.string("accentColor")) ?: DEFAULT_ACCENT,
-            style = runCatching { ColorStyle.valueOf(p.string("colorStyle")) }.getOrDefault(ColorStyle.tonalSpot),
-            contrast = runCatching { ContrastLevel.valueOf(p.string("contrast")) }.getOrDefault(ContrastLevel.standard),
-            corners = runCatching { CornerStyle.valueOf(p.string("corners")) }.getOrDefault(CornerStyle.standard),
-            motion = runCatching { MotionStyle.valueOf(p.string("motion")) }.getOrDefault(MotionStyle.expressive),
-            roundedText = runCatching { RoundedText.valueOf(p.string("roundedText")) }.getOrDefault(RoundedText.titles),
-            dynamicColor = p.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-        )
-    }
-}
-
-/** Toni fissi di voti, assenze e materie (non cambiano con l'accento, come sul web). */
-@Immutable
-data class ToneColors(val color: Color, val onColor: Color, val container: Color, val onContainer: Color)
-
-@Immutable
-data class SubjectColors(val color: Color, val container: Color, val onContainer: Color)
 
 @Immutable
 class BCWColors(
@@ -95,31 +54,6 @@ class BCWColors(
 }
 
 private fun c(hex: Long) = Color(0xFF000000 or hex)
-
-private val lightTones = listOf(
-    ToneColors(c(0x2b6a45), c(0xffffff), c(0xaff2c2), c(0x00210f)),
-    ToneColors(c(0x855300), c(0xffffff), c(0xffddb8), c(0x2a1700)),
-    ToneColors(c(0xab3429), c(0xffffff), c(0xffdad5), c(0x410001)),
-    ToneColors(c(0x426182), c(0xffffff), c(0xd1e4ff), c(0x001d35)),
-)
-private val darkTones = listOf(
-    ToneColors(c(0x94d5a7), c(0x00391d), c(0x0d512f), c(0xaff2c2)),
-    ToneColors(c(0xffb95f), c(0x472a00), c(0x653e00), c(0xffddb8)),
-    ToneColors(c(0xffb4a9), c(0x690002), c(0x8a1c14), c(0xffdad5)),
-    ToneColors(c(0xaac9ef), c(0x0f3251), c(0x2a4969), c(0xd1e4ff)),
-)
-private val lightSubjects = listOf(
-    0x9e412b to (0xffdad2 to 0x3d0600), 0x29685f to (0xafefe2 to 0x00201c), 0x5357a0 to (0xe1e0ff to 0x0c0e5a),
-    0x7c5808 to (0xffdea9 to 0x271900), 0x854a78 to (0xffd7f1 to 0x370531), 0x306388 to (0xcce5ff to 0x001e31),
-    0x4c671d to (0xcdee94 to 0x131f00), 0x99452f to (0xffdad2 to 0x3c0800), 0x6b5c4a to (0xf4dfc9 to 0x241a0c),
-    0x136779 to (0xadecff to 0x001f26), 0x944555 to (0xffd9de to 0x3e0215), 0x47663c to (0xc8edb7 to 0x042101),
-).map { (a, b) -> SubjectColors(c(a.toLong()), c(b.first.toLong()), c(b.second.toLong())) }
-private val darkSubjects = listOf(
-    0xffb4a3 to (0x7f2a17 to 0xffdad2), 0x94d2c7 to (0x055047 to 0xafefe2), 0xbfc1ff to (0x3b3f86 to 0xe1e0ff),
-    0xefbf6a to (0x5e4100 to 0xffdea9), 0xf8b0e4 to (0x6a335f to 0xffd7f1), 0x9cccf6 to (0x114b6f to 0xcce5ff),
-    0xb1d27b to (0x354e04 to 0xcdee94), 0xffb4a2 to (0x7b2e1a to 0xffdad2), 0xd7c3ae to (0x524434 to 0xf4dfc9),
-    0x8bd1e5 to (0x004e5d to 0xadecff), 0xffb2be to (0x772e3e to 0xffd9de), 0xacd19d to (0x304e26 to 0xc8edb7),
-).map { (a, b) -> SubjectColors(c(a.toLong()), c(b.first.toLong()), c(b.second.toLong())) }
 
 private fun Int.color() = Color(this)
 
@@ -288,16 +222,9 @@ object Theme {
     val isDark: Boolean @Composable @ReadOnlyComposable get() = LocalBCWTheme.current.colors.isDark
 }
 
-private val themeCache = HashMap<Triple<String, ColorStyle, ContrastLevel>, ColorEngine.Theme>()
-
-fun generatedTheme(accent: String, style: ColorStyle, contrast: ContrastLevel): ColorEngine.Theme = synchronized(themeCache) {
-    themeCache.getOrPut(Triple(accent, style, contrast)) { ColorEngine.build(accent, style, contrast) }
-}
-
 /** Colori di BCW per un tema (anche fuori dalle viste, es. per i widget). */
 fun bcwColors(context: android.content.Context, settings: ThemeSettings, dark: Boolean): BCWColors {
-    val tones = if (dark) darkTones else lightTones
-    val subjects = if (dark) darkSubjects else lightSubjects
+    val tones = Tones.of(dark)
     val scheme: ColorScheme
     val brand: Color
     val shadow: Color
@@ -322,8 +249,8 @@ fun bcwColors(context: android.content.Context, settings: ThemeSettings, dark: B
         }
     }
     return BCWColors(
-        scheme = scheme, isDark = dark, good = tones[0], fair = tones[1], poor = tones[2], neutral = tones[3],
-        subjects = subjects, breakTint = if (dark) c(0xb8ac98) else c(0x9a8c78), brand = brand, shadow = shadow,
+        scheme = scheme, isDark = dark, good = tones.good, fair = tones.fair, poor = tones.poor, neutral = tones.neutral,
+        subjects = tones.subjects, breakTint = tones.breakTint, brand = brand, shadow = shadow,
         scrim = shadow.copy(alpha = if (dark) 0.55f else 0.38f),
     )
 }

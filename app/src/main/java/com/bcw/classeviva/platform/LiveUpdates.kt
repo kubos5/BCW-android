@@ -321,7 +321,7 @@ object LiveUpdates {
         val finished = phase.kind == LivePhase.Kind.finished
 
         val builder = NotificationCompat.Builder(context, Notifier.LIVE)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(com.bcw.classeviva.core.R.drawable.ic_notification)
             .setSubText(texts.eyebrow)
             .setContentTitle(texts.title)
             .setContentText(texts.text)
