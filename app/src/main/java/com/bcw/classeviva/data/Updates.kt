@@ -47,7 +47,13 @@ data class ReleaseInfo(
     val assets: List<ReleaseAsset>,
 ) {
     val version: String get() = versionParts(tag).joinToString(".")
-    val apk: ReleaseAsset? get() = assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+    /**
+     * L'APK della build GitHub. Dalla 4.1.1 la release ha anche quello del Play Store (`BCW_v…_PLAYSTORE.apk`),
+     * che va saltato senza contare sull'ordine in cui GitHub elenca i file.
+     */
+    val apk: ReleaseAsset? get() = assets.firstOrNull {
+        it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("PLAYSTORE", ignoreCase = true)
+    }
 }
 
 fun parseRelease(c: JsonObject): ReleaseInfo? {

@@ -7,11 +7,16 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Chiave di caricamento per il Play Store: `keystore.properties` nella cartella principale, fuori dalla repo
-// (storeFile, storePassword, keyAlias, keyPassword). Vedi docs/play-store.md.
-val uploadKey = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
+/** Una chiave fuori dalla repo, descritta da un file `.properties` (storeFile, storePassword, keyAlias, keyPassword). */
+fun signingKey(name: String): Properties? = rootProject.file(name).takeIf { it.exists() }?.let { file ->
     Properties().apply { file.inputStream().use(::load) }
 }
+
+// Chiave di caricamento per il Play Store: `keystore.properties` nella cartella principale. Vedi docs/play-store.md.
+val uploadKey = signingKey("keystore.properties")
+// Chiave fissa degli APK delle release di GitHub: `github-signing.properties` nella cartella principale (sul Mac o
+// scritto dal workflow `.github/workflows/release.yml` con i secret della repo). Vedi docs/firma.md.
+val githubKey = signingKey("github-signing.properties")
 
 android {
     namespace = "com.bcw.classeviva"
@@ -27,11 +32,11 @@ android {
     }
 
     signingConfigs {
-        if (uploadKey != null) create("upload") {
-            storeFile = rootProject.file(uploadKey.getProperty("storeFile"))
-            storePassword = uploadKey.getProperty("storePassword")
-            keyAlias = uploadKey.getProperty("keyAlias")
-            keyPassword = uploadKey.getProperty("keyPassword")
+        for ((name, key) in listOf("upload" to uploadKey, "github" to githubKey)) if (key != null) create(name) {
+            storeFile = rootProject.file(key.getProperty("storeFile"))
+            storePassword = key.getProperty("storePassword")
+            keyAlias = key.getProperty("keyAlias")
+            keyPassword = key.getProperty("keyPassword")
         }
     }
 
@@ -44,14 +49,17 @@ android {
             dimension = "store"
             isDefault = true
             buildConfigField("boolean", "PLAY_STORE", "false")
-            // Firma di debug, così la build di release si installa anche senza una chiave propria.
-            signingConfig = signingConfigs.getByName("debug")
+            // La chiave fissa delle release, se c'è: chi ha installato un APK di GitHub aggiorna sopra senza
+            // disinstallare. Senza, la chiave di debug, così la release si compila e si installa lo stesso.
+            signingConfig = signingConfigs.findByName("github") ?: signingConfigs.getByName("debug")
         }
         create("playStore") {
             dimension = "store"
             buildConfigField("boolean", "PLAY_STORE", "true")
-            // Senza la chiave di caricamento la build si prova sul telefono, ma la Play Console la rifiuta.
-            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
+            // Per la Play Console serve la chiave di caricamento. Senza, quella delle release di GitHub (per l'APK
+            // `BCW_v…_PLAYSTORE.apk` che il workflow allega) o quella di debug, per provare la build sul telefono.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.findByName("github")
+                ?: signingConfigs.getByName("debug")
         }
     }
 

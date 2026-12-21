@@ -36,6 +36,13 @@ class UpdatesTest {
         assertEquals("abc123", release.apk?.sha256)
     }
 
+    @Test fun apkSkipsPlayStoreBuild() {
+        val release = ReleaseInfo(tag = "v4.1.1", notes = "", url = "", publishedAt = null, draft = false, prerelease = false,
+            assets = listOf("BCW_v4.1.1_PLAYSTORE.apk", "BCW_v4.1.1.apk").map { ReleaseAsset(it, "https://example.com/$it", 0, null) })
+        assertEquals("BCW_v4.1.1.apk", release.apk?.name)
+        assertNull(release.copy(assets = release.assets.take(1)).apk)
+    }
+
     @Test fun publishedSkipsDraftsAndPrereleases() {
         val releases = listOf("3.3", "3.3.1", "4.0").mapIndexed { i, tag ->
             ReleaseInfo(tag = "v$tag", notes = "", url = "", publishedAt = null,
