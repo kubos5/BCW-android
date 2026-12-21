@@ -26,8 +26,9 @@ android {
         applicationId = "com.bcw.classeviva"
         minSdk = 30
         targetSdk = 36
-        // Sul Play Store ogni versione vuole un codice diverso anche tra telefono e orologio.
-        versionCode = libs.versions.bcwCode.get().toInt() + 5
+        // Sul Play Store ogni versione vuole un codice diverso anche tra telefono e orologio: 50 in più, dove le
+        // versioni del telefono (MAGGIORE*10000 + MINORE*100 + PATCH) non arrivano.
+        versionCode = libs.versions.bcwCode.get().toInt() + 50
         versionName = libs.versions.bcw.get()
     }
 
@@ -46,10 +47,13 @@ android {
         create("github") {
             dimension = "store"
             isDefault = true
+            manifestPlaceholders["standalone"] = true
             signingConfig = signingConfigs.findByName("github") ?: signingConfigs.getByName("debug")
         }
         create("playStore") {
             dimension = "store"
+            // Qui si accede solo con il telefono (`typesCredentials`): per Google non è un'app autonoma.
+            manifestPlaceholders["standalone"] = false
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.findByName("github")
                 ?: signingConfigs.getByName("debug")
         }
@@ -104,6 +108,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.work.runtime.ktx)
     // Solo Material 3 per Wear OS: mai `androidx.compose.material3` (telefono) né il vecchio `wear.compose:compose-material`.

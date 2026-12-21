@@ -23,11 +23,13 @@ La chiave del Play Store è un'altra cosa: lì la firma definitiva la mette Goog
 
 ## Le release, con il workflow
 
-`.github/workflows/release.yml` (Actions › APK della release) parte quando si pubblica una release su GitHub. Compila la build GitHub e quella del Play Store firmate con la chiave fissa, controlla che `versionName` sia quella del tag e che il certificato sia quello qui sopra, e allega alla release `BCW_vX.Y.Z.apk` e `BCW_vX.Y.Z_PLAYSTORE.apk`. L'aggiornamento dentro all'app prende quello senza `PLAYSTORE`.
+`.github/workflows/release.yml` (Actions › APK della release) parte quando si pubblica una release su GitHub. Compila la build GitHub e quella del Play Store firmate con la chiave fissa, controlla che `versionName` sia quella del tag e che il certificato sia quello qui sopra, e allega alla release `BCW_vX.Y.Z.apk`, `BCW_vX.Y.Z_PLAYSTORE.apk` e `BCW_vX.Y.Z_WEAR.zip`. L'aggiornamento dentro all'app prende il primo `.apk` senza `PLAYSTORE` né `WEAR`.
 
-1. Aggiorna `versionName` e `versionCode` in `app/build.gradle.kts`, apri la pull request e uniscila.
+Lo zip contiene i due APK di BCW Companion per Wear OS: `BCW_vX.Y.Z_WEAR.apk` e `BCW_vX.Y.Z_WEAR_PLAYSTORE.apk`. Non sono allegati come `.apk` perché le versioni fino alla 4.1.2 saltano solo i nomi con `PLAYSTORE`: potrebbero prendere l'app dell'orologio, che ha lo stesso ID e la stessa firma, e installarla sopra a quella del telefono.
+
+1. Aggiorna `bcw` e `bcwCode` in `gradle/libs.versions.toml`, apri la pull request e uniscila.
 2. Pubblica la release: tag `vX.Y.Z` su `main`, titolo "BCW per Android vX.Y.Z", note di rilascio.
-3. Dopo qualche minuto i due APK compaiono nella release. Fino ad allora la release non ha APK.
+3. Dopo qualche minuto i file compaiono nella release. Fino ad allora la release non ha APK.
 
 Per rifare gli APK di una release: Actions › APK della release › Run workflow, con il tag. Se il workflow si ferma, il motivo è nel riepilogo (secret mancante, versione diversa dal tag, chiave diversa).
 
@@ -51,4 +53,4 @@ keyAlias=androiddebugkey
 keyPassword=la password della chiave
 ```
 
-Con il file, `./gradlew :app:assembleGithubRelease` firma con la chiave fissa. Senza, firma con la chiave di debug di quel computer: la build si installa, ma non sopra gli APK delle release. La build del Play Store usa la chiave di caricamento se c'è `keystore.properties`, altrimenti questa.
+Con il file, `./gradlew :app:assembleGithubRelease :wear:assembleGithubRelease` firma con la chiave fissa. Telefono e orologio vanno firmati con la stessa chiave: con chiavi diverse non si collegano. Senza, firma con la chiave di debug di quel computer: la build si installa, ma non sopra gli APK delle release. La build del Play Store usa la chiave di caricamento se c'è `keystore.properties`, altrimenti questa.

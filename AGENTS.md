@@ -15,6 +15,8 @@ Questa repo è la versione Android (Kotlin, Jetpack Compose, Material 3 Expressi
 | kubos5/BCW-android | Android (questa repo) | Kotlin, Compose | Porta su Android quello che c'è su iOS e web |
 | kubos5/BCW-api | Backend | Cloudflare Workers + D1 | Account BCW e sincronizzazione |
 
+Dalla 4.2 c'è anche BCW Companion, l'app per gli orologi con Wear OS (modulo `:wear`, sezione 3.7), che corrisponde a BCW Companion per Apple Watch di kubos5/BCW.
+
 Licenza MIT. Nome del pacchetto: `com.bcw.classeviva` (la debug della build GitHub aggiunge il suffisso `.debug`). Due build, GitHub e Play Store: vedi la regola 11 e `docs/play-store.md`.
 
 ## 2. Regole da ricordare sempre
@@ -23,7 +25,7 @@ Licenza MIT. Nome del pacchetto: `com.bcw.classeviva` (la debug della build GitH
 2. La specifica di ogni funzione sta nei file `CLAUDE.md` di kubos5/BCW (iOS) e kubos5/BCW-web, e nel README di kubos5/BCW. Prima di scrivere codice leggi come funziona lì, compresi i dettagli e le scelte dell'utente annotate.
 3. I formati condivisi (JSON dell'orario, backup, chiavi delle impostazioni sincronizzate, dati della demo, colori del tema) devono restare identici nelle tre versioni. Vedi la sezione 3.4.
 4. Tutto il testo visibile è in italiano. Le stringhe stanno quasi tutte direttamente nel codice Kotlin (`strings.xml` ne ha solo una decina).
-5. Mai nero o bianco puri come sfondo: usa sempre i ruoli di colore del tema (`ui/theme/`).
+5. Mai nero o bianco puri come sfondo: usa sempre i ruoli di colore del tema (`ui/theme/`). Fa eccezione l'orologio, dove lo sfondo è nero come in tutte le app per Wear OS (requisito WO-V13 di Google).
 6. Animazioni: solo le molle e le transizioni di Material 3 già in `ui/shell/Motion.kt` (asse condiviso per elementi allo stesso livello, dissolvenza per contenuti senza relazione, espansione per le sezioni). Il passaggio tra le pagine di una scheda e il gesto indietro predittivo sono quelli delle app di sistema di Android (`PageMotion` e `PredictiveBack` in `Motion.kt`, misurati su una registrazione delle Impostazioni di un Pixel 9 Pro, richiesta dell'utente di dicembre 2026): non vanno sostituiti con l'asse condiviso. Niente curve fatte a mano. Rispetta "animazioni ridotte".
 7. Una funzione per pull request, sempre verso `main`.
 8. Non usare mai credenziali Classeviva vere in test, screenshot o commit. Per provare l'app usa la modalità demo.
@@ -35,30 +37,37 @@ Licenza MIT. Nome del pacchetto: `com.bcw.classeviva` (la debug della build GitH
 
 ### 3.1 Struttura del codice
 
-Quasi tutto sta in `app/src/main`; ciò che è di una build sola in `app/src/github` e `app/src/playStore` (elenco in fondo).
+Tre moduli Gradle:
+
+- `:core`: dati e logica, comuni al telefono e all'orologio (stessi pacchetti di prima, `com.bcw.classeviva.data`, `util`, `ui.theme`, `ui.icons`). Niente schermate né componenti di Compose Material. Ciò che serve a tutte e due le app va qui.
+- `:app`: BCW per telefoni e tablet.
+- `:wear`: BCW Companion per Wear OS (sezione 3.7).
+
+Tutti e tre hanno le varianti `github` e `playStore`: il codice di una build sola sta in `src/github` e `src/playStore` del suo modulo. La versione è una sola per tutte le app, in `gradle/libs.versions.toml` (`bcw`, `bcwCode`). Nell'elenco `[core]` segna i file del modulo comune, in `core/src/main/java/com/bcw/classeviva/`.
 
 ```
 app/src/main/java/com/bcw/classeviva/
 ├── BCWApplication.kt     Crea AppModel, canali delle notifiche, aggiornamento in background
 ├── MainActivity.kt       Unica attività, gestisce anche i collegamenti bcw://
 ├── data/                 Dati e logica, senza interfaccia
-│   ├── Api.kt            Client Classeviva (OkHttp), Transport sostituibile, cache su disco, rinnovo token
-│   ├── AppModel.kt       Stato globale dell'app (stato di Compose), più account, sessione, sezioni, ArchiveModel
-│   ├── Models.kt         Modelli con decodifica tollerante (l'API non è documentata)
-│   ├── Cloud.kt          Account BCW: BCWServer, CloudAPI, CloudSync, SYNCED_PREFERENCES, SyncCategory
-│   ├── Preferences.kt    Impostazioni: un documento JSON con le stesse chiavi di web e iOS
-│   ├── GradeBook.kt      Medie, andamento, voto necessario, voti ipotetici
-│   ├── News.kt           Rilevamento delle novità per le notifiche
-│   ├── CalendarExport.kt Esportazione di compiti, verifiche ed eventi nel calendario
-│   ├── SecureStore.kt    Credenziali e sessioni cifrate (AES-GCM, chiave nell'Android Keystore)
-│   ├── Demo.kt           Server finto e deterministico per "Prova la demo"
-│   ├── Justification.kt  Giustificazioni online degli account genitore: configurazione della scuola e richiesta
-│   ├── Attendance.kt     Assenze del Calendario scolastico: giorni di assenza, percentuali e assenze consentite
-│   ├── Plus.kt           Build (`BuildVariant`), BCW+ (`PlusStore`, `PlusBilling`): vedi la regola 11
-│   ├── SimulatedBilling.kt Negozio finto di BCW+ (menu di debug e prove)
+│   ├── Api.kt            [core] Client Classeviva (OkHttp), Transport sostituibile, cache su disco, rinnovo token
+│   ├── AppModel.kt       [core] Stato globale dell'app (stato di Compose), più account, sessione, sezioni, ArchiveModel
+│   ├── Models.kt         [core] Modelli con decodifica tollerante (l'API non è documentata)
+│   ├── Cloud.kt          [core] Account BCW: BCWServer, CloudAPI, CloudSync, SYNCED_PREFERENCES, SyncCategory
+│   ├── Preferences.kt    [core] Impostazioni: un documento JSON con le stesse chiavi di web e iOS
+│   ├── GradeBook.kt      [core] Medie, andamento, voto necessario, voti ipotetici
+│   ├── News.kt           [core] Rilevamento delle novità per le notifiche
+│   ├── CalendarExport.kt [core] Esportazione di compiti, verifiche ed eventi nel calendario
+│   ├── SecureStore.kt    [core] Credenziali e sessioni cifrate (AES-GCM, chiave nell'Android Keystore)
+│   ├── Demo.kt           [core] Server finto e deterministico per "Prova la demo"
+│   ├── Justification.kt  [core] Giustificazioni online degli account genitore: configurazione della scuola e richiesta
+│   ├── Attendance.kt     [core] Assenze del Calendario scolastico: giorni di assenza, percentuali e assenze consentite
+│   ├── Plus.kt           [core] Build (`BuildVariant`), BCW+ (`PlusStore`, `PlusBilling`): vedi la regola 11
+│   ├── SimulatedBilling.kt [core] Negozio finto di BCW+ (menu di debug e prove)
+│   ├── companion/        [core] Collegamento con BCW Companion: CompanionLink.kt (impostazioni, orari, account, BCW+), CompanionPayload.kt (messaggi), SettingsLedger.kt (impostazioni con l'ora del cambio), CompanionTransport.kt (trasporto sostituibile), CompanionDebug.kt
 │   ├── Updates.kt        Note di rilascio e versioni nuove dalle release di GitHub
-│   └── timetable/        Orario: modello (Timetable.kt), layout, generatore, giorno predefinito (TimetableLogic.kt), salvataggio e backup (TimetableStore.kt), file di Class Timetable (ClassTimetable.kt), fasi della lezione in corso (LivePlan.kt)
-├── platform/             Parti di sistema: Notifications.kt (canali e promemoria), BackgroundRefresh.kt (WorkManager), LiveUpdates.kt (notifica "Lezione in corso", allarmi e BootReceiver), Platform.kt (blocco biometrico)
+│   └── timetable/        [core] Orario: modello (Timetable.kt), layout, generatore, giorno predefinito (TimetableLogic.kt), salvataggio e backup (TimetableStore.kt), file di Class Timetable (ClassTimetable.kt), fasi della lezione in corso (LivePlan.kt)
+├── platform/             Parti di sistema: [core] Notifications.kt (canali e promemoria), [core] WearableTransport.kt (Data Layer di Wear OS), BackgroundRefresh.kt (WorkManager), LiveUpdates.kt (notifica "Lezione in corso", allarmi e BootReceiver), Platform.kt (blocco biometrico)
 ├── widget/               Widget Glance sul modello di iOS: Widgets.kt (elenco `WidgetKind`, aggiornamento, anteprime della galleria), WidgetSnapshot.kt (dati), WidgetStyle.kt e WidgetArt.kt (colori, sfondo, testi e forme disegnati come immagini), TimetableWidgets.kt (Orario, Lezione in corso), AgendaWidgets.kt (Compiti e verifiche, Prossima verifica), AverageWidget.kt (Media), WidgetConfigActivity.kt (Personalizza), RenderedWidget.kt (un widget vero dentro all'app)
 ├── ui/
 │   ├── Root.kt           Radice: accesso, introduzione, shell, blocco, cambio di sessione
@@ -66,21 +75,28 @@ app/src/main/java/com/bcw/classeviva/
 │   ├── nav/Navigator.kt  Schede principali (Dashboard, Orario, Voti, Tu) e pila delle pagine aperte
 │   ├── components/       Componenti riutilizzabili (liste segmentate, chip, badge voto, anelli, barra del calendario, grafici, forme, logo, anteprime delle notifiche, supporto, note di rilascio)
 │   ├── screens/          Una cartella o un file per sezione: Dashboard, Grades, You, Search, Noticeboard, settings/ (anche LiveUpdateSettings.kt, PlusBanner.kt), timetable/, login/, onboarding/ (anche BCWOrbit.kt), plus/
-│   ├── theme/            ColorEngine.kt (schema colori Material da un accento) e Theme.kt (ruoli, toni dei voti, colori delle materie)
-│   ├── icons/            Icone Material Symbols come tracciati (le stesse del web)
+│   ├── theme/            [core] ColorEngine.kt (schema colori Material da un accento, anche i ruoli di Wear OS), ThemeSettings.kt e Tones.kt (toni dei voti, colori delle materie); in :app Theme.kt (tema di Compose)
+│   ├── icons/            [core] Icone Material Symbols come tracciati (le stesse del web)
 │   └── viewer/           Anteprima dei file con zoom: FileViewer.kt (PDF, immagini, testo), OfficeViewer.kt e OfficeDocument.kt (Office, OpenDocument, RTF, CSV, iWork), LegacyOffice.kt (Office 97-2003)
-└── util/                 Dates.kt (orologio sostituibile nei test), Json.kt, Text.kt
+└── util/                 [core] Dates.kt (orologio sostituibile nei test), Json.kt, Text.kt
 
 app/src/github/java/com/bcw/classeviva/       Solo nella build GitHub
-├── data/DebugOverrides.kt   Prove del menu di debug (BCW+ simulata, ora simulata, rete lenta o assente, lezione nei widget, demo come account genitore)
+├── data/DebugOverrides.kt   [core] Prove del menu di debug (BCW+ simulata, ora simulata, rete lenta o assente, lezione nei widget, demo come account genitore)
 ├── data/UpdateInstaller.kt, platform/InstallStatusReceiver.kt, ui/components/UpdateSheet.kt   Aggiornamento dentro all'app
-├── data/PlusBillingFactory.kt   Negozio finto
-└── ui/screens/settings/     DebugMenu.kt, WidgetGallery.kt, GithubBuildSection.kt
+├── data/PlusBillingFactory.kt   [core] Negozio finto
+└── ui/screens/settings/     DebugMenu.kt, CompanionDebug.kt, WidgetGallery.kt, GithubBuildSection.kt
 
 app/src/playStore/java/com/bcw/classeviva/    Solo nella build del Play Store
-├── data/PlayBilling.kt      BCW+ con Google Play Billing
-├── data/PlusBillingFactory.kt   Google Play, o il negozio finto nella debug con il file `plus-simulate`
-└── DebugOverrides.kt, UpdateSheet.kt, GithubOnly.kt   Versioni vuote di ciò che c'è solo nella build GitHub
+├── data/PlayBilling.kt      [core] BCW+ con Google Play Billing
+├── data/PlusBillingFactory.kt   [core] Google Play, o il negozio finto nella debug con il file `plus-simulate`
+└── DebugOverrides.kt [core], UpdateSheet.kt, GithubOnly.kt   Versioni vuote di ciò che c'è solo nella build GitHub
+
+wear/src/main/java/com/bcw/classeviva/wear/   BCW Companion per Wear OS
+├── CompanionApplication.kt, MainActivity.kt, Route.kt   Avvio, attività unica e collegamenti
+├── data/                 Giorni e lezioni dell'orologio (WatchTimetable.kt), compiti (WatchAgenda.kt), momento della giornata per riquadri e complicazioni (TimetableMoment.kt)
+├── platform/             Aggiornamento in background, permesso delle notifiche, aggiornamento di riquadri e complicazioni (Surfaces.kt)
+├── surfaces/             Riquadri (Tiles.kt) e complicazioni (Complications.kt)
+└── ui/                   CompanionApp.kt e Navigation.kt (navigazione con lo scorrimento per tornare indietro), theme/WearTheme.kt, components/, screens/
 ```
 
 ### 3.2 Flusso dei dati
@@ -117,7 +133,7 @@ Questi punti sono controllati dai test di parità (sezione 4).
 
 Serve per trovare su Android il codice che corrisponde a un file cambiato su iOS o web.
 
-| iOS (kubos5/BCW, cartella `BCW/`) | Web (kubos5/BCW-web) | Android (`app/src/main/java/com/bcw/classeviva/`) |
+| iOS (kubos5/BCW, cartella `BCW/`) | Web (kubos5/BCW-web) | Android (`com/bcw/classeviva/`, in `app/src/main/java/` o in `core/src/main/java/`: vedi 3.1) |
 | --- | --- | --- |
 | Networking/ClassevivaClient.swift | js/api.js | data/Api.kt |
 | Networking/Keychain.swift | localStorage | data/SecureStore.kt |
@@ -156,19 +172,44 @@ Serve per trovare su Android il codice che corrisponde a un file cambiato su iOS
 | Features/Support/Support.swift | non ancora (web 4.0.1) | ui/components/Support.kt |
 | Models/Justification.swift, Features/You/JustificationSheet.swift | non ancora (web 4.0.1) | data/Justification.kt, ui/screens/JustificationSheet.kt |
 | Store/ClassTimetableImport.swift, Features/Timetable/ClassTimetableImportSheet.swift | non ancora (web 4.0.1) | data/timetable/ClassTimetable.kt, ui/screens/timetable/ClassTimetableImport.kt |
+| Store/CompanionLink.swift, Store/CompanionDebug.swift | non c'è | data/companion/, platform/WearableTransport.kt |
+| Features/Settings/CompanionSettingsView.swift, CompanionDebugSection.swift | non c'è | ui/screens/settings/CompanionSettings.kt, CompanionDebug.kt (`src/github`) |
+| BCWCompanion/ (Apple Watch), BCWCompanionWidgets/ | non c'è | modulo `:wear` (sezione 3.7) |
 | Features/Updates/ReleaseSheet.swift | js/updates.js | ui/components/ReleaseSheet.kt, ReleaseNotes.kt |
 
 I widget corrispondono per nome e funzione: Orario (`TimetableWidget`), Lezione in corso (`NowWidget`), Compiti e verifiche (`AgendaWidget`), Prossima verifica (`NextTestWidget`), Media (`AverageWidget`). Su Android ogni widget si ridimensiona: oltre alle misure di iOS ci sono le forme larghe e alte (solo Android), e lo sfondo si sceglie per ogni widget (tieni premuto › Personalizza, come "Modifica widget" di iOS). L'attività in diretta di iOS su Android è la notifica "Lezione in corso" (prima "Orario di oggi"), che da Android 16 diventa Live Update (`POST_PROMOTED_NOTIFICATIONS`); le sue fasi (conto alla rovescia, lezione, intervallo, lezioni finite) vengono da `LivePlan`, come `TimetableActivityPlan` di iOS.
 
-Se un file non compare in tabella, cerca l'equivalente per nome del tipo o della funzione (`grep -rn` sul nome in `app/src/main/java`).
+Se un file non compare in tabella, cerca l'equivalente per nome del tipo o della funzione (`grep -rn` sul nome in `app/src`, `core/src` e `wear/src`).
 
 ### 3.6 Design
 
 Material 3 Expressive come sul web: stessi colori generati da un accento (predefinito rosso mattone `#a23e2f`), font Google Sans Flex incluso in `res/font/` con asse ROND per titoli e numeri (licenza OFL in `FONT-LICENSE-GoogleSansFlex.txt`), icone Material Symbols Rounded, liste segmentate, forme espressive, barra di navigazione flottante con quattro schede (Dashboard, Orario, Voti, Tu; tre se l'Orario è nascosto). Su Android non esiste Liquid Glass: vale sempre lo stile Material.
 
+### 3.7 BCW Companion per Wear OS
+
+Richiesta dell'utente (dicembre 2026): portare BCW Companion, l'app per Apple Watch della 4.2 di iOS, su Wear OS, senza copiare lo stile di watchOS: solo lo stile nativo di Wear OS. Le funzioni e le scelte sono quelle della sezione "BCW Companion" del `CLAUDE.md` di kubos5/BCW (ramo `v4.2-companion`); l'aspetto no.
+
+Aspetto. Solo componenti di Material 3 per Wear OS (`androidx.wear.compose:compose-material3`) e, nei riquadri, `protolayout-material3`: mai `androidx.compose.material3` (telefono), mai il vecchio `wear.compose:compose-material`, mai sfondi sfumati, pagine verticali, card o pulsanti negli angoli come su watchOS. Sfondo nero, caratteri e forme del sistema, `ScreenScaffold` con `TransformingLazyColumn` (`WearScreen` in `ui/components/WearList.kt`), `EdgeButton`, dialoghi e selettore della data di sistema, scorrimento verso destra per tornare indietro. Di BCW restano i colori: `ColorEngine.wear` genera i ruoli di Wear OS dall'accento scelto, oppure quelli del quadrante. I testi non scendono sotto i 12 sp (`bodySmall`), i bersagli sotto i 48 dp.
+
+Funzioni:
+
+- Home con la lezione in corso, il prossimo impegno e le voci; Adesso (solo l'evento in corso, con l'anello del tempo che manca, visibile anche in modalità ambiente), Orario (giorno per giorno, in sola lettura; dal dettaglio si segna una verifica per quel giorno o ogni settimana), Compiti e verifiche dei prossimi 14 giorni con le spunte, Voti con le medie delle materie in una pagina a parte, Note, Assenze, Calendario scolastico, Account, Impostazioni.
+- Riquadri: Orario, Compiti e verifiche, Media. Complicazioni: Lezione in corso, Prossima verifica, Media, Anno scolastico (testo breve, testo lungo, valore con intervallo). Le anteprime in `res/drawable-nodpi` escono da `SurfacesTest`: se cambi un riquadro, ricopiale da `wear/build/screenshots/anteprima-*.png`.
+- L'app funziona da sé: parla con Classeviva e BCW-api come il telefono, con gli stessi `AppModel`, cache e demo di `:core`. Le novità le controlla circa ogni ora con WorkManager (ogni sei ore, solo per riquadri e complicazioni, se le notifiche sono spente), e tace per i tipi che il telefono ha controllato negli ultimi 45 minuti (`CompanionLink.delivers`). I promemoria li manda solo se BCW non c'è sul telefono.
+- Accesso: con "Accedi con il telefono" (il telefono chiede conferma) o, solo nella build GitHub, scrivendo sull'orologio. Nella build del Play Store Google non permette di chiedere nome utente e password sull'orologio (requisito WO-P6 delle [linee guida di qualità](https://developer.android.com/docs/quality-guidelines/wear-app-quality)): `typesCredentials` è falso e il manifest dichiara `standalone` falso.
+- BCW+: nella build del Play Store BCW Companion fa parte di BCW+, come su iOS. La sblocca l'acquisto fatto sul telefono (`PlusStore.companionUnlocked`) o quello sull'orologio.
+- Menu di debug (solo build GitHub): 7 tocchi su "Versione" nelle Impostazioni dell'orologio, o dal telefono (Impostazioni › Debug › BCW Companion).
+
+Collegamento con il telefono (`data/companion/`). Il Data Layer collega solo app con lo stesso ID e la stessa firma: telefono e orologio devono venire tutti e due da GitHub o tutti e due dal Play Store. `CompanionLink` è lo stesso nelle due app:
+
+- Impostazioni condivise chiave per chiave, con l'ora di ogni cambio (`SettingsLedger`): vince la più recente, a parità il telefono; un dispositivo nuovo prende quelle dell'altro. Con "Impostazioni uguali al telefono" spento (`companionSharesSettings`) passano solo compiti fatti e orario (`SyncCategory.companionAlwaysShared`).
+- Impostazioni dell'orologio (notifiche, aspetto se separato): si cambiano anche dal telefono, in Impostazioni › Companion.
+- Orari per profilo, il salvataggio più recente vince; con l'account BCW passano dal server.
+- Impostazioni e orari sono documenti (`DataClient`) e arrivano anche dopo. Gli account passano solo con un messaggio (`MessageClient`), solo dopo la conferma, e non si scrivono mai in un documento.
+
 ## 4. Compilare e provare
 
-Requisiti: JDK 17, Android SDK 36, Android Studio o solo la riga di comando. Minimo Android 8.0 (API 26); i Live Update richiedono Android 16.
+Requisiti: JDK 17, Android SDK 36, Android Studio o solo la riga di comando. Minimo Android 8.0 (API 26); i Live Update richiedono Android 16. BCW Companion richiede Wear OS 3 (API 30).
 
 ```bash
 ./gradlew :app:compileGithubDebugKotlin :app:compilePlayStoreDebugKotlin   # compila le due build
@@ -179,6 +220,11 @@ Requisiti: JDK 17, Android SDK 36, Android Studio o solo la riga di comando. Min
 ./gradlew launchDebug                      # installa e avvia la build GitHub (serve sdk.dir in local.properties)
 ./gradlew :app:assembleGithubRelease       # APK per le release di GitHub (con la chiave fissa se c'è github-signing.properties)
 ./gradlew :app:bundlePlayStoreRelease      # AAB per la Play Console (serve keystore.properties)
+
+./gradlew :wear:installGithubDebug         # BCW Companion su un orologio o un emulatore di Wear OS
+./gradlew :wear:testGithubDebugUnitTest :wear:testPlayStoreDebugUnitTest   # prove di BCW Companion
+./gradlew :wear:assembleGithubRelease      # APK dell'orologio per le release di GitHub
+./gradlew :wear:bundlePlayStoreRelease     # AAB dell'orologio per la Play Console
 ```
 
 Tutte le build hanno ID `com.bcw.classeviva`, tranne la debug di GitHub (`com.bcw.classeviva.debug`). La debug del Play Store ha quello vero perché Google Play riconosce l'app dall'ID; quindi non sta accanto a una release (firme diverse: prima va disinstallata). Per provare a mano usa "Prova la demo" (nessun account necessario). Chiave di caricamento, Play Console, prodotto `bcw_plus` e prove dell'acquisto: `docs/play-store.md`.
@@ -192,6 +238,8 @@ Le prestazioni (apertura, animazioni, cambio scheda) si giudicano sulla release,
 - `TimetableParityTest`: lettura e scrittura dell'orario, layout, generatore, palette, backup e giorno predefinito coincidono con `js/timetable.js` (riferimento `tt-ref.json`).
 - `AppUiTest` (`src/testGithub`): avvia l'app vera con Robolectric (SDK 35, schermo 411 x 891 dp), percorre introduzione, demo, schede e Orario, e salva gli screenshot in `app/build/screenshots/`. Guardali: sono il modo di vedere cosa ha fatto la modifica.
 - `PlayStoreUiTest` (`src/testPlayStore`): la build del Play Store, con il negozio finto: cosa è bloccato senza BCW+, acquisto, pagamento in attesa, rete assente, ripristino, codice, rimborso. Screenshot `play-…`. Gli aiuti comuni alle due sono in `AppUiHarness` (`src/test`).
+- `CompanionLinkTest` (`src/testGithub`): telefono e orologio, due `AppModel` veri collegati in memoria: impostazioni, orari, account solo dopo la conferma, notifiche senza doppioni. `CompanionUiTest`: Impostazioni › Companion, richiesta degli account e menu di debug con un orologio finto (screenshot `companion-…`).
+- `:wear`: `WearUiTest` percorre BCW Companion con la demo su uno schermo rotondo piccolo, su uno grande (`g-…`) e con il testo più grande (`t-…`); `SurfacesTest` disegna i riquadri con il renderer di Wear OS; `SurfaceServicesTest` chiede dati a riquadri e complicazioni come fa il sistema; `PlayStoreWearTest` prova BCW+ e l'accesso nella build del Play Store. Screenshot in `wear/build/screenshots/`.
 - `ClassTimetableTest`: file di Class Timetable (lo stesso file d'esempio dell'autotest di iOS, una property list XML e una binaria) e importazione. `JustificationTest`: giustificazioni online, anche con la demo come account genitore. `NotificationTextsTest`: testi delle notifiche e dei promemoria con e senza "Nascondi i dettagli". `UpdatesTest`: versioni, release e testo delle note di rilascio. `HomeworkModuleTest`: compiti del modulo Compiti. `LivePlanTest`: fasi della lezione in corso. `ClassevivaClientTest`: rinnovo del token con un server finto (un solo accesso anche con sette richieste insieme). `Release412Test`: media delle medie (anche nell'andamento) e suo passaggio di serie, viste della Dashboard per layout, assenze del Calendario scolastico. `OfficeDocumentTest` e `LegacyOfficeTest`: anteprima dei documenti d'ufficio (i file di Office 97-2003 d'esempio sono in `resources/office`, salvati da LibreOffice).
 
 Con Robolectric un campo di testo dentro a un `AlertDialog` non lascia mai Compose a riposo e la prova si blocca: nelle prove si imposta il valore direttamente (come in `calendarAttendance`) e il dialogo si prova sul telefono o sull'emulatore.
@@ -210,7 +258,7 @@ Quando iOS e web escono con una nuova versione, Android deve raggiungerle. Segui
 
 ### Passo 1: da dove si parte
 
-1. Leggi la versione di Android: `versionName` in `app/build.gradle.kts` e l'ultima riga della tabella in "Registro degli allineamenti" (sezione 7). Quella è la versione di iOS e web già portata.
+1. Leggi la versione di Android: `bcw` in `gradle/libs.versions.toml` e l'ultima riga della tabella in "Registro degli allineamenti" (sezione 7). Quella è la versione di iOS e web già portata.
 2. Guarda le versioni attuali delle altre repo. iOS ha un tag per ogni versione (`v3.3`, `v3.3.1`, …) e `MARKETING_VERSION` in `project.yml`. Il web non ha tag: ogni versione è un commit il cui messaggio comincia con "Versione X.Y.Z".
 3. Se le versioni sono già uguali non c'è niente da fare, tranne eventuali correzioni elencate nel registro come "da recuperare".
 
@@ -275,20 +323,20 @@ Per ogni modifica da portare:
 
 ### Passo 6: verificare
 
-1. `./gradlew :app:compileGithubDebugKotlin :app:compilePlayStoreDebugKotlin`
-2. `./gradlew :app:testGithubDebugUnitTest :app:testPlayStoreDebugUnitTest`. Se un test di parità fallisce, o hai sbagliato tu, o il web ha cambiato i dati: in questo secondo caso rigenera il riferimento come spiegato sopra.
+1. `./gradlew :app:compileGithubDebugKotlin :app:compilePlayStoreDebugKotlin :wear:compileGithubDebugKotlin :wear:compilePlayStoreDebugKotlin`
+2. `./gradlew :app:testGithubDebugUnitTest :app:testPlayStoreDebugUnitTest :wear:testGithubDebugUnitTest :wear:testPlayStoreDebugUnitTest`. Se un test di parità fallisce, o hai sbagliato tu, o il web ha cambiato i dati: in questo secondo caso rigenera il riferimento come spiegato sopra.
 3. Aggiungi o aggiorna una prova in `AppUiTest` per la schermata toccata e guarda gli screenshot in `app/build/screenshots/`. Controlla tema chiaro e scuro.
 4. `./gradlew :app:installGithubDebug` su emulatore o telefono, apri la demo e verifica le schermate toccate, anche con animazioni ridotte.
 5. Confronta a occhio con la demo del web (`node server.js` nella repo web, poi "Prova la demo") e con la descrizione del README di iOS.
 
 ### Passo 7: chiudere
 
-1. Aggiorna `versionName` e `versionCode` in `app/build.gradle.kts` portandoli alla versione raggiunta di iOS e web. Per non rompere l'ordine delle versioni (oggi la 3.3 ha `versionCode` 33, quindi 3.3.1 come 331 supererebbe una futura 3.4 come 34), da ora conviene `MAGGIORE*10000 + MINORE*100 + PATCH` (3.3.1 diventa 30301).
+1. Aggiorna `bcw` e `bcwCode` in `gradle/libs.versions.toml` portandoli alla versione raggiunta di iOS e web: valgono per tutte e due le app. `bcwCode` è `MAGGIORE*10000 + MINORE*100 + PATCH` (la 4.2 è 40200); l'orologio ne ha 50 in più (`wear/build.gradle.kts`), perché sul Play Store ogni file vuole un codice diverso.
 2. Aggiungi una riga al registro (sezione 7): versione Android, tag iOS, commit del web, data e cosa è stato lasciato fuori e perché.
 3. Se l'elenco delle funzioni nel README cambia, aggiornalo.
 4. Se hai cambiato qualcosa di questo file (mappa dei percorsi, procedura), aggiornalo nella stessa PR.
 5. Apri la pull request verso `main` (sezione 8).
-6. Dopo l'unione, crea il tag `vX.Y.Z` e la release su GitHub come nelle altre repo: le note di rilascio che l'app mostra vengono da lì, in tutte e due le build. I due APK (`BCW_vX.Y.Z.apk` e `BCW_vX.Y.Z_PLAYSTORE.apk`) li compila e li allega il workflow `.github/workflows/release.yml`, firmati con la chiave fissa (`docs/firma.md`).
+6. Dopo l'unione, crea il tag `vX.Y.Z` e la release su GitHub come nelle altre repo: le note di rilascio che l'app mostra vengono da lì, in tutte e due le build. Gli APK del telefono (`BCW_vX.Y.Z.apk` e `BCW_vX.Y.Z_PLAYSTORE.apk`) e quelli di BCW Companion (`BCW_vX.Y.Z_WEAR.zip`) li compila e li allega il workflow `.github/workflows/release.yml`, firmati con la chiave fissa (`docs/firma.md`).
 
 ### Cose da ignorare quando si legge il diff di iOS
 
@@ -338,6 +386,8 @@ Una riga per ogni versione raggiunta. Riempila al passo 7.
 | 4.1.1 | v4.1 (come la riga sopra) | — | 13/12/2026 | Solo Android: build del Play Store con BCW+ e Google Play Billing accanto a quella GitHub (regola 11, `docs/play-store.md`), richiesta dell'utente. Il banner "BCW per Android" della build GitHub è diventato "Build GitHub", con il testo di iOS: "Le funzioni BCW+ sono automaticamente sbloccate su Android" non era più vero. Impostazioni › Orario senza BCW+ spente al 50% come su iOS. Corretto: i widget non rileggevano i dati se l'aggiornamento arrivava entro un minuto circa dal precedente (`Widgets.revision`). L'acquisto con Google Play vero è da provare quando `bcw_plus` esiste nella Play Console |
 | 4.1.2 | v4.1 (come la riga sopra) | — | 17/12/2026 | Solo Android per ora, su richiesta dell'utente (iOS e web le avranno dopo). Media delle medie di serie (`averageMode` = `subjectAverages`; chi aveva ancora la media dei voti di serie passa una volta sola con `averageModeDefaults412`) e usata anche nell'andamento dei Voti; giorno dell'andamento sempre su una riga (`FittingText`); freccia di "Obiettivo" allineata a destra come "E se prendessi…"; funzione scelta sempre davanti nell'orbita dell'account BCW; "Lezione in corso" con la barra della sola lezione in corso, di serie (`liveActivityProgress`, non sincronizzata); menu di debug con la demo come account genitore; card delle assenze sotto "Anno scolastico" nel Calendario scolastico (limite di serie un quarto dei giorni di lezione, uno diverso per account in `absenceLimits`, sincronizzata); vista della Dashboard a parte per il layout mobile (`dashboardMode`) e quello desktop (`dashboardModeDesktop`, sincronizzata); anteprima di Word, Excel, PowerPoint (anche 97-2003), OpenDocument, RTF, CSV e iWork ovunque si apre un file. BCW-api non è cambiato: conserva già le chiavi che non conosce, e con un server o un'app che non scrivono `dashboardModeDesktop` vale `dashboardMode` (`upgradedSettings`). Anche iOS calcola l'andamento con la media dei voti in modalità media delle medie. Corretto il 18/12/2026: "Obiettivo" nella pagina della materia e i giorni di "Nei prossimi giorni" si chiudevano con uno scatto, perché lo spazio sopra il contenuto stava fuori da `Collapsible` (`spacedBy` della colonna) e spariva in un fotogramma a fine chiusura; ora sta dentro, come in "E se prendessi…" (prova `goalCardCollapse`) |
 
+| 4.2 | ramo `v4.2-companion` (4.2, build 5; tag non ancora creato) | — | 21/12/2026 | BCW Companion per Wear OS (sezione 3.7), richiesta dell'utente: tutte le funzioni di quella per Apple Watch, con lo stile nativo di Wear OS al posto di quello di watchOS. Sul telefono: Impostazioni › Companion, richiesta "Accedere sull'orologio?", menu di debug. Dati e logica spostati nel modulo `:core`. Nella 4.2 di iOS non c'è altro: il resto era già nella 4.1.2. In più rispetto a iOS i riquadri, che su watchOS non ci sono, e i colori del quadrante. Diverso da iOS: nella build del Play Store non si scrivono le credenziali sull'orologio (regola di Google), e lo sfondo è nero e non sfumato. Provato con Robolectric e la demo; da provare su un orologio vero: collegamento con il telefono, riquadri e complicazioni sul quadrante, notifiche, modalità ambiente, acquisto di BCW+ |
+
 Dopo la 4.1 (build 3) non resta niente da recuperare: controllato il 10/12/2026 sul ramo `v4.1` di iOS (commit ceddb1a); tra la 4.0 e la 4.0.1 di iOS ci sono solo gli asset dell'App Store e l'identificativo di BCW+, da non portare. Il web è ancora alla 4.0.1: quando arriverà alla 4.1, controlla la parità della demo (`evtTime`, `webJustifStatus`, `absences/librettowebconf`), il valore di serie di `unmatched` (oggi sul web è spento; il JSON scrive sempre il campo, quindi gli orari restano compatibili) e la chiave sincronizzata `plusAvatarStyle` (iOS e Android la sincronizzano già; `liveActivityExtendedTime` e `liveActivityTapAction` restano su ogni dispositivo). Le novità della 4.1.2 sono nate su Android: quando iOS e il web le porteranno, devono usare le stesse chiavi (`dashboardModeDesktop`, `absenceLimits` con l'id dell'account salvato o `demo`, `liveActivityProgress` con `lesson` e `day`) e lo stesso passaggio di serie di `averageMode`. Quando esce una nuova versione, ricomincia dal passo 2.
 
 ## 8. Come contribuire
@@ -354,7 +404,7 @@ Chi contribuisce con un agente AI deve rileggere il lavoro prima della PR: l'age
 
 ## 9. Cose da sapere
 
-- Niente Wear OS: l'app per orologio (modulo `:wear`, sincronizzazione con la Data Layer e Impostazioni › Smartwatch) è stata tolta a dicembre 2026 su richiesta dell'utente. Non va rimessa senza chiedere.
+- Wear OS: la prima app per orologio era stata tolta a dicembre 2026 su richiesta dell'utente, perché nessuno la seguiva. BCW Companion (4.2) è un'app nuova, scritta da capo e chiesta dall'utente: niente del vecchio modulo è stato ripreso.
 - Android non ha un `CLAUDE.md` proprio: questo file è la guida unica. Gli strumenti che leggono solo `CLAUDE.md` possono usare un file che contenga `@AGENTS.md`.
 - L'app è fatta per studenti e famiglie: la privacy conta. Niente analytics, niente invio di dati a terzi, `allowBackup` spento, credenziali solo nel `SecureStore`.
 - Lo stile di lavoro con l'autore: quando una scelta di design o di comportamento è una richiesta esplicita dell'utente, in iOS e nel web è annotata nel `CLAUDE.md` con la dicitura "richiesta dell'utente" o "scelta dell'utente". Su Android vanno rispettate come le altre.

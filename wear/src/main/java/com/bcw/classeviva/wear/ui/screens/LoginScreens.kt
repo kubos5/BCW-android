@@ -32,6 +32,7 @@ import androidx.wear.compose.material3.Text
 import com.bcw.classeviva.data.APIError
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.BCWServer
+import com.bcw.classeviva.data.BuildVariant
 import com.bcw.classeviva.data.LoginChoice
 import com.bcw.classeviva.data.companion.CompanionLink
 import com.bcw.classeviva.util.nameCased
@@ -43,6 +44,12 @@ import com.bcw.classeviva.wear.ui.components.WearItem
 import com.bcw.classeviva.wear.ui.components.WearList
 import com.bcw.classeviva.wear.ui.components.WearScreen
 import kotlinx.coroutines.launch
+
+/**
+ * Le credenziali si possono scrivere sull'orologio? Non nella build del Play Store, dove Google non lo permette alle
+ * app per Wear OS (requisito WO-P6): lì gli account arrivano solo dal telefono, che chiede conferma.
+ */
+val typesCredentials: Boolean get() = !BuildVariant.isPlayStore
 
 /** La prima apertura: accesso con il telefono o, da soli, con Classeviva o l'account BCW. */
 @Composable
@@ -60,9 +67,13 @@ fun WelcomeScreen() {
         }
         model.cloudNotice?.let { note(it, color = { MaterialTheme.colorScheme.error }) }
         phoneAccounts(model.companion, "Accedi con il telefono", prominent = true)
-        section("Oppure accedi qui")
-        item("classeviva") { Row("Classeviva", { nav.go(Route.login(Route.CLASSEVIVA)) }, icon = "school") }
-        item("cloud") { Row("Account BCW", { nav.go(Route.login(Route.CLOUD)) }, icon = "cloud") }
+        if (typesCredentials) {
+            section("Oppure accedi qui")
+            item("classeviva") { Row("Classeviva", { nav.go(Route.login(Route.CLASSEVIVA)) }, icon = "school") }
+            item("cloud") { Row("Account BCW", { nav.go(Route.login(Route.CLOUD)) }, icon = "cloud") }
+        } else {
+            note("Accedi in BCW sul telefono: da lì arrivano qui gli account Classeviva e l'account BCW.")
+        }
         item("demo") { Row("Prova la demo", { model.startDemo() }, icon = "sparkles", colors = ButtonDefaults.outlinedButtonColors()) }
     }
 }
@@ -165,6 +176,24 @@ fun ClassevivaLoginScreen(linkFirst: Boolean = false) {
         }
         error?.let { text -> item("error") { ErrorCard(text) } }
         if (linkFirst) item("leave") { Row("Esci da BCW", { model.scope.launch { model.cloudSignOut() } }, icon = "logout", colors = ButtonDefaults.childButtonColors()) }
+    }
+}
+
+/** Con l'account BCW senza account abbinati, dove le credenziali non si scrivono: il primo si abbina dal telefono. */
+@Composable
+fun LinkOnPhoneScreen() {
+    val model = LocalModel.current
+    var loading by remember { mutableStateOf(false) }
+    WearScreen {
+        title("Abbina un account")
+        note("Il tuo account BCW ${model.cloudUser?.username.orEmpty()} non ha ancora account Classeviva. Abbina il primo in BCW sul telefono, poi torna qui.")
+        item("refresh") {
+            SubmitButton("Controlla di nuovo", loading, enabled = true) {
+                loading = true
+                model.scope.launch { try { model.refreshCloud(force = true) } finally { loading = false } }
+            }
+        }
+        item("leave") { Row("Esci da BCW", { model.scope.launch { model.cloudSignOut() } }, icon = "logout", colors = ButtonDefaults.childButtonColors()) }
     }
 }
 

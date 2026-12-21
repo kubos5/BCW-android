@@ -35,6 +35,7 @@ import com.bcw.classeviva.wear.ui.LocalNav
 import com.bcw.classeviva.wear.ui.components.Bar
 import com.bcw.classeviva.wear.ui.components.RingStat
 import com.bcw.classeviva.wear.ui.components.WearItem
+import com.bcw.classeviva.wear.ui.components.isLargeText
 import com.bcw.classeviva.wear.ui.components.WearScreen
 import kotlin.math.roundToInt
 
@@ -64,8 +65,9 @@ private fun WearItem.NoteCard(note: Note, onClick: () -> Unit) {
             timeColor = scheme.onSecondaryContainer, subtitleColor = scheme.secondary,
         ),
         title = { Text(note.category.singular) },
-        time = { Text(Fmt.shortDay(note.date)) },
-        subtitle = if (note.isRead) null else ({ Text("Da leggere") }),
+        time = if (isLargeText) null else ({ Text(Fmt.shortDay(note.date)) }),
+        subtitle = listOfNotNull(Fmt.shortDay(note.date).takeIf { isLargeText }, "Da leggere".takeIf { !note.isRead })
+            .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { text -> { Text(text) } },
     ) { Text(note.text.ifEmpty { "Tocca per leggere" }, maxLines = 3, overflow = TextOverflow.Ellipsis) }
 }
 
@@ -101,11 +103,13 @@ fun AbsencesScreen() {
         } else {
             item("counts") {
                 Panel {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
-                        Count(absences.count { it.kind == AbsenceKind.absence }, "Assenze")
-                        Count(absences.count { it.kind == AbsenceKind.late || it.kind == AbsenceKind.shortLate }, "Ritardi")
-                        Count(absences.count { it.kind == AbsenceKind.earlyExit }, "Uscite")
-                    }
+                    val counts = listOf(
+                        absences.count { it.kind == AbsenceKind.absence } to "Assenze",
+                        absences.count { it.kind == AbsenceKind.late || it.kind == AbsenceKind.shortLate } to "Ritardi",
+                        absences.count { it.kind == AbsenceKind.earlyExit } to "Uscite",
+                    )
+                    if (isLargeText) counts.forEach { (value, label) -> CountRow(value, label) }
+                    else Row(Modifier.fillMaxWidth(), Arrangement.SpaceAround) { counts.forEach { (value, label) -> Count(value, label) } }
                 }
             }
             section("Tutte")
@@ -118,6 +122,14 @@ fun AbsencesScreen() {
 private fun Count(value: Int, label: String) = Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
     Text("$value", style = MaterialTheme.typography.numeralExtraSmall)
     Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun CountRow(value: Int, label: String) = Row(
+    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween, Alignment.CenterVertically,
+) {
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("$value", style = MaterialTheme.typography.numeralExtraSmall)
 }
 
 @Composable
@@ -146,7 +158,7 @@ private fun WearItem.AttendanceCard(attendance: Attendance) = Panel {
 private fun WearItem.AbsenceCard(absence: Absence) = TitleCard(
     modifier = cardModifier, transformation = transformation,
     title = { Text(absence.kind.title) },
-    time = { Text(Fmt.shortDay(absence.date)) },
+    time = if (isLargeText) null else ({ Text(Fmt.shortDay(absence.date)) }),
     subtitle = {
         val (text, color) = when {
             absence.isJustified -> "Giustificata" to Tones.dark.good.color
@@ -156,7 +168,7 @@ private fun WearItem.AbsenceCard(absence: Absence) = TitleCard(
         }
         Text(text, color = color)
     },
-) { Text(absence.detail) }
+) { Text(if (isLargeText) "${Fmt.shortDay(absence.date)} · ${absence.detail}" else absence.detail) }
 
 // MARK: Calendario scolastico
 

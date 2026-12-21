@@ -38,6 +38,8 @@ import com.bcw.classeviva.wear.ui.screens.AgendaScreen
 import com.bcw.classeviva.wear.ui.screens.CalendarScreen
 import com.bcw.classeviva.wear.ui.screens.ChoiceScreen
 import com.bcw.classeviva.wear.ui.screens.ClassevivaLoginScreen
+import com.bcw.classeviva.wear.ui.screens.LinkOnPhoneScreen
+import com.bcw.classeviva.wear.ui.screens.typesCredentials
 import com.bcw.classeviva.wear.ui.screens.CloudLoginScreen
 import com.bcw.classeviva.wear.ui.screens.DayPickerScreen
 import com.bcw.classeviva.wear.ui.screens.EventScreen
@@ -93,7 +95,13 @@ private fun SignedOutNavigation(linkFirst: Boolean) {
     val controller = rememberSwipeDismissableNavController()
     CompositionLocalProvider(LocalNav provides remember(controller) { Navigator(controller) }) {
         SwipeDismissableNavHost(controller, startDestination = Route.HOME) {
-            composable(Route.HOME) { if (linkFirst) ClassevivaLoginScreen(linkFirst = true) else WelcomeScreen() }
+            composable(Route.HOME) {
+                when {
+                    !linkFirst -> WelcomeScreen()
+                    typesCredentials -> ClassevivaLoginScreen(linkFirst = true)
+                    else -> LinkOnPhoneScreen()
+                }
+            }
             login()
         }
     }

@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,9 +103,11 @@ private fun CurrentEvent(event: LivePhase, now: Long, ambient: Boolean) {
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 val isTest = isLesson && event.lesson?.isTest == true && !ambient
+                // Con il testo ingrandito anche l'orario lascia il posto a un nome lungo con la verifica.
+                val crowded = isTest && title.length > 20 && height / LocalDensity.current.fontScale < 180
                 // Su uno schermo piccolo un nome su due righe e "Verifica" non lasciano posto per l'aula.
                 val room = event.lesson?.room.orEmpty().takeIf { isLesson && !(isTest && title.length > 20 && height < 225) }.orEmpty()
-                Detail(if (room.length > 6 && height < 225 || room.isEmpty()) WatchTimetable.range(event) else "${WatchTimetable.range(event)} · $room")
+                if (!crowded) Detail(if (room.length > 6 && height < 225 || room.isEmpty()) WatchTimetable.range(event) else "${WatchTimetable.range(event)} · $room")
                 val teacher = event.lesson?.teacher.orEmpty()
                 if (room.length > 6 && height < 225) Detail(room)
                 else if (isLesson && !isTest && teacher.isNotEmpty() && title.length <= 40) Detail(teacher)

@@ -4,7 +4,7 @@ BCW per Android ha due build dalla stessa base di codice, come BCW per iOS:
 
 | | GitHub (`github`) | Play Store (`playStore`) |
 | --- | --- | --- |
-| Orario, widget, lezione in corso | sbloccati | con BCW+, un acquisto unico |
+| Orario, widget, lezione in corso, BCW Companion (Wear OS) | sbloccati | con BCW+, un acquisto unico |
 | Tutto il resto | gratis | gratis |
 | Menu di debug | sì, nascosto di serie | no |
 | Versioni nuove | avviso e installazione dentro all'app | le installa il Play Store |
@@ -39,7 +39,15 @@ Questa chiave firma solo ciò che si carica: la firma definitiva la mette Google
 
 Il risultato è `app/build/outputs/bundle/playStoreRelease/app-playStore-release.aab`. Senza `keystore.properties` la build riesce lo stesso ma è firmata con la chiave delle release di GitHub (`docs/firma.md`) o con quella di debug, che non vanno caricate.
 
-A ogni caricamento `versionCode` in `app/build.gradle.kts` deve crescere: `MAGGIORE*10000 + MINORE*100 + PATCH`. La 4.1.1 è 40101.
+A ogni caricamento `bcwCode` in `gradle/libs.versions.toml` deve crescere: `MAGGIORE*10000 + MINORE*100 + PATCH`. La 4.2 è 40200.
+
+BCW Companion per Wear OS è un file a parte, da caricare nella traccia di Wear OS (sezione 7):
+
+```bash
+./gradlew :wear:bundlePlayStoreRelease
+```
+
+Il risultato è `wear/build/outputs/bundle/playStoreRelease/wear-playStore-release.aab`, con lo stesso ID, la stessa chiave e un `versionCode` più alto di 50 (la 4.2 è 40250): nella Console ogni file ne vuole uno diverso.
 
 ## 3. L'app nella Play Console
 
@@ -71,7 +79,7 @@ Tutto serve solo al funzionamento dell'app e alla gestione dell'account, viaggia
 Monetizza con Play › Prodotti › Prodotti una tantum:
 
 1. ID prodotto `bcw_plus`. È scritto nel codice (`PlayBilling.PRODUCT_ID`) e nella Console non si può cambiare né riusare.
-2. Nome "BCW+", descrizione "Orario, widget e lezione in corso, per sempre".
+2. Nome "BCW+", descrizione "Orario, widget, lezione in corso e BCW Companion, per sempre".
 3. Un'opzione di acquisto (non un noleggio), a 2,99 € in Italia.
 4. Attiva l'opzione di acquisto: finché non è attiva l'app dice che BCW+ non è disponibile.
 
@@ -104,6 +112,27 @@ Da provare: acquisto riuscito, rifiutato e in attesa; riavvio senza rete; "Ripri
 
 Gli account sviluppatore personali creati dopo il 13 novembre 2023 devono fare un test chiuso con almeno 12 tester iscritti per 14 giorni di fila prima di chiedere l'accesso alla produzione ([requisiti](https://support.google.com/googleplay/android-developer/answer/14151465)). Quindi: Test interno, Test chiuso per due settimane, richiesta di accesso, Produzione.
 
-Dopo ogni versione pubblica anche la release su GitHub con il tag `vX.Y.Z`: le note di rilascio che BCW mostra dopo un aggiornamento vengono da lì, in tutte e due le build. I due APK li allega il workflow delle release (`docs/firma.md`).
+Dopo ogni versione pubblica anche la release su GitHub con il tag `vX.Y.Z`: le note di rilascio che BCW mostra dopo un aggiornamento vengono da lì, in tutte e due le build. Gli APK li allega il workflow delle release (`docs/firma.md`).
 
 Dalla 4.1.1 la build GitHub è firmata con una chiave fissa (`docs/firma.md`), così chi ha già BCW riesce ad aggiornarla. Google sta anche introducendo la [verifica degli sviluppatori](https://developer.android.com/developer-verification/guides) per le app installate fuori dal Play Store (in quattro Paesi dal 30 settembre 2026, negli altri dal 2027): oltre alla chiave del Play Store andrà registrata quella della build GitHub.
+
+## 7. BCW Companion per Wear OS
+
+Sta nella stessa scheda dell'app per il telefono: stesso ID, stessa firma, stesso prodotto `bcw_plus`. Passi e requisiti controllati il 21/12/2026 nelle guide di Google sulla [pubblicazione](https://developer.android.com/training/wearables/packaging) e sulla [qualità delle app per Wear OS](https://developer.android.com/docs/quality-guidelines/wear-app-quality).
+
+1. Test e rilascio › Impostazioni avanzate › Fattori di forma › Aggiungi fattore di forma › Wear OS.
+2. Carica `wear-playStore-release.aab` nella traccia di Wear OS, prima in un test chiuso.
+3. Nella scheda dello Store aggiungi almeno uno screenshot dell'orologio: quadrato, solo la schermata dell'app, senza cornici, scritte aggiunte o trasparenze. Google consiglia di mostrare anche un riquadro.
+4. Nella descrizione cita Wear OS, i riquadri e le complicazioni (testo pronto in [play-store-pagina.md](play-store-pagina.md)).
+5. Accetta le norme di revisione di Wear OS nelle Impostazioni avanzate, poi avvia il lancio. Google revisiona l'app dell'orologio a parte.
+
+Le regole di Google che hanno deciso qualcosa nel codice:
+
+- sull'orologio non si può chiedere di scrivere nome utente e password (WO-P6): in questa build si accede solo con il telefono, che chiede conferma, o si prova la demo. Per questo il manifest dichiara che l'app non è autonoma (`com.google.android.wearable.standalone` falso)
+- sfondo nero, testi da almeno 12 sp e zone da toccare da almeno 48 dp; nessun testo tagliato con il carattere più grande
+- schermata iniziale con l'icona da 48 dp su nero
+- riquadri con un'anteprima e con l'invito ad accedere quando non c'è un account
+
+BCW+ comprata sul telefono sblocca anche l'orologio appena i due si collegano; comprata sull'orologio, la ritrova il telefono con lo stesso account Google. L'acquisto dall'orologio va provato con Google Play vero, come nella sezione 5.
+
+Nella sicurezza dei dati non cambia niente: gli account passano dal telefono all'orologio dell'utente con il Data Layer di Google Play Services e non vanno a BCW né a terzi.

@@ -39,11 +39,11 @@ fun AccountsScreen() {
         }
         if (model.isDemo) item("demo-active") { Choice("Demo", true, {}) }
         section("Aggiungi")
-        item("add") {
+        if (typesCredentials) item("add") {
             Row(if (model.isCloud) "Abbina un account" else "Aggiungi account", { nav.go(Route.login(Route.CLASSEVIVA)) }, icon = "userPlus")
         }
         phoneAccounts(model.companion, "Account del telefono")
-        if (!model.isCloud) item("cloud-login") { Row("Account BCW", { nav.go(Route.login(Route.CLOUD)) }, "Accedi", "cloud") }
+        if (typesCredentials && !model.isCloud) item("cloud-login") { Row("Account BCW", { nav.go(Route.login(Route.CLOUD)) }, "Accedi", "cloud") }
         if (!model.isDemo) item("demo") { Row("Prova la demo", { model.startDemo() }, icon = "sparkles") }
         item("leave") {
             val scheme = MaterialTheme.colorScheme

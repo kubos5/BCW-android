@@ -1,5 +1,7 @@
 # APK delle release di GitHub. Quando si pubblica una release, compila la build GitHub e quella del Play Store
 # firmate con la chiave fissa (secret della repo) e le allega come BCW_vX.Y.Z.apk e BCW_vX.Y.Z_PLAYSTORE.apk.
+# BCW Companion per Wear OS (4.2) sta in BCW_vX.Y.Z_WEAR.zip e non in un .apk: l'aggiornamento dentro all'app delle
+# versioni fino alla 4.1.2 salta solo i nomi con PLAYSTORE e potrebbe installare quella al posto del telefono.
 # Per rifarli: Actions › APK della release › Run workflow, con il tag. Vedi docs/firma.md.
 name: APK della release
 
@@ -67,8 +69,8 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > github-signing.properties
 
-      - name: Compila i due APK
-        run: ./gradlew --no-daemon :app:assembleGithubRelease :app:assemblePlayStoreRelease
+      - name: Compila gli APK
+        run: ./gradlew --no-daemon :app:assembleGithubRelease :app:assemblePlayStoreRelease :wear:assembleGithubRelease :wear:assemblePlayStoreRelease
 
       - name: Controlla versione e firma
         run: |
@@ -76,10 +78,12 @@ jobs:
           version=${TAG#v}
           cp app/build/outputs/apk/github/release/app-github-release.apk "BCW_$TAG.apk"
           cp app/build/outputs/apk/playStore/release/app-playStore-release.apk "BCW_${TAG}_PLAYSTORE.apk"
-          for apk in "BCW_$TAG.apk" "BCW_${TAG}_PLAYSTORE.apk"; do
+          cp wear/build/outputs/apk/github/release/wear-github-release.apk "BCW_${TAG}_WEAR.apk"
+          cp wear/build/outputs/apk/playStore/release/wear-playStore-release.apk "BCW_${TAG}_WEAR_PLAYSTORE.apk"
+          for apk in "BCW_$TAG.apk" "BCW_${TAG}_PLAYSTORE.apk" "BCW_${TAG}_WEAR.apk" "BCW_${TAG}_WEAR_PLAYSTORE.apk"; do
             name=$("$tools/aapt2" dump badging "$apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
             if [ "$name" != "$version" ]; then
-              echo "::error::$apk ha versionName $name, il tag è $TAG: aggiorna app/build.gradle.kts"
+              echo "::error::$apk ha versionName $name, il tag è $TAG: aggiorna gradle/libs.versions.toml"
               exit 1
             fi
             # Il formato cambia con la versione dei build-tools ("Signer #1 certificate…" fino alla 36, "V2 Signer:
@@ -97,11 +101,12 @@ jobs:
             fi
             echo "$apk: versione $name, firma $certificate"
           done
+          zip -9 "BCW_${TAG}_WEAR.zip" "BCW_${TAG}_WEAR.apk" "BCW_${TAG}_WEAR_PLAYSTORE.apk"
 
       - name: Allega gli APK alla release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "BCW_$TAG.apk" "BCW_${TAG}_PLAYSTORE.apk" --clobber -R "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" "BCW_$TAG.apk" "BCW_${TAG}_PLAYSTORE.apk" "BCW_${TAG}_WEAR.zip" --clobber -R "$GITHUB_REPOSITORY"
 
       - name: Cancella la chiave
         if: always()

@@ -1,6 +1,7 @@
 package com.bcw.classeviva.data.companion
 
 import android.content.SharedPreferences
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -109,9 +110,15 @@ class CompanionLink(private val model: AppModel, val side: CompanionSide, privat
     fun start(transport: CompanionTransport) {
         if (this.transport != null) return
         this.transport = transport
-        // Prima volta: le impostazioni di adesso contano come "mai cambiate" (a parità vince il telefono).
-        refreshSharedLedger(initial = sharedLedger.values.isEmpty())
-        if (isWatch) refreshWatchLedger(initial = watchLedger.values.isEmpty()) else watchSettings = watchLedger.values
+        refreshSharedLedger()
+        if (isWatch) refreshWatchLedger() else watchSettings = watchLedger.values
+        model.scope.launch { refresh() }
+    }
+
+    /** Un altro trasporto al posto di quello avviato (prove dell'interfaccia con un orologio finto). */
+    @VisibleForTesting
+    fun replaceTransport(transport: CompanionTransport) {
+        this.transport = transport
         model.scope.launch { refresh() }
     }
 
@@ -211,9 +218,15 @@ class CompanionLink(private val model: AppModel, val side: CompanionSide, privat
 
     private fun currentSharedValues(): Map<String, JsonElement> = model.preferences.values.filterKeys { it in SYNCED_PREFERENCES }
 
-    /** Segna come cambiate adesso le impostazioni diverse dall'ultima volta (`initial`: senza data). */
-    private fun refreshSharedLedger(initial: Boolean = false) {
-        val next = sharedLedger.refreshed(currentSharedValues(), if (initial) 0 else System.currentTimeMillis())
+    /**
+     * L'ora da dare alle impostazioni cambiate. La prima volta, con un elenco ancora vuoto, quelle di adesso
+     * contano come "mai cambiate": così un orologio appena configurato prende le scelte del telefono.
+     */
+    private fun changeTime(ledger: SettingsLedger): Long = if (ledger.values.isEmpty()) 0 else System.currentTimeMillis()
+
+    /** Segna come cambiate adesso le impostazioni diverse dall'ultima volta. */
+    private fun refreshSharedLedger() {
+        val next = sharedLedger.refreshed(currentSharedValues(), changeTime(sharedLedger))
         if (next === sharedLedger) return
         sharedLedger = next
         saveLedger(SHARED, next)
@@ -252,8 +265,8 @@ class CompanionLink(private val model: AppModel, val side: CompanionSide, privat
     private fun currentWatchValues(): Map<String, JsonElement> =
         currentSharedValues() + model.preferences.values.filterKeys { it in WATCH_ONLY_KEYS }
 
-    private fun refreshWatchLedger(initial: Boolean = false) {
-        val next = watchLedger.refreshed(currentWatchValues(), if (initial) 0 else System.currentTimeMillis())
+    private fun refreshWatchLedger() {
+        val next = watchLedger.refreshed(currentWatchValues(), changeTime(watchLedger))
         if (next === watchLedger) return
         watchLedger = next
         saveLedger(WATCH, next)

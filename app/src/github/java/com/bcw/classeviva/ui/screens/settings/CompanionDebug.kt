@@ -46,7 +46,7 @@ internal fun CompanionDebugSection() {
             header = "BCW Companion",
             footer = "La risposta arriva anche con BCW Companion chiusa, se l'orologio è vicino. Sincronizzando partono adesso impostazioni e orari.",
         ) {
-            item { ValueRow("Orologio", link.status.title, icon = "watch") }
+            item { ValueRow("Collegamento", link.status.title, icon = "watch") }
             item { ValueRow("Ultimo contatto", link.lastReceived?.let { Dates.fromEpochMillis(it) }?.let { "${Fmt.shortDay(it.toLocalDate())}, ${Fmt.time(it)}" } ?: "Mai", icon = "schedule") }
             item { ButtonRow("Prova il collegamento", "link", link::debugPing, enabled = installed, subtitle = pingText(link)) }
             item {

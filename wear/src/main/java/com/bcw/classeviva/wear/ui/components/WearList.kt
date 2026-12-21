@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -185,5 +186,9 @@ private fun EmptyIcon(icon: String, modifier: Modifier) = androidx.compose.found
 /** Schermi rotondi grandi (da 225 dp): c'è posto per un dettaglio in più. */
 val isLargeScreen: Boolean
     @Composable get() = LocalConfiguration.current.screenWidthDp >= 225
+
+/** Con il testo ingrandito nelle impostazioni dell'orologio due dati non stanno più uno accanto all'altro. */
+val isLargeText: Boolean
+    @Composable get() = LocalDensity.current.fontScale > 1f
 
 fun Modifier.describe(text: String): Modifier = semantics { contentDescription = text }

@@ -29,12 +29,22 @@
 2. installa l'APK su un dispositivo Android
 3. fatto!
 
+### BCW Companion, per orologi con Wear OS
+
+Dalla 4.2 BCW è anche sull'orologio: la lezione in corso, l'orario, i compiti da spuntare, i voti, le note e le assenze, con riquadri e complicazioni. Serve Wear OS 3 o più.
+
+1. scarica `BCW_vX.Y.Z_WEAR.zip` dalla stessa release ed estrailo
+2. installa `BCW_vX.Y.Z_WEAR.apk` sull'orologio, per esempio con `adb install` e il debug wireless (Impostazioni › Opzioni sviluppatore)
+3. apri BCW Companion e tocca "Accedi con il telefono", oppure accedi direttamente dall'orologio
+
+Per collegarsi, l'app del telefono e quella dell'orologio devono venire dalla stessa parte: tutte e due da GitHub o tutte e due dal Play Store.
+
 ### Le due build
 
 Come su iOS, BCW per Android ha due build dallo stesso codice:
 
 - GitHub: quella delle release qui sopra. Gratuita, con tutte le funzioni sbloccate, il menu di debug e l'aggiornamento dentro all'app.
-- Play Store: orario, widget e lezione in corso si sbloccano con BCW+, un acquisto unico di 2,99 €. Tutto il resto è gratuito e le versioni nuove le installa il Play Store.
+- Play Store: orario, widget, lezione in corso e BCW Companion si sbloccano con BCW+, un acquisto unico di 2,99 €. Tutto il resto è gratuito e le versioni nuove le installa il Play Store.
 
 Le due build hanno firme diverse: per passare dall'una all'altra bisogna prima disinstallare BCW. L'orario si porta con un backup (Impostazioni › Orario) o con un account BCW.
 
@@ -54,21 +64,23 @@ Da terminale:
 ```bash
 ./gradlew :app:assembleGithubDebug     # build GitHub
 ./gradlew :app:assemblePlayStoreDebug  # build del Play Store
+./gradlew :wear:assembleGithubDebug    # BCW Companion per Wear OS
 ```
 
 Per firmare e pubblicare la build del Play Store: [docs/play-store.md](docs/play-store.md).
 
 Per firmare gli APK delle release di GitHub, con la chiave fissa e il workflow che li allega: [docs/firma.md](docs/firma.md).
 
-**Requisiti:** Android 8.0 (API 26) o più; Live Updates da Android 16; per compilare JDK 17 e SDK 36.
+**Requisiti:** Android 8.0 (API 26) o più; Live Updates da Android 16; Wear OS 3 (API 30) per BCW Companion; per compilare JDK 17 e SDK 36.
 
 ### Prove
 
 ```bash
 ./gradlew :app:testGithubDebugUnitTest :app:testPlayStoreDebugUnitTest
+./gradlew :wear:testGithubDebugUnitTest :wear:testPlayStoreDebugUnitTest
 ```
 
-Confrontano demo, orario e colori del tema con la versione web, e avviano l'app vera con Robolectric salvando gli screenshot in `app/build/screenshots`.
+Confrontano demo, orario e colori del tema con la versione web, e avviano le app vere con Robolectric salvando gli screenshot in `app/build/screenshots` e `wear/build/screenshots`.
 
 ---
 
@@ -87,7 +99,8 @@ Aggiorna BCW-android con le ultime novità della repo principale kubos5/BCW.
 2. Per ogni novità che ha senso su Android (salta Liquid Glass, Dynamic Island e
    le altre cose proprie di iOS):
    - leggi come funziona nella repo principale e come l'app Android risolve oggi la
-     stessa cosa (cerca in app/src/main/java/com/bcw/classeviva/ la parte corrispondente)
+     stessa cosa (cerca in app/src/main/java/com/bcw/classeviva/, e in core/ per dati e logica, la
+     parte corrispondente; l'app per Wear OS è in wear/)
    - portala su Android con gli strumenti di questa repo: Compose e Material 3
      Expressive in ui/ (Design e Components sono l'equivalente di Design/ e
      Components/ dell'app iOS), i dati in data/, le parti di sistema in platform/
@@ -97,7 +110,9 @@ Aggiorna BCW-android con le ultime novità della repo principale kubos5/BCW.
 
 3. Fai funzionare tutto:
    - compila: ./gradlew :app:compileGithubDebugKotlin :app:compilePlayStoreDebugKotlin
+     :wear:compileGithubDebugKotlin :wear:compilePlayStoreDebugKotlin
    - prova: ./gradlew :app:testGithubDebugUnitTest :app:testPlayStoreDebugUnitTest
+     :wear:testGithubDebugUnitTest :wear:testPlayStoreDebugUnitTest
    - installa e guarda: ./gradlew :app:installGithubDebug poi avvia l'app su emulatore
      o telefono, e verifica le schermate toccate dalla novità
    - aggiorna il README se la novità cambia una funzione elencata

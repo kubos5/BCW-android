@@ -27,6 +27,7 @@ import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -45,6 +46,14 @@ abstract class WearUiHarness {
         /** Schermo rotondo piccolo (Pixel Watch 41 mm) e grande (45 mm). */
         const val SMALL = "it-w192dp-h192dp-small-notlong-round-watch-xhdpi-keyshidden-nonav"
         const val LARGE = "it-w233dp-h233dp-small-notlong-round-watch-xhdpi-keyshidden-nonav"
+    }
+
+    /** La dimensione del testo scelta nelle impostazioni dell'orologio. */
+    protected open val fontScale = 1f
+
+    @get:Rule(order = 0)
+    val textSize = object : ExternalResource() {
+        override fun before() = RuntimeEnvironment.setFontScale(fontScale)
     }
 
     /** Nell'app WorkManager parte con androidx.startup, che Robolectric non avvia. */

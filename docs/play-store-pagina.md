@@ -1,6 +1,6 @@
 # Pagina del Play Store di BCW
 
-Testi e immagini da inserire nella Play Console (lingua: italiano), versione 4.1.1. Accanto a ogni testo c'è il limite di Google e la lunghezza attuale, spazi e a capo compresi. Per creare l'app, il prodotto e caricare il bundle: [play-store.md](play-store.md).
+Testi e immagini da inserire nella Play Console (lingua: italiano), versione 4.2 (le immagini sono ancora della 4.1.1). Accanto a ogni testo c'è il limite di Google e la lunghezza attuale, spazi e a capo compresi. Per creare l'app, il prodotto e caricare il bundle: [play-store.md](play-store.md).
 
 I testi partono da quelli dell'App Store (`Config/AppStore/Testi della pagina.md` in kubos5/BCW), adattati ad Android.
 
@@ -20,7 +20,7 @@ Descrizione breve (80 caratteri, 67)
 Voti, compiti, verifiche e orario di Classeviva. App non ufficiale.
 ```
 
-Descrizione completa (4000 caratteri, 2726)
+Descrizione completa (4000 caratteri, 3039)
 
 ```text
 BCW è il registro elettronico ridisegnato: voti, compiti, verifiche, orario e comunicazioni in un'app veloce, chiara e bella da usare, in stile Material 3 Expressive.
@@ -53,6 +53,12 @@ WIDGET E LEZIONE IN CORSO (BCW+)
 • Widget per la schermata Home: orario, lezione in corso, compiti e verifiche, prossima verifica, media
 • La lezione in corso nelle notifiche e nella schermata di blocco, con quanto manca e cosa c'è dopo; da Android 16 anche nella barra di stato
 
+BCW COMPANION PER WEAR OS (BCW+)
+• La lezione in corso e l'orario sull'orologio, con il tempo che manca
+• Compiti da spuntare, voti, note e assenze al polso
+• Riquadri per orario, compiti e media, complicazioni per il quadrante
+• Accedi con un tocco dal telefono, poi funziona da sola
+
 TUTTO IL REGISTRO
 • Bacheca con allegati, adesioni e firme
 • Note disciplinari e annotazioni
@@ -76,7 +82,7 @@ PRIVACY
 Niente pubblicità né strumenti di analisi. Senza account BCW le credenziali restano sul telefono e vanno solo a Classeviva. Il codice è pubblico su GitHub.
 
 BCW+
-Orario, widget e lezione in corso nelle notifiche si sbloccano con BCW+, un acquisto unico, senza abbonamento. Tutto il resto è gratis.
+Orario, widget, lezione in corso nelle notifiche e BCW Companion per Wear OS si sbloccano con BCW+, un acquisto unico, senza abbonamento. Tutto il resto è gratis.
 ```
 
 Altri campi
@@ -85,6 +91,21 @@ Altri campi
 - Sito web: `https://bcw.kubos5.com`. Assistenza: `https://bcw.kubos5.com/support`.
 - Email di contatto: obbligatoria e visibile a tutti nella pagina, da scegliere.
 - Norme sulla privacy: `https://bcw.kubos5.com/privacy`.
+
+## Novità della 4.2
+
+Novità (500 caratteri, 386)
+
+```text
+BCW arriva sull'orologio con BCW Companion per Wear OS.
+
+• La lezione in corso, l'orario, i compiti da spuntare, i voti, le note e le assenze
+• Riquadri e complicazioni
+• Accedi con un tocco dal telefono, poi l'orologio funziona da solo
+• Impostazioni e orario si sincronizzano; dal telefono li trovi in Impostazioni › Companion
+
+BCW Companion fa parte di BCW+: se l'hai già, è inclusa.
+```
 
 ## Novità della 4.1.1
 
@@ -115,10 +136,10 @@ Nome (55 caratteri, 4)
 BCW+
 ```
 
-Descrizione (200 caratteri, 45)
+Descrizione (200 caratteri, 60)
 
 ```text
-Orario, widget e lezione in corso, per sempre
+Orario, widget, lezione in corso e BCW Companion, per sempre
 ```
 
 ## Per chi revisiona l'app
@@ -131,7 +152,7 @@ Nome delle istruzioni
 Demo senza account / Demo, no account needed
 ```
 
-Istruzioni in inglese (762 caratteri)
+Istruzioni in inglese (864 caratteri)
 
 ```text
 BCW is an unofficial client for the Italian school register Classeviva, so a real login needs an account issued by a school. No credentials are required to review the app:
@@ -141,12 +162,12 @@ BCW is an unofficial client for the Italian school register Classeviva, so a rea
 
 Every section then works with sample data and nothing is sent to Classeviva.
 
-BCW+ (one-time purchase, product ID bcw_plus) unlocks the "Orario" tab, the home screen widgets and the "Lezione in corso" notification. To reach it, open the "Orario" tab and tap "Scopri BCW+", or use the banner at the top of Impostazioni (gear icon in the "Tu" tab).
+BCW+ (one-time purchase, product ID bcw_plus) unlocks the "Orario" tab, the home screen widgets and the "Lezione in corso" notification. To reach it, open the "Orario" tab and tap "Scopri BCW+", or use the banner at the top of Impostazioni (gear icon in the "Tu" tab). The Wear OS app (BCW Companion) is part of BCW+ too: once unlocked, tap "Prova la demo" on the watch.
 
 The BCW account is optional and only syncs settings and timetable. It can be deleted in Impostazioni > Account > "Elimina l'account BCW…".
 ```
 
-Istruzioni in italiano (741 caratteri)
+Istruzioni in italiano (859 caratteri)
 
 ```text
 BCW è un client non ufficiale del registro elettronico Classeviva: per entrare davvero serve l'account di una scuola. Per la revisione non servono credenziali:
@@ -156,7 +177,7 @@ BCW è un client non ufficiale del registro elettronico Classeviva: per entrare 
 
 Tutte le sezioni funzionano con dati di esempio e niente viene inviato a Classeviva.
 
-BCW+ (acquisto unico, ID prodotto bcw_plus) sblocca la scheda Orario, i widget e la notifica "Lezione in corso". Ci si arriva dalla scheda Orario con "Scopri BCW+" o dal banner in cima alle Impostazioni (ingranaggio nella scheda Tu).
+BCW+ (acquisto unico, ID prodotto bcw_plus) sblocca la scheda Orario, i widget e la notifica "Lezione in corso". Ci si arriva dalla scheda Orario con "Scopri BCW+" o dal banner in cima alle Impostazioni (ingranaggio nella scheda Tu). Anche l'app per Wear OS (BCW Companion) fa parte di BCW+: una volta sbloccata, sull'orologio toccate "Prova la demo".
 
 L'account BCW è facoltativo e serve solo a sincronizzare impostazioni e orario. Si elimina da Impostazioni > Account > "Elimina l'account BCW…".
 ```
@@ -174,6 +195,8 @@ Sono in [play-store/](play-store/). Requisiti controllati il 13/12/2026 sulla [g
 | Screenshot del telefono | da 2 a 8, JPEG o PNG a 24 bit senza trasparenza, lati tra 320 e 3840 px, al massimo 8 MB | `telefono-01` … `telefono-08`, 1440 x 2560 |
 
 Gli screenshot sono in 9:16 e sopra i 1080 x 1920: con almeno quattro così l'app può comparire nei consigli del Play Store. Seguono anche le altre indicazioni di Google: niente cornici di telefoni, niente prezzi, classifiche o inviti a scaricare, testo in meno di un quinto dell'immagine, barra di stato pulita.
+
+Per Wear OS manca ancora almeno uno screenshot dell'orologio, da fare su un orologio o un emulatore con la demo (Android Studio ha gli screenshot "Play Store Compatible"): quadrato, solo la schermata dell'app, senza cornici né scritte aggiunte.
 
 Testo alternativo (140 caratteri ciascuno), nell'ordine in cui caricarli:
 

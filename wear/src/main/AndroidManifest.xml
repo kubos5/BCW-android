@@ -20,14 +20,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.BCWCompanion">
 
-        <!-- Funziona anche senza telefono (accede da sé a Classeviva e all'account BCW). -->
-        <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+        <!-- Nella build GitHub funziona anche senza telefono; in quella del Play Store l'accesso passa da lui. -->
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="${standalone}" />
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity=""
+            android:theme="@style/Theme.BCWCompanion.Starting"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

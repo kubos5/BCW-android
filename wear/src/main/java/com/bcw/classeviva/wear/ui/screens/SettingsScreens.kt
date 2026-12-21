@@ -55,7 +55,7 @@ fun SettingsScreen() {
             Switch("Uguali al telefono", preferences.companionSharesSettings, { preferences.set("companionSharesSettings", it) })
         }
         note(
-            if (preferences.companionSharesSettings) "Colori, voti, orario e notifiche cambiano insieme su telefono e orologio."
+            if (preferences.companionSharesSettings) "Aspetto, voti e orario cambiano insieme su telefono e orologio."
             else "Le impostazioni valgono solo qui. Compiti fatti e orario passano comunque.",
             key = "shared-note",
         )

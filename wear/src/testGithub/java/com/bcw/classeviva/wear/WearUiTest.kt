@@ -123,3 +123,9 @@ open class WearUiTest : DemoUiHarness() {
 class WearUiLargeTest : WearUiTest() {
     override val prefix = "g-"
 }
+
+/** Schermo piccolo con il testo più grande di Wear OS: niente deve sovrapporsi o restare tagliato. */
+class WearUiLargeTextTest : WearUiTest() {
+    override val prefix = "t-"
+    override val fontScale = 1.24f
+}

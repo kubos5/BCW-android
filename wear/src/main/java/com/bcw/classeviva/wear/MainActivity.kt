@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.wear.ui.CompanionApp
 import kotlinx.coroutines.launch
@@ -18,6 +19,7 @@ class MainActivity : ComponentActivity() {
     private var link by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         // Ricreata dal sistema la navigazione torna da sé: il collegamento vale solo la prima volta.
         if (savedInstanceState == null) handle(intent)

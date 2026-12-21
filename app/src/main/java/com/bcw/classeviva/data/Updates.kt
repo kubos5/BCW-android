@@ -48,11 +48,12 @@ data class ReleaseInfo(
 ) {
     val version: String get() = versionParts(tag).joinToString(".")
     /**
-     * L'APK della build GitHub. Dalla 4.1.1 la release ha anche quello del Play Store (`BCW_v…_PLAYSTORE.apk`),
-     * che va saltato senza contare sull'ordine in cui GitHub elenca i file.
+     * L'APK della build GitHub. Dalla 4.1.1 la release ha anche quello del Play Store (`BCW_v…_PLAYSTORE.apk`)
+     * e dalla 4.2 BCW Companion per l'orologio (`BCW_v…_WEAR.zip`): vanno saltati senza contare sull'ordine in cui
+     * GitHub elenca i file. L'app per l'orologio ha lo stesso ID e la stessa firma: si installerebbe sopra questa.
      */
     val apk: ReleaseAsset? get() = assets.firstOrNull {
-        it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("PLAYSTORE", ignoreCase = true)
+        it.name.endsWith(".apk", ignoreCase = true) && listOf("PLAYSTORE", "WEAR").none { word -> it.name.contains(word, ignoreCase = true) }
     }
 }
 

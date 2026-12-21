@@ -134,7 +134,7 @@ fun CompanionPane() {
 private fun statusFooter(status: CompanionStatus): String? = when {
     !status.isAvailable -> "Il collegamento con l'orologio usa Google Play Services e un orologio con Wear OS abbinato a questo telefono."
     status.isPaired && !status.isInstalled && BuildVariant.isPlayStore -> "Si installa dal Play Store dell'orologio."
-    status.isPaired && !status.isInstalled -> "Installa sull'orologio il file WEAR della release. Se hai BCW dal Play Store, prendi da lì anche BCW Companion: le due app si riconoscono solo se vengono dalla stessa parte."
+    status.isPaired && !status.isInstalled -> "Installa sull'orologio il file WEAR della release di GitHub. Se hai BCW dal Play Store, prendi da lì anche BCW Companion: le due app si riconoscono solo se vengono dalla stessa parte."
     status.isInstalled && !status.isReachable -> "Le modifiche arrivano all'orologio appena torna vicino al telefono."
     else -> null
 }
@@ -184,7 +184,7 @@ private fun WatchSettings(model: AppModel) {
         item { WatchChoice(model, "contrast", "Contrasto", ContrastLevel.entries.map { it.name to it.title }, ContrastLevel.standard.name) }
     }
     ListGroup(header = "Voti sull'orologio") {
-        item { WatchChoice(model, "averageMode", "Calcolo della media", AverageMode.entries.map { it.name to it.title }, AverageMode.subjectAverages.name) }
+        item { WatchChoice(model, "averageMode", "Media", AverageMode.entries.map { it.name to it.title }, AverageMode.subjectAverages.name) }
         item { WatchToggle(model, "weightedAverage", "Usa i pesi dei voti") }
     }
     ListGroup(header = "Orario e compiti sull'orologio") {
