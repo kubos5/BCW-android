@@ -117,6 +117,8 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    // Apre il Play Store dell'orologio per installare BCW Companion.
+    implementation(libs.androidx.wear.remote.interactions)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)

@@ -6,10 +6,12 @@ import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.PlatformHooks
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.ReminderPlanItem
+import com.bcw.classeviva.data.companion.CompanionSide
 import com.bcw.classeviva.platform.BackgroundRefresh
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Notifier
 import com.bcw.classeviva.platform.ReminderScheduler
+import com.bcw.classeviva.platform.WearableTransport
 import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.generatedTheme
 import com.bcw.classeviva.widget.Widgets
@@ -58,10 +60,22 @@ class BCWApplication : Application() {
                     BackgroundRefresh.schedule(this@BCWApplication, model)
                 }
             }
+
+            override fun companionAskedAccounts() {
+                // Con BCW aperta basta il dialogo; altrimenti una notifica porta qui.
+                if (MainActivity.isVisible) return
+                Notifier.show(
+                    this@BCWApplication, "BCW Companion", "L'orologio chiede di accedere con gli account di questo telefono. Tocca per confermare.",
+                    "bcw.companion.accounts", Notifier.NEWS, "bcw://app",
+                )
+            }
         }
-        // Dopo un acquisto o un rimborso di BCW+ widget e lezione in corso si rifanno subito.
-        PlusStore.onChange = { model.hooks?.dataChanged() }
+        // Dopo un acquisto o un rimborso di BCW+ widget, lezione in corso e BCW Companion si aggiornano subito.
+        PlusStore.onChange = { model.dataChanged() }
         // All'avvio in background (widget, notifiche) solo la cache: l'aggiornamento parte aprendo l'app.
         model.bootstrap(refresh = false)
+        // BCW Companion su Wear OS (4.2): impostazioni, orario e "Accedi con il telefono".
+        WearableTransport.link = model.companion
+        model.companion.start(WearableTransport(this, CompanionSide.phone))
     }
 }

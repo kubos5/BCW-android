@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
  * come nella build del Play Store, ora simulata, rete lenta o assente), schermate da aprire (introduzione
  * da un passaggio, BCW+, note di rilascio, avvisi), widget, lezione in corso nelle notifiche (prova con un
  * orario finto), notifiche (di prova, novità di nuovo nuove, aggiornamento in background) e diagnostica da
- * copiare. Le prove sono in `DebugOverrides`. Rispetto a iOS mancano le animazioni lente (su Android ci
+ * copiare. In più, sui telefoni, BCW Companion (`CompanionDebugSection`). Le prove sono in `DebugOverrides`. Rispetto a iOS mancano le animazioni lente (su Android ci
  * sono le opzioni sviluppatore), la finestra dell'iPad, l'App Group e l'acquisto promosso dall'App Store.
  */
 fun LazyListScope.debugPane() {
@@ -81,6 +81,7 @@ fun LazyListScope.debugPane() {
     block("debug-widgets") { WidgetsSection() }
     block("debug-live") { LiveSection() }
     block("debug-notifications") { NotificationsSection() }
+    block("debug-companion") { CompanionDebugSection() }
     block("debug-diagnostics") { DiagnosticsSection() }
 }
 

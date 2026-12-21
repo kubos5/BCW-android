@@ -239,8 +239,14 @@ fun CloudSection(showsSignOut: Boolean = true) {
                 }
                 item { ButtonRow("Elimina l'account BCW…", "trash", { dialog = CloudDialog.delete }, destructive = true) }
             }
+            val companion = showsCompanion()
             ListGroup(header = "Da sincronizzare", footer = "Vale solo per questo dispositivo: una voce spenta non cambia sugli altri. Riaccendendola arrivano i valori dell'account BCW; per l'orario vince il lato cambiato nel frattempo.") {
                 for (c in SyncCategory.entries) item(c) { SyncCategoryRow(c) }
+                // Anche in Impostazioni › Companion (richiesta dell'utente, 4.2): spento, BCW Companion tiene
+                // impostazioni e aspetto suoi, che non vanno nell'account BCW.
+                if (companion) item("companion") {
+                    ToggleRow("BCW Companion uguale al telefono", model.preferences.companionSharesSettings, { model.preferences.set("companionSharesSettings", it) }, icon = "watch", subtitle = "Impostazioni e aspetto sull'orologio")
+                }
             }
         }
     }

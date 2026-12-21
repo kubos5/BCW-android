@@ -74,6 +74,7 @@ import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.MainShell
 import com.bcw.classeviva.ui.shell.ScreenMemory
 import com.bcw.classeviva.ui.shell.Transitions
+import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.UiController
 import com.bcw.classeviva.ui.theme.BCWTheme
 import com.bcw.classeviva.ui.theme.Theme
@@ -232,6 +233,43 @@ private fun Launching() {
 }
 
 /** Dialoghi e fogli comuni a tutte le pagine. */
+/**
+ * BCW Companion chiede gli account di questo telefono ("Accedi con il telefono" sull'orologio): si inviano solo
+ * dopo una conferma. Mai sopra l'avvio, l'introduzione o il blocco.
+ */
+@Composable
+private fun CompanionRequestDialog() {
+    val model = LocalModel.current
+    val ui = LocalUi.current
+    val scope = rememberCoroutineScope()
+    val link = model.companion
+    if (!link.pendingAccountRequest || model.phase == Phase.launching || ui.isBlocked) return
+    val what = when {
+        !link.hasAccountsToSend -> null
+        model.isCloud -> "l'account BCW"
+        model.localAccounts.size == 1 -> "l'account"
+        else -> "gli account"
+    }
+    AlertDialog(
+        onDismissRequest = link::declineAccounts,
+        icon = { Icon("watch") },
+        title = { Text("Accedere sull'orologio?") },
+        text = {
+            Text(
+                if (what == null) "BCW Companion chiede di accedere con gli account di questo telefono, ma qui non ce n'è nessuno."
+                else "BCW Companion chiede di accedere con $what di questo telefono. Invia solo se l'orologio è tuo.",
+            )
+        },
+        confirmButton = {
+            if (what == null) TextButton(onClick = link::declineAccounts) { Text("Chiudi") }
+            else Button(onClick = {
+                scope.launch { ui.toast(if (link.sendAccounts()) "Account inviati all'orologio" else "Orologio non raggiungibile: apri BCW Companion e riprova") }
+            }) { Text("Invia") }
+        },
+        dismissButton = if (what == null) null else ({ TextButton(onClick = link::declineAccounts) { Text("Non inviare") } }),
+    )
+}
+
 @Composable
 private fun Overlays() {
     val model = LocalModel.current
@@ -256,6 +294,7 @@ private fun Overlays() {
             dismissButton = { TextButton(onClick = { ui.confirm = null }) { Text(request.cancelLabel) } },
         )
     }
+    CompanionRequestDialog()
     if (ui.accountSwitcher) AccountSwitcherSheet { ui.accountSwitcher = false }
     if (ui.addAccount) AddAccountSheet { ui.addAccount = false }
     ui.releaseSheet?.let { release -> ReleaseSheet(release) { ui.releaseSheet = null } }

@@ -57,7 +57,9 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         // Blocco: all'apertura e tornando dopo averla lasciata in secondo piano.
         if (stoppedAt > 0 && model.preferences.useLock && Platform.lockAvailable(this) && SystemClock.elapsedRealtime() - stoppedAt > 2_000) lock.locked = true
+        isVisible = true
         model.refreshIfStale()
+        model.companion.schedulePublish()
         // Build del Play Store: acquisti fatti altrove, codici riscattati, pagamenti approvati e rimborsi.
         model.scope.launch { PlusStore.refresh() }
         LiveUpdates.refresh(this)
@@ -67,6 +69,8 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         stoppedAt = SystemClock.elapsedRealtime()
+        isVisible = false
+        model.companion.publishNow()
         // Le modifiche in attesa partono subito verso l'account BCW.
         lifecycleScope.launch { runCatching { model.sync.flush() } }
     }
@@ -78,5 +82,11 @@ class MainActivity : FragmentActivity() {
             authenticating = false
             if (ok) lock.locked = false
         }
+    }
+
+    companion object {
+        /** BCW è in primo piano (per la richiesta degli account di BCW Companion). */
+        var isVisible = false
+            private set
     }
 }

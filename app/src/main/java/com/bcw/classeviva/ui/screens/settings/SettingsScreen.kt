@@ -108,6 +108,8 @@ enum class SettingsPane(val title: String, val icon: String) {
     timetable("Orario", "timetable"),
     notifications("Notifiche", "bellActive"),
     accounts("Account", "users"),
+    /** BCW Companion su un orologio Wear OS (4.2): sui telefoni, o con un orologio collegato (`showsCompanion`). */
+    watch("Companion", "watch"),
     /** Menu di debug: solo nella build GitHub e se l'utente lo mostra (`DebugOverrides.menuVisible`, di serie spento). */
     debug("Debug", "tune"),
 }
@@ -121,6 +123,7 @@ private fun paneTint(p: SettingsPane) = when (p) {
     SettingsPane.timetable -> Theme.colors.subject(3).color
     SettingsPane.notifications -> Theme.colors.fair.color
     SettingsPane.accounts -> Theme.colors.subject(5).color
+    SettingsPane.watch -> Theme.colors.subject(7).color
     SettingsPane.debug -> Theme.scheme.error
 }
 
@@ -130,6 +133,7 @@ fun SettingsScreen() {
     val nav = LocalNavigator.current
     // BCW+, il grazie dopo l'acquisto o la build GitHub (`PlusBanner`).
     val showsBanner = showsPlusBanner(LocalModel.current.preferences.showsPlusBanner)
+    val showsCompanion = showsCompanion()
     val fadeIn = Theme.motion.defaultEffectsSpec<Float>()
     val fadeOut = Theme.motion.fastEffectsSpec<Float>()
     val placement = Theme.motion.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
@@ -140,7 +144,7 @@ fun SettingsScreen() {
         val groups = listOfNotNull(
             listOf(SettingsPane.general, SettingsPane.appearance),
             listOf(SettingsPane.grades, SettingsPane.dashboard, SettingsPane.timetable, SettingsPane.notifications),
-            listOf(SettingsPane.accounts),
+            listOfNotNull(SettingsPane.accounts, SettingsPane.watch.takeIf { showsCompanion }),
             // Il menu di debug in fondo, solo se l'utente lo mostra (richiesta dell'utente, iOS 4.1).
             if (DebugOverrides.menuVisible) listOf(SettingsPane.debug) else null,
         )
@@ -166,6 +170,7 @@ fun SettingsPaneScreen(name: String) {
             SettingsPane.timetable -> block("timetable") { TimetablePane() }
             SettingsPane.notifications -> block("notifications") { NotificationsPane() }
             SettingsPane.accounts -> block("accounts") { AccountsContent() }
+            SettingsPane.watch -> block("companion") { CompanionPane() }
             SettingsPane.debug -> debugPane()
         }
     }

@@ -48,6 +48,8 @@ object BackgroundRefresh {
             if (model.phase == Phase.signedIn && !model.isDemo) model.refreshAll()
             // Un acquisto di BCW+ completato con l'app chiusa va confermato a Google entro tre giorni.
             PlusStore.refresh()
+            // BCW Companion sa che le novità sono già state controllate da qui.
+            model.companion.publish()
         }
         LiveUpdates.refresh(context)
     }
