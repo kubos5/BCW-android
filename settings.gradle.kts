@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "BCW"
 // :core = dati e logica comuni; :app = telefono e tablet; :wear = BCW Companion per Wear OS.
-include(":core", ":app")
+include(":core", ":app", ":wear")

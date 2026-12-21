@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Il tema di sistema dell'orologio: sfondo nero, schermata iniziale con l'icona. I colori sono in `WearTheme`. -->
+    <style name="Theme.BCWCompanion" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowIsFloating">false</item>
+    </style>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BCW Companion</string>
+    <string name="tile_timetable">Orario</string>
+    <string name="tile_timetable_description">La lezione in corso e la prossima</string>
+    <string name="tile_agenda">Compiti e verifiche</string>
+    <string name="tile_agenda_description">Quanti ne restano nei prossimi 14 giorni</string>
+    <string name="tile_average">Media</string>
+    <string name="tile_average_description">La media generale e quella del periodo</string>
+    <string name="complication_lesson">Lezione in corso</string>
+    <string name="complication_next_test">Prossima verifica</string>
+    <string name="complication_average">Media</string>
+    <string name="complication_year">Anno scolastico</string>
+</resources>

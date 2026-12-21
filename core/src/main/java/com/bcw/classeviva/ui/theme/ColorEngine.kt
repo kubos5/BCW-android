@@ -1,6 +1,7 @@
 package com.bcw.classeviva.ui.theme
 
 import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.dynamiccolor.ColorSpec2025
 import com.materialkolor.dynamiccolor.DynamicColor
 import com.materialkolor.dynamiccolor.MaterialDynamicColors
 import com.materialkolor.hct.Hct
@@ -68,8 +69,10 @@ object ColorEngine {
         "inverse-surface", "inverse-on-surface", "inverse-primary",
     )
 
-    private fun scheme(style: ColorStyle, seed: Hct, dark: Boolean, level: Double, spec: ColorSpec.SpecVersion): DynamicScheme {
-        val p = DynamicScheme.Platform.PHONE
+    private fun scheme(
+        style: ColorStyle, seed: Hct, dark: Boolean, level: Double, spec: ColorSpec.SpecVersion,
+        p: DynamicScheme.Platform = DynamicScheme.Platform.PHONE,
+    ): DynamicScheme {
         return when (style) {
             ColorStyle.tonalSpot -> SchemeTonalSpot(seed, dark, level, spec, p)
             ColorStyle.vibrant -> SchemeVibrant(seed, dark, level, spec, p)
@@ -147,6 +150,22 @@ object ColorEngine {
         lightValues["shadow"] = lightScheme.neutralPalette.tone(6)
         darkValues["shadow"] = darkScheme.neutralPalette.tone(2)
         return Theme(RoleColors(lightValues), RoleColors(darkValues))
+    }
+
+    /**
+     * I ruoli di BCW Companion per Wear OS: la specifica 2025 di Material 3 per gli orologi (`Platform.WATCH`),
+     * senza i ritocchi del telefono. Solo scuri, con i ruoli `…-dim` che ha soltanto Material 3 per Wear OS.
+     */
+    fun wear(accent: String, style: ColorStyle, contrast: ContrastLevel): RoleColors {
+        val seed = Hct.fromInt(argbFromHex(normalizeHex(accent) ?: "#a23e2f"))
+        val s = scheme(style, seed, true, contrast.level, ColorSpec.SpecVersion.SPEC_2025, DynamicScheme.Platform.WATCH)
+        val spec = ColorSpec2025()
+        val dims = mapOf(
+            "primary-dim" to spec.primaryDim(), "secondary-dim" to spec.secondaryDim(),
+            "tertiary-dim" to spec.tertiaryDim(), "error-dim" to spec.errorDim(),
+        )
+        val brand = Hct.from(seed.hue, seed.chroma * 0.8, 64.0).toInt()
+        return RoleColors((dynamic(MaterialDynamicColors()) + dims).mapValues { (_, color) -> color.getArgb(s) } + ("brand" to brand))
     }
 
     /** Anteprima di un colore d'accento (come i campioni di Android): primario, secondario e terziario. */
