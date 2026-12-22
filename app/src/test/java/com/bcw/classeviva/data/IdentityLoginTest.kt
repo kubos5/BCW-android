@@ -89,7 +89,7 @@ class IdentityLoginTest {
         val server = FakeServer()
         val client = loggedIn(server)
         val saved = mutableListOf<DigitalIdentity>()
-        client.onIdentityRenewed = { saved += it }
+        client.onCredentialsRenewed = { saved += it.identity!! }
         server.valid.clear()
 
         val results = (0..6).map { i -> async { client.raw("GET", "prova/$i") } }.awaitAll()
@@ -143,7 +143,7 @@ class IdentityLoginTest {
         val server = FakeServer()
         val client = loggedIn(server)
         val saved = mutableListOf<DigitalIdentity>()
-        client.onIdentityRenewed = { saved += it }
+        client.onCredentialsRenewed = { saved += it.identity!! }
         server.valid.clear()
         val job = launch(Dispatchers.Default) { client.raw("GET", "prova") }
         while (server.requests.none { it.first == "/auth/spidrf" }) delay(2)

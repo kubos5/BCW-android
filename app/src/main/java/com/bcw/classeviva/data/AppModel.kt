@@ -52,7 +52,6 @@ data class ReminderPlanItem(val id: String, val fireAt: LocalDateTime, val title
 
 private const val OFFLINE_MESSAGE = "Sei offline: stai vedendo gli ultimi dati salvati."
 private const val IDENTITY_NEEDS_LOCAL = "Gli account con SPID o CIE non si possono ancora abbinare a un account BCW."
-private val gradePaths = listOf("grades", "grades2324", "grades2")
 
 fun accountInitials(account: SavedAccount): String {
     val letters = account.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }
@@ -77,7 +76,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         private set
     var isDemo by mutableStateOf(false)
         private set
-    var client: ClassevivaClient? = null
+    var client: RegisterClient? = null
         private set
     var accounts by mutableStateOf<List<SavedAccount>>(emptyList())
         private set
@@ -145,14 +144,14 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     var failures by mutableStateOf<Map<RegisterSection, String>>(emptyMap())
         private set
     /** L'avviso in cima a Dashboard e Voti. */
-    val refreshMessage: String? get() = lastError ?: refreshFailureMessage(failures, finished = !isRefreshing)
+    val refreshMessage: String? get() = lastError ?: refreshFailureMessage(failures, finished = !isRefreshing, register = register)
     /** Cresce a ogni accesso riuscito con SPID o CIE, che avviene in un'altra schermata: i moduli aperti si chiudono. */
     var identitySignIns by mutableIntStateOf(0)
         private set
     /** L'accesso con SPID o CIE non si rinnova più: il banner propone di rifarlo. */
     var identityExpired by mutableStateOf(false)
         private set
-    private var refreshingClient: ClassevivaClient? = null
+    private var refreshingClient: RegisterClient? = null
     /** La cache della sessione è stata letta (o sono arrivati i dati di rete): i promemoria si possono rifare. */
     private var cacheReady = false
 
@@ -244,6 +243,14 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         return parseSession(parseJson(text) as? JsonObject)
     }
 
+    /** Un client per queste credenziali, con la cache in `namespace`. */
+    private fun makeClient(credentials: Credentials, namespace: String): RegisterClient = when (credentials.register) {
+        Register.classeviva -> ClassevivaClient(transport(), namespace, credentials)
+    }
+
+    /** Il registro dell'account aperto (la demo è di Classeviva). */
+    val register: Register get() = if (isDemo) Register.classeviva else activeAccount?.credentials?.register ?: Register.classeviva
+
     val activeAccount: SavedAccount? get() = accounts.firstOrNull { it.id == activeAccountID }
 
     /**
@@ -293,12 +300,12 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         defaults.edit().apply { if (id == null) remove(if (cloud != null) cloudActiveKey else activeKey) else putString(if (cloud != null) cloudActiveKey else activeKey, id) }.apply()
     }
 
-    private fun matches(account: SavedAccount, c: Credentials) =
+    private fun matches(account: SavedAccount, c: Credentials) = account.credentials.register == c.register &&
         account.credentials.username.equals(c.username, ignoreCase = true) && (account.credentials.ident ?: "") == (c.ident ?: "")
 
     private fun sameProfile(a: Credentials, b: Credentials): Boolean {
         val ia = (a.ident ?: "").uppercase()
-        return ia.isNotEmpty() && ia == (b.ident ?: "").uppercase()
+        return a.register == b.register && ia.isNotEmpty() && ia == (b.ident ?: "").uppercase()
     }
 
     /**
@@ -307,7 +314,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
      */
     suspend fun signIn(username: String, password: String, ident: String? = null) {
         val credentials = Credentials(username.trim(), password, ident)
-        val probe = ClassevivaClient(transport(), "login", credentials)
+        val probe = makeClient(credentials, "login")
         val response = probe.login()
         val stored = credentials.copy(ident = ident ?: response.ident)
         // Con un account BCW l'account viene abbinato sul server, che verifica le credenziali.
@@ -352,14 +359,14 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         return updated
     }
 
-    /** Classeviva ha rinnovato un accesso con SPID o CIE: quello vecchio può non valere più, quindi si salva subito. */
-    private fun identityRenewed(id: String, identity: DigitalIdentity, from: ClassevivaClient) {
+    /** Il registro ha dato una sessione nuova: quella vecchia può non valere più, quindi si salva subito. */
+    private fun credentialsRenewed(id: String, renewed: Credentials, from: RegisterClient) {
         // Con l'account BCW gli account del dispositivo sono da parte, ma il rinnovo può essere partito prima.
         val list = if (cloud != null) readAccounts(localAccountsKey) else accounts
         val account = list.firstOrNull { it.id == id } ?: return
         // Nel frattempo l'utente può aver rifatto l'accesso: vale quello.
-        if (account.credentials.identity?.pa != identity.pa) return
-        val updated = account.copy(credentials = account.credentials.copy(identity = identity))
+        if (account.credentials.identity?.pa != renewed.identity?.pa) return
+        val updated = account.copy(credentials = account.credentials.copy(identity = renewed.identity))
         val next = list.map { if (it.id == id) updated else it }
         if (cloud != null) {
             writeAccounts(localAccountsKey, next)
@@ -371,7 +378,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     }
 
     /** Passa all'account appena aggiunto (o aggiornato) con la sessione usata per verificarlo. */
-    private suspend fun enter(account: SavedAccount, probe: ClassevivaClient) {
+    private suspend fun enter(account: SavedAccount, probe: RegisterClient) {
         if (phase == Phase.signedIn) {
             // Account aggiunto ad app aperta: i dati cambiano mentre l'interfaccia è sfumata.
             changeSession {
@@ -445,8 +452,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         activeAccountID = account.id
         saveActiveID(account.id)
         loginName = account.name
-        val c = ClassevivaClient(transport(), "live-${account.id}", account.credentials)
-        c.onIdentityRenewed = { identity -> scope.launch { identityRenewed(account.id, identity, c) } }
+        val c = makeClient(account.credentials, "live-${account.id}")
+        c.onCredentialsRenewed = { renewed -> scope.launch { credentialsRenewed(account.id, renewed, c) } }
         client = c
         timetable.load(account.id)
         if (cloud != null) sync.pullTimetable(account.id)
@@ -821,9 +828,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     // MARK: Lato Classeviva
 
     private suspend fun classevivaHeaders(): Map<String, String> {
-        val c = client
+        val c = client as? ClassevivaClient
         if (c == null || isDemo) throw CloudError("demo", "Non disponibile nella demo.")
-        c.ensureToken()
+        c.ensureSession()
         return mapOf("X-Classeviva-Ident" to (c.ident ?: ""), "X-Classeviva-Token" to (c.token ?: ""))
     }
 
@@ -845,30 +852,20 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     // MARK: Caricamento
 
-    private val agendaPath: String
-        get() {
-            val year = Dates.schoolYear()
-            return "agenda/all/${Dates.apiString(year.start)}/${Dates.apiString(year.end)}"
-        }
-
     private fun sortedNotices(items: List<Notice>) = items.filter { !it.isDeleted }.sortedByDescending { it.publishedAt ?: LocalDateTime.MIN }
 
     /** Mostra subito gli ultimi dati salvati, prima che arrivi la risposta di rete. */
-    private suspend fun loadFromCache(c: ClassevivaClient) {
-        val cardC = c.cached(::parseCardResponse, "card")
-        val periodsC = c.cached(::parsePeriodsResponse, "periods")
-        val subjectsC = c.cached(::parseSubjectsResponse, "subjects")
-        val agendaC = c.cached(::parseAgendaResponse, agendaPath)
-        val homeworkC = c.cached(::parseHomeworksResponse, ClassevivaClient.homeworkPath)
-        val absencesC = c.cached(::parseAbsencesResponse, "absences/details")
-        val noticesC = c.cached(::parseNoticeboardResponse, "noticeboard")
-        val notesC = c.cached(::parseNotesResponse, "notes/all")
-        val calendarC = c.cached(::parseCalendarResponse, "calendar/all")
-        var gradesC: List<Grade>? = null
-        for (path in gradePaths) {
-            gradesC = c.cached(::parseGradesResponse, path)
-            if (gradesC != null) break
-        }
+    private suspend fun loadFromCache(c: RegisterClient) {
+        val cardC = c.card.cached()
+        val periodsC = c.periods.cached()
+        val subjectsC = c.subjects.cached()
+        val agendaC = c.agenda.cached()
+        val homeworkC = c.homework?.cached()
+        val absencesC = c.absences.cached()
+        val noticesC = c.notices?.cached()
+        val notesC = c.notes?.cached()
+        val calendarC = c.calendar?.cached()
+        val gradesC = c.grades.cached()
         if (c !== client) return
         // I dati di rete arrivati nel frattempo hanno la precedenza.
         if (lastUpdated == null) {
@@ -909,7 +906,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val job = scope.launch {
             try {
                 try {
-                    c.ensureToken()
+                    c.ensureSession()
                 } catch (e: APIError) {
                     if (c !== client) return@launch
                     if (e.isOffline) {
@@ -965,13 +962,14 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     }
 
     /**
-     * Scarica un endpoint e applica il risultato. Gli errori delle sezioni principali finiscono
-     * nell'avviso in cima; quelli delle altre (senza `section`) vengono solo restituiti.
+     * Scarica dei dati e li applica (niente se il registro non li ha). Gli errori delle sezioni principali
+     * finiscono nell'avviso in cima; quelli delle altre (senza `section`) vengono solo restituiti.
      */
-    private suspend fun <T> run(parse: (JsonElement) -> T, path: String, section: RegisterSection? = null, method: String = "GET", apply: (T) -> Unit): String? {
+    private suspend fun <T> run(what: (RegisterClient) -> Reading<T>?, section: RegisterSection? = null, apply: (T) -> Unit): String? {
         val c = client ?: return null
+        val reading = what(c) ?: return null
         return try {
-            val result = c.fetch(parse, path, method = method)
+            val result = reading.load()
             if (c !== client) return null
             apply(result.value)
             if (section != null) {
@@ -990,7 +988,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         }
     }
 
-    suspend fun loadCard() = run(::parseCardResponse, "card", RegisterSection.card) { r ->
+    suspend fun loadCard() = run({ it.card }, RegisterSection.card) { r ->
         card = r
         if (r != null) updateActiveAccount(r)
     }
@@ -998,30 +996,15 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     suspend fun loadGrades() {
         scope.async {
             listOf(
-                async { run(::parsePeriodsResponse, "periods", RegisterSection.periods) { periods = it } },
-                async { run(::parseSubjectsResponse, "subjects", RegisterSection.subjects) { subjects = it } },
-                async { loadGradeList() },
+                async { run({ it.periods }, RegisterSection.periods) { periods = it } },
+                async { run({ it.subjects }, RegisterSection.subjects) { subjects = it } },
+                async { run({ it.grades }, RegisterSection.grades) { list -> grades = list.sortedByDescending { it.date } } },
             ).awaitAll()
         }.await()
     }
 
-    private suspend fun loadGradeList() {
-        val c = client ?: return
-        try {
-            val result = c.fetchFirst(::parseGradesResponse, gradePaths) { it.isNotEmpty() }
-            if (c !== client) return
-            grades = result.value.sortedByDescending { it.date }
-            failures = failures - RegisterSection.grades
-            if (result.fromCache) isOffline = true
-        } catch (e: Exception) {
-            if (c !== client) return
-            sectionFailed(RegisterSection.grades, e)
-        }
-        gradeBookCache = null
-    }
-
     /** Scarica i dati di un tipo di novità e, se l'account è ancora quello, manda le sue notifiche. */
-    private suspend fun loadThenNotify(kind: NewsKind, c: ClassevivaClient) {
+    private suspend fun loadThenNotify(kind: NewsKind, c: RegisterClient) {
         when (kind) {
             NewsKind.grades -> loadGrades()
             NewsKind.agenda -> loadAgenda(notifyingFor = c)
@@ -1040,10 +1023,10 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
      * dell'agenda partono appena arriva l'agenda: i compiti del modulo Compiti possono metterci di più
      * (fino a tre strade, con l'accesso al sito) e le loro partono dopo (`loadThenNotify`).
      */
-    private suspend fun loadAgenda(notifyingFor: ClassevivaClient?) {
+    private suspend fun loadAgenda(notifyingFor: RegisterClient?) {
         scope.async {
             val homework = async { loadHomework() }
-            run(::parseAgendaResponse, agendaPath, RegisterSection.agenda) { list -> updateAgenda(events = list) }
+            run({ it.agenda }, RegisterSection.agenda) { list -> updateAgenda(events = list) }
             if (notifyingFor != null && notifyingFor === client && !isDemo) {
                 // Solo se le novità dell'agenda sono già state viste almeno una volta: la prima volta si
                 // ricordano tutte insieme, compiti compresi (altrimenti questi sembrerebbero nuovi).
@@ -1060,8 +1043,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
      */
     private suspend fun loadHomework() {
         val c = client ?: return
+        val reading = c.homework ?: return
         val result = try {
-            c.homework()
+            reading.load()
         } catch (e: Exception) {
             return
         }
@@ -1079,7 +1063,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         gradeBookCache = null
     }
 
-    suspend fun loadAbsences() = run(::parseAbsencesResponse, "absences/details", RegisterSection.absences) { list -> absences = list.sortedByDescending { it.date } }
+    suspend fun loadAbsences() = run({ it.absences }, RegisterSection.absences) { list -> absences = list.sortedByDescending { it.date } }
 
     // MARK: Giustificazioni (account genitore)
 
@@ -1099,12 +1083,12 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         c.justify(request)
         loadAbsences()
     }
-    suspend fun loadNotices() = run(::parseNoticeboardResponse, "noticeboard", RegisterSection.notices) { notices = sortedNotices(it) }
-    suspend fun loadNotes() = run(::parseNotesResponse, "notes/all", RegisterSection.notes) { notes = it }
-    suspend fun loadDidactics() = run(::parseDidacticsResponse, "didactics") { didactics = it }
-    suspend fun loadDocuments() = run(::parseDocumentsResponse, "documents", method = "POST") { documents = it }
-    suspend fun loadCalendar() = run(::parseCalendarResponse, "calendar/all", RegisterSection.calendar) { calendarDays = it }
-    suspend fun loadSchoolbooks() = run(::parseSchoolbooksResponse, "schoolbooks") { schoolbooks = it }
+    suspend fun loadNotices() = run({ it.notices }, RegisterSection.notices) { notices = sortedNotices(it) }
+    suspend fun loadNotes() = run({ it.notes }, RegisterSection.notes) { notes = it }
+    suspend fun loadDidactics() = run({ it.didactics }) { didactics = it }
+    suspend fun loadDocuments() = run({ it.documents }) { documents = it }
+    suspend fun loadCalendar() = run({ it.calendar }, RegisterSection.calendar) { calendarDays = it }
+    suspend fun loadSchoolbooks() = run({ it.schoolbooks }) { schoolbooks = it }
 
     /** Menu di debug: le ultime novità di ogni tipo tornano nuove al prossimo aggiornamento (`News.forgetLatest`). */
     fun forgetLatestNews(): Int = News.forgetLatest(this, defaults)
@@ -1142,9 +1126,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         var start = from
         while (!start.isAfter(end) && start in loadedLessonDays) start = start.plusDays(1)
         if (start.isAfter(end)) return
-        val path = "lessons/${Dates.apiString(start)}/${Dates.apiString(end)}"
         try {
-            val result = c.fetch(::parseLessonsResponse, path)
+            val result = c.lessons(start, end).load()
             if (c !== client) return
             val map = HashMap(lessonsByDay)
             val loaded = HashSet(loadedLessonDays)
@@ -1165,7 +1148,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     /** Lezioni di un intervallo, senza salvarle (registro per materia, generatore dell'orario). */
     suspend fun fetchLessons(from: LocalDate, to: LocalDate): List<Lesson> {
         val c = client ?: return emptyList()
-        return c.fetch(::parseLessonsResponse, "lessons/${Dates.apiString(from)}/${Dates.apiString(to)}").value
+        return c.lessons(from, to).load().value
     }
 
     // MARK: Bacheca
@@ -1173,14 +1156,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     /** Apre una comunicazione (segnandola come letta) ed eventualmente aderisce, firma o risponde. */
     suspend fun openNotice(notice: Notice, join: Boolean? = null, sign: Boolean? = null, text: String? = null): NoticeDetail {
         val c = client ?: throw APIError.NotAuthenticated
-        // Per la sola lettura si invia un corpo vuoto: `{}` viene rifiutato dal server.
-        val pairs = buildList {
-            if (join != null) add("join" to join)
-            if (sign != null) add("sign" to sign)
-            if (text != null) add("text" to text)
-        }
-        val body = if (pairs.isEmpty()) null else jsonBody(*pairs.toTypedArray())
-        val detail = c.fetch(::parseNoticeDetail, "noticeboard/read/${notice.eventCode}/${notice.pubId}/101", method = "POST", body = body, useCache = false).value
+        val detail = c.openNotice(notice, join, sign, text)
         if (notices.any { it.id == notice.id && !it.isRead }) notices = notices.map { if (it.id == notice.id) it.copy(isRead = true) else it }
         return detail
     }
@@ -1189,7 +1165,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val c = client ?: throw APIError.NotAuthenticated
         // Classeviva risponde "item must first be read" se la comunicazione non è stata aperta.
         if (notices.firstOrNull { it.id == notice.id }?.isRead != true) openNotice(notice)
-        return c.download("noticeboard/attach/${notice.eventCode}/${notice.pubId}/${attachment.number}", suggestedName = attachment.fileName)
+        return c.downloadAttachment(notice, attachment)
     }
 
     val unreadNoticesCount: Int get() = notices.count { !it.isRead }
@@ -1222,7 +1198,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val key = "${note.category.code}-${note.id}"
         if (note.isRead || !readingNotes.add(key)) return
         try {
-            val text = c.fetch(::parseNoteReadText, "notes/${note.category.code}/read/${note.id}", method = "POST", useCache = false).value
+            val text = c.readNote(note)
             notes = notes.map { if (it.id == note.id && it.category == note.category) it.copy(isRead = true, text = text ?: it.text) else it }
         } catch (_: Exception) {
             // Riprova alla prossima apertura.
@@ -1235,34 +1211,11 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     // MARK: Didattica
 
-    sealed class DidacticItem {
-        data class Link(val url: String) : DidacticItem()
-        data class Text(val text: String) : DidacticItem()
-        data class File(val file: DownloadedFile) : DidacticItem()
-    }
-
-    suspend fun openDidacticContent(content: DidacticContent): DidacticItem {
-        val c = client ?: throw APIError.NotAuthenticated
-        val result = c.raw("GET", "didactics/item/${content.id}")
-        if (result.isJson) {
-            val json = parseJson(result.text) as? JsonObject
-            if (json != null) {
-                val item = json["item"] as? JsonObject ?: json
-                item.str("link")?.let { return DidacticItem.Link(if (it.startsWith("http")) it else "https://$it") }
-                item.str("text")?.let { return DidacticItem.Text(it) }
-            }
-        }
-        return DidacticItem.File(makeFile(result, content.name))
-    }
+    suspend fun openDidacticContent(content: DidacticContent): DidacticItem = (client ?: throw APIError.NotAuthenticated).openDidacticContent(content)
 
     // MARK: Documenti
 
-    suspend fun downloadDocument(document: SchoolDocument): DownloadedFile {
-        val c = client ?: throw APIError.NotAuthenticated
-        val available = c.fetch(::parseDocumentAvailable, "documents/check/${document.documentHash}", method = "POST", useCache = false).value
-        if (!available) throw APIError.Unavailable("Il documento non è ancora disponibile.")
-        return c.download("documents/read/${document.documentHash}", method = "POST", suggestedName = "${document.title}.pdf")
-    }
+    suspend fun downloadDocument(document: SchoolDocument): DownloadedFile = (client ?: throw APIError.NotAuthenticated).downloadDocument(document)
 
     // MARK: Dati derivati
 

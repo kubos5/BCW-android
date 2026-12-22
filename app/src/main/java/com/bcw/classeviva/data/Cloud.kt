@@ -109,6 +109,8 @@ data class SavedAccount(val id: String, val credentials: Credentials, val name: 
 
 fun SavedAccount.toJson(): JsonObject = obj(
     "id" to id, "name" to name, "school" to school,
+    // Senza `register` è Classeviva, come negli account salvati prima della 4.2.
+    "register" to credentials.register.name.takeIf { credentials.register != Register.classeviva },
     "credentials" to obj(
         "username" to credentials.username, "password" to credentials.password, "ident" to credentials.ident,
         "identity" to credentials.identity?.let {
@@ -127,7 +129,7 @@ private fun identityFrom(o: JsonObject?): DigitalIdentity? {
 fun savedAccountFrom(o: JsonObject): SavedAccount? {
     val c = o["credentials"] as? JsonObject ?: return null
     val username = c.str("username") ?: return null
-    val credentials = Credentials(username, c.str("password") ?: "", c.str("ident"), identityFrom(c["identity"] as? JsonObject))
+    val credentials = Credentials(username, c.str("password") ?: "", c.str("ident"), identityFrom(c["identity"] as? JsonObject), Register.of(o.str("register")) ?: return null)
     return SavedAccount(o.str("id") ?: return null, credentials, o.str("name") ?: username, o.str("school"))
 }
 

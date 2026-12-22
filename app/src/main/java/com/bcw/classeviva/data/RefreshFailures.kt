@@ -14,7 +14,7 @@ enum class RegisterSection(val label: String) {
  * del server (es. "Anno Scolastico non valido: 0") e sembrava che non funzionasse niente. Con `finished`
  * l'aggiornamento è finito e si può dire che il resto è a posto.
  */
-fun refreshFailureMessage(failures: Map<RegisterSection, String>, finished: Boolean): String? {
+fun refreshFailureMessage(failures: Map<RegisterSection, String>, finished: Boolean, register: Register = Register.classeviva): String? {
     if (failures.isEmpty()) return null
     val names = RegisterSection.entries.filter { it in failures }.map { it.label }
     val all = names.size == RegisterSection.entries.size
@@ -25,5 +25,5 @@ fun refreshFailureMessage(failures: Map<RegisterSection, String>, finished: Bool
     }
     val reasons = RegisterSection.entries.mapNotNull { failures[it] }.map { it.trim().trimEnd('.') }.filter { it.isNotEmpty() }.distinct()
     val reason = if (reasons.isEmpty()) "." else ": " + reasons.joinToString(", ") { "«$it»" } + "."
-    return "Classeviva non ha aggiornato $what$reason" + if (finished && !all) " Il resto è aggiornato." else ""
+    return "${register.title} non ha aggiornato $what$reason" + if (finished && !all) " Il resto è aggiornato." else ""
 }

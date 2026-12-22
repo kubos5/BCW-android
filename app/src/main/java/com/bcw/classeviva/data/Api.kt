@@ -1,6 +1,7 @@
 package com.bcw.classeviva.data
 
 import android.content.Context
+import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.bool
 import com.bcw.classeviva.util.parseJson
 import com.bcw.classeviva.util.str
@@ -30,6 +31,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.security.MessageDigest
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 
@@ -221,8 +223,14 @@ class DiskCache(val namespace: String) {
 
 // MARK: - Client
 
-/** Per entrare in Classeviva: nome utente e password, oppure ([identity]) un accesso fatto con SPID o CIE. */
-data class Credentials(val username: String, val password: String, val ident: String?, val identity: DigitalIdentity? = null)
+/** Per entrare in un registro: nome utente e password, oppure ([identity]) un accesso fatto con SPID o CIE. */
+data class Credentials(
+    val username: String, val password: String, val ident: String?, val identity: DigitalIdentity? = null,
+    val register: Register = Register.classeviva,
+) {
+    /** Mai le credenziali nei messaggi di errore o nei log. */
+    override fun toString() = "Credentials(${register.name})"
+}
 
 /**
  * Un accesso con SPID o CIE, che non ha una password: come l'app ufficiale, BCW tiene ciò che Classeviva
@@ -242,24 +250,23 @@ data class DigitalIdentity(
     override fun toString() = "DigitalIdentity"
 }
 
-data class FetchResult<T>(val value: T, val fromCache: Boolean)
-
 /** Client per le API REST non ufficiali di Classeviva, le stesse dell'app ufficiale. */
 class ClassevivaClient(
     private val transport: Transport,
     cacheNamespace: String,
     credentials: Credentials?,
-) {
-    val cache = DiskCache(cacheNamespace)
-    @Volatile var credentials: Credentials? = credentials
+) : RegisterClient {
+    override val register get() = Register.classeviva
+    override val cache = DiskCache(cacheNamespace)
+    @Volatile override var credentials: Credentials? = credentials
     @Volatile var token: String? = credentials?.identity?.token
         private set
     @Volatile var tokenExpiry: LocalDateTime? = credentials?.identity?.expires
         private set
     @Volatile var ident: String? = credentials?.ident
         private set
-    /** L'accesso con SPID o CIE è stato rinnovato: le credenziali nuove vanno salvate, le vecchie possono non valere più. */
-    var onIdentityRenewed: ((DigitalIdentity) -> Unit)? = null
+    /** Solo per gli accessi con SPID o CIE: a ogni rinnovo la credenziale può cambiare. */
+    override var onCredentialsRenewed: ((Credentials) -> Unit)? = null
     private val loginMutex = Mutex()
     private var pendingLogin: CompletableDeferred<LoginResponse>? = null
 
@@ -275,6 +282,7 @@ class ClassevivaClient(
         /** Percorso dei compiti del modulo Compiti (stesso dell'API del sito). */
         const val homeworkPath = "homeworks/index"
         private const val IDENTITY_REFRESH_HEADER = "z-spid-rauth"
+        private val gradePaths = listOf("grades", "grades2324", "grades2")
     }
 
     /** ID numerico dello studente: "S1234567X" → "1234567". */
@@ -283,7 +291,7 @@ class ClassevivaClient(
     // MARK: Autenticazione
 
     /** Un solo accesso alla volta: le richieste in attesa condividono lo stesso risultato. */
-    suspend fun login(): LoginResponse {
+    override suspend fun login(): LoginResponse {
         val waiting: CompletableDeferred<LoginResponse>
         val owner: Boolean
         loginMutex.withLock {
@@ -378,13 +386,14 @@ class ClassevivaClient(
         val token = response.token ?: throw APIError.Decoding
         val identity = DigitalIdentity(pa, refresh?.ifEmpty { null }, token, response.expire ?: LocalDateTime.now().plusHours(1))
         // Dopo `signOut` le credenziali restano vuote, ma il rinnovo va salvato lo stesso: quello vecchio non vale più.
+        val renewed = c.copy(identity = identity)
         if (credentials != null || c.identity == null) {
-            credentials = c.copy(identity = identity)
+            credentials = renewed
             this.token = token
             this.tokenExpiry = identity.expires
             this.ident = c.ident
         }
-        onIdentityRenewed?.invoke(identity)
+        onCredentialsRenewed?.invoke(renewed)
     }
 
     private fun identityBody(pa: String, refresh: String?) = buildJsonObject {
@@ -395,14 +404,14 @@ class ClassevivaClient(
     /** Classeviva ha detto di no (in JSON): non un guasto né una pagina di errore della rete davanti al server. */
     private val HttpResult.isRefusal get() = status in setOf(400, 401, 403, 422) && parseJson(text) is JsonObject
 
-    /** Riusa la sessione di un altro client (es. quello usato per verificare le credenziali). */
-    fun adoptSession(other: ClassevivaClient) {
+    override fun adoptSession(other: RegisterClient) {
+        if (other !is ClassevivaClient) return
         token = other.token
         tokenExpiry = other.tokenExpiry
         ident = other.ident
     }
 
-    suspend fun ensureToken() {
+    override suspend fun ensureSession() {
         val expiry = tokenExpiry
         if (token != null && expiry != null && java.time.Duration.between(LocalDateTime.now(), expiry).seconds > 120) return
         login()
@@ -412,7 +421,7 @@ class ClassevivaClient(
 
     /** Richiesta autenticata su un percorso relativo allo studente; rinnova il token se scaduto. */
     suspend fun raw(method: String, studentPath: String, body: String? = null): HttpResult {
-        ensureToken()
+        ensureSession()
         val id = studentId ?: throw APIError.NotAuthenticated
         val path = "/students/$id/$studentPath"
         val used = token
@@ -473,16 +482,81 @@ class ClassevivaClient(
         return fallback ?: throw lastError
     }
 
+    // MARK: Letture
+
+    private fun <T> reading(path: String, method: String = "GET", parse: (JsonElement) -> T) =
+        Reading(load = { fetch(parse, path, method) }, cached = { cached(parse, path) })
+
+    override val card = reading("card", parse = ::parseCardResponse)
+    override val periods = reading("periods", parse = ::parsePeriodsResponse)
+    override val subjects = reading("subjects", parse = ::parseSubjectsResponse)
+    override val grades = Reading(
+        load = { fetchFirst(::parseGradesResponse, gradePaths) { it.isNotEmpty() } },
+        cached = { gradePaths.firstNotNullOfOrNull { cached(::parseGradesResponse, it) } },
+    )
+    override val absences = reading("absences/details", parse = ::parseAbsencesResponse)
+    override val agenda: Reading<List<AgendaEvent>>
+        get() {
+            val year = Dates.schoolYear()
+            return reading("agenda/all/${Dates.apiString(year.start)}/${Dates.apiString(year.end)}", parse = ::parseAgendaResponse)
+        }
+    override fun lessons(from: LocalDate, to: LocalDate) = reading("lessons/${Dates.apiString(from)}/${Dates.apiString(to)}", parse = ::parseLessonsResponse)
+    override val homework = Reading(load = ::fetchHomework, cached = { cached(::parseHomeworksResponse, homeworkPath) })
+    override val notices = reading("noticeboard", parse = ::parseNoticeboardResponse)
+    override val notes = reading("notes/all", parse = ::parseNotesResponse)
+    override val calendar = reading("calendar/all", parse = ::parseCalendarResponse)
+    override val didactics = reading("didactics", parse = ::parseDidacticsResponse)
+    override val documents = reading("documents", "POST", ::parseDocumentsResponse)
+    override val schoolbooks = reading("schoolbooks", parse = ::parseSchoolbooksResponse)
+
+    // MARK: Operazioni
+
+    override suspend fun openNotice(notice: Notice, join: Boolean?, sign: Boolean?, text: String?): NoticeDetail {
+        // Per la sola lettura si invia un corpo vuoto: `{}` viene rifiutato dal server.
+        val pairs = buildList {
+            if (join != null) add("join" to join)
+            if (sign != null) add("sign" to sign)
+            if (text != null) add("text" to text)
+        }
+        val body = if (pairs.isEmpty()) null else jsonBody(*pairs.toTypedArray())
+        return fetch(::parseNoticeDetail, "noticeboard/read/${notice.eventCode}/${notice.pubId}/101", method = "POST", body = body, useCache = false).value
+    }
+
+    override suspend fun downloadAttachment(notice: Notice, attachment: NoticeAttachment) =
+        download("noticeboard/attach/${notice.eventCode}/${notice.pubId}/${attachment.number}", suggestedName = attachment.fileName)
+
+    override suspend fun readNote(note: Note) =
+        fetch(::parseNoteReadText, "notes/${note.category.code}/read/${note.id}", method = "POST", useCache = false).value
+
+    override suspend fun openDidacticContent(content: DidacticContent): DidacticItem {
+        val result = raw("GET", "didactics/item/${content.id}")
+        if (result.isJson) {
+            val json = parseJson(result.text) as? JsonObject
+            if (json != null) {
+                val item = json["item"] as? JsonObject ?: json
+                item.str("link")?.let { return DidacticItem.Link(if (it.startsWith("http")) it else "https://$it") }
+                item.str("text")?.let { return DidacticItem.Text(it) }
+            }
+        }
+        return DidacticItem.File(makeFile(result, content.name))
+    }
+
+    override suspend fun downloadDocument(document: SchoolDocument): DownloadedFile {
+        val available = fetch(::parseDocumentAvailable, "documents/check/${document.documentHash}", method = "POST", useCache = false).value
+        if (!available) throw APIError.Unavailable("Il documento non è ancora disponibile.")
+        return download("documents/read/${document.documentHash}", method = "POST", suggestedName = "${document.title}.pdf")
+    }
+
     // MARK: Giustificazioni online
 
     /** Configurazione delle giustificazioni online ("libretto web") della scuola. */
-    suspend fun justificationConfig(): JustificationConfig {
+    override suspend fun justificationConfig(): JustificationConfig {
         val result = raw("GET", "absences/librettowebconf")
         return parseJustificationConfig(parseJson(result.text)) ?: throw APIError.Decoding
     }
 
     /** Invia una giustificazione (account genitore): POST JSON su `absences/librettoweb`, come il sito. */
-    suspend fun justify(request: JustificationRequest) {
+    override suspend fun justify(request: JustificationRequest) {
         raw("POST", "absences/librettoweb", request.toJson().toString())
     }
 
@@ -493,7 +567,7 @@ class ClassevivaClient(
      * token dell'app e il sito con la sua sessione, e si ricorda la prima strada che risponde. Senza
      * rete, l'ultima copia salvata.
      */
-    suspend fun homework(): FetchResult<List<Homework>> {
+    private suspend fun fetchHomework(): FetchResult<List<Homework>> {
         try {
             val text = homeworkData()
             val json = parseJson(text) ?: throw APIError.Decoding
@@ -510,7 +584,7 @@ class ClassevivaClient(
     private val usesOfficialServer: Boolean get() = (transport as? HttpTransport)?.isOfficial == true
 
     private suspend fun homeworkData(): String {
-        ensureToken()
+        ensureSession()
         val token = token ?: throw APIError.NotAuthenticated
         val id = studentId ?: throw APIError.NotAuthenticated
         val path = "/students/$id/$homeworkPath"
@@ -563,7 +637,7 @@ class ClassevivaClient(
         return makeFile(result, suggestedName)
     }
 
-    fun signOut() {
+    override fun signOut() {
         token = null
         tokenExpiry = null
         credentials = null

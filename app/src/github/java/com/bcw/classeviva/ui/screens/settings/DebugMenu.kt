@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.BuildConfig
 import com.bcw.classeviva.data.BuildVariant
+import com.bcw.classeviva.data.ClassevivaClient
 import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.News
 import com.bcw.classeviva.data.NewsKind
@@ -198,7 +199,7 @@ private fun NetworkSection() {
             })
         }
         item {
-            val route = when (model.client?.homeworkRouteName) {
+            val route = when ((model.client as? ClassevivaClient)?.homeworkRouteName) {
                 "app" -> "API dell'app"
                 "appList" -> "API dell'app (elenco)"
                 "siteToken" -> "Sito con il token"
@@ -414,7 +415,7 @@ private fun DiagnosticsSection() {
                         if (DebugOverrides.simulatesPlayStore) ", simulata: ${DebugOverrides.plus.title}" else "",
                     "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}",
                     "Accesso: $account",
-                    "Compiti da: ${model.client?.homeworkRouteName ?: if (model.isDemo) "demo" else "nessuna risposta"}",
+                    "Compiti da: ${(model.client as? ClassevivaClient)?.homeworkRouteName ?: if (model.isDemo) "demo" else "nessuna risposta"}",
                     "Scheda Orario: ${if (prefs.showsTimetableTab) "sì" else "no"}, tema ${prefs.string("appearance")}, colori del sistema ${if (prefs.dynamicColor) "sì" else "no"}",
                     "Widget aggiunti: ${Widgets.installedCount(context)}",
                     "Lezione in corso: automatica ${if (prefs.liveUpdates) "sì" else "no"}, in evidenza ${LiveUpdates.canPromote(context)?.let { if (it) "sì" else "no" } ?: "non disponibile"}",

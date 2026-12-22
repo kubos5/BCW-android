@@ -47,6 +47,7 @@ import com.bcw.classeviva.data.Attendance
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.ArchiveModel
+import com.bcw.classeviva.data.DidacticItem
 import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.NoteCategory
 import com.bcw.classeviva.util.Dates
@@ -470,9 +471,9 @@ fun DidacticsScreen() {
                                                         opening = c.id
                                                         try {
                                                             when (val item = model.openDidacticContent(c)) {
-                                                                is AppModel.DidacticItem.Link -> ui.openUrl(item.url)
-                                                                is AppModel.DidacticItem.Text -> text = c.name to item.text
-                                                                is AppModel.DidacticItem.File -> ui.open(model, item.file)
+                                                                is DidacticItem.Link -> ui.openUrl(item.url)
+                                                                is DidacticItem.Text -> text = c.name to item.text
+                                                                is DidacticItem.File -> ui.open(model, item.file)
                                                             }
                                                             error = null
                                                         } catch (e: Exception) {
