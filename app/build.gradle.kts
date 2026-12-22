@@ -135,6 +135,7 @@ dependencies {
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.browser)
     implementation(libs.okhttp)
+    implementation(libs.jsoup)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.materialkolor.mcu)

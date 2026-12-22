@@ -250,6 +250,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private fun makeClient(credentials: Credentials, namespace: String): RegisterClient = when (credentials.register) {
         Register.classeviva -> ClassevivaClient(transport(), namespace, credentials)
         Register.didup -> DidupClient(web(), namespace, credentials)
+        Register.nuvola -> NuvolaClient(web(), namespace, credentials)
     }
 
     /** Il registro dell'account aperto (la demo è di Classeviva). */

@@ -11,3 +11,5 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# jsoup: motore di espressioni regolari facoltativo, non usato
+-dontwarn com.google.re2j.**

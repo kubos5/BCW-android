@@ -11,8 +11,14 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
+import org.jsoup.parser.Parser
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.Locale
 
 /** Una richiesta a un sito: i registri diversi da Classeviva si leggono dai loro siti per le famiglie. */
 class WebRequest(
@@ -75,7 +81,7 @@ object NetworkWeb : WebTransport {
         else builder.method(request.method, (request.body ?: "").toByteArray().toRequestBody(request.bodyType.toMediaType()))
         try {
             client.newCall(builder.build()).execute().use { response ->
-                WebResponse(request.url, response.code, response.headers.map { (name, value) -> name.lowercase(java.util.Locale.ROOT) to value }, response.body?.bytes() ?: ByteArray(0))
+                WebResponse(request.url, response.code, response.headers.map { (name, value) -> name.lowercase(Locale.ROOT) to value }, response.body?.bytes() ?: ByteArray(0))
             }
         } catch (e: IOException) {
             throw APIError.Offline()
@@ -171,107 +177,65 @@ class WebSession(private val transport: WebTransport, private val siteName: Stri
     private companion object { const val MAX_REDIRECTS = 20 }
 }
 
-/** Quanto basta di una pagina HTML per andare avanti in un accesso: moduli, collegamenti e reindirizzamenti. */
+/** Una pagina di un portale, con ciò che serve per andare avanti in un accesso come farebbe un browser. */
 class WebPage(html: String, private val url: String) {
-    class Button(val name: String?, val value: String, val label: String)
-    class Form(val action: String, val method: String, val fields: List<Pair<String, String>>, val buttons: List<Button>, val hasPassword: Boolean) {
-        fun field(name: String): String? = fields.firstOrNull { it.first == name }?.second
-    }
-
-    private val source = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL).replace(html, "")
-    val title: String = Regex("<title[^>]*>(.*?)</title>", dotAll).find(source)?.groupValues?.get(1)?.let(::plainText) ?: ""
-    val forms: List<Form> = Regex("<form\\b([^>]*)>(.*?)(?:</form>|$)", dotAll).findAll(source).map { match ->
-        val form = attributes(match.groupValues[1])
-        val content = match.groupValues[2]
-        val inputs = Regex("<input\\b([^>]*)>", dotAll).findAll(content).map { attributes(it.groupValues[1]) }.toList()
-        val fields = inputs.filter {
-            val type = it["type"]?.lowercase() ?: "text"
-            // Le caselle non spuntate un browser non le manda; quelle degli "scope" sono i permessi che chiediamo noi.
-            !it["name"].isNullOrEmpty() && type !in setOf("submit", "image", "button", "reset", "file", "password") &&
-                (type !in setOf("checkbox", "radio") || "checked" in it || it.getValue("name").contains("scope", ignoreCase = true))
-        }.map { it.getValue("name") to (it["value"] ?: if (it["type"]?.lowercase() in setOf("checkbox", "radio")) "on" else "") }
-        val buttons = inputs.filter { it["type"]?.lowercase() in setOf("submit", "image") }.map { Button(it["name"], it["value"] ?: "", it["value"] ?: "") } +
-            Regex("<button\\b([^>]*)>(.*?)</button>", dotAll).findAll(content)
-                .map { attributes(it.groupValues[1]) to plainText(it.groupValues[2]) }
-                .filter { (button, _) -> (button["type"] ?: "submit").equals("submit", ignoreCase = true) }
-                .map { (button, label) -> Button(button["name"], button["value"] ?: "", label) }
-        Form(
-            action = form["action"].takeUnless { it.isNullOrEmpty() }?.let { resolveURL(url, it) } ?: url,
-            method = (form["method"] ?: "get").uppercase(java.util.Locale.ROOT), fields = fields, buttons = buttons.toList(),
-            hasPassword = inputs.any { it["type"].equals("password", ignoreCase = true) },
-        )
-    }.toList()
-    val links: List<Pair<String, String>> = Regex("<a\\b([^>]*)>(.*?)</a>", dotAll).findAll(source)
-        .mapNotNull { match -> attributes(match.groupValues[1])["href"]?.let { it to plainText(match.groupValues[2]) } }.toList()
-
-    fun hidden(name: String): String? = forms.firstNotNullOfOrNull { it.field(name) }
+    val document: Document = Jsoup.parse(html, url)
+    val asksPassword: Boolean get() = document.selectFirst("input[type=password]") != null
 
     /** Un indirizzo che comincia così, ovunque nella pagina (anche dentro uno script). */
-    fun address(prefix: String): String? = Regex(Regex.escape(prefix) + "[^\\s\"'<>\\\\`]*").find(unescape(source))?.value
+    fun address(prefix: String): String? = Regex(Regex.escape(prefix) + "[^\\s\"'<>\\\\`]*").find(unescape(document.outerHtml()))?.value
 
     /**
      * Il passo con cui un browser andrebbe avanti da questa pagina senza che l'utente scriva niente: un
      * reindirizzamento, un modulo da confermare (es. il consenso) o un collegamento "Continua".
      */
     fun nextStep(): WebRequest? {
-        val refresh = Regex("<meta\\b([^>]*)>", dotAll).findAll(source).map { attributes(it.groupValues[1]) }
-            .firstOrNull { it["http-equiv"].equals("refresh", ignoreCase = true) }
-            ?.get("content")?.let { Regex("url\\s*=\\s*['\"]?([^'\";]+)", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.trim() }
+        val refresh = document.selectFirst("meta[http-equiv=refresh]")?.attr("content")?.let { Regex("url\\s*=\\s*['\"]?([^'\";]+)", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.trim() }
         val script = Regex("location(?:\\.href)?\\s*=\\s*[\"'`]([^\"'`]+)[\"'`]|location\\.(?:replace|assign)\\(\\s*[\"'`]([^\"'`]+)[\"'`]", RegexOption.IGNORE_CASE)
-            .find(unescape(source))?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+            .find(unescape(document.select("script").joinToString("\n") { it.data() }))?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
         for (target in listOf(refresh, script)) {
             if (target == null || target.startsWith("#") || target.startsWith("javascript:")) continue
             resolveURL(url, target)?.let { return WebRequest(it) }
         }
-        for (form in forms) {
-            // Di nuovo il modulo di accesso: mandarlo vuoto non serve.
-            if (form.hasPassword) continue
-            val accepted = form.buttons.firstOrNull { !NEGATIVE.containsMatchIn("${it.name ?: ""} ${it.value} ${it.label}") }
-            if (form.buttons.isNotEmpty() && accepted == null) continue
-            val fields = form.fields + listOfNotNull(accepted?.name?.takeIf { it.isNotEmpty() }?.let { it to accepted.value })
-            if (fields.isEmpty()) continue
-            return if (form.method == "POST") WebRequest.form(form.action, fields)
-            else WebRequest(form.action.substringBefore('?') + "?" + WebRequest.formBody(fields))
-        }
-        return links.firstOrNull { (href, label) -> !href.startsWith("#") && !href.startsWith("javascript:") && FORWARD.containsMatchIn(label) }
-            ?.let { resolveURL(url, it.first) }?.let { WebRequest(it) }
+        return document.select("form").firstNotNullOfOrNull(::confirmation)
+            ?: document.select("a[href]").firstOrNull { !it.attr("href").startsWith("#") && !it.attr("href").startsWith("javascript:") && FORWARD.containsMatchIn(it.text()) }
+                ?.absUrl("href")?.ifEmpty { null }?.let { WebRequest(it) }
+    }
+
+    /** Un modulo che si conferma com'è, con il suo pulsante; quello di accesso no: mandarlo vuoto non serve. */
+    private fun confirmation(form: Element): WebRequest? {
+        if (form.selectFirst("input[type=password]") != null) return null
+        val buttons = form.select("input[type=submit], input[type=image], button:not([type=button]):not([type=reset])")
+        val accepted = buttons.firstOrNull { !NEGATIVE.containsMatchIn("${it.attr("name")} ${it.attr("value")} ${it.text()}") }
+        if (buttons.isNotEmpty() && accepted == null) return null
+        val fields = form.select("input[name], select[name], textarea[name]").filter {
+            when (it.attr("type").lowercase(Locale.ROOT)) {
+                "submit", "image", "button", "reset", "file" -> false
+                // Le caselle non spuntate un browser non le manda; quelle degli "scope" sono i permessi che chiediamo noi.
+                "checkbox", "radio" -> it.hasAttr("checked") || it.attr("name").contains("scope", ignoreCase = true)
+                else -> it.attr("name").isNotEmpty()
+            }
+        }.map { it.attr("name") to (if (it.attr("type").lowercase(Locale.ROOT) in setOf("checkbox", "radio")) it.attr("value").ifEmpty { "on" } else it.`val`()) } +
+            listOfNotNull(accepted?.takeIf { it.attr("name").isNotEmpty() }?.let { it.attr("name") to it.attr("value") })
+        if (fields.isEmpty()) return null
+        val action = form.absUrl("action").ifEmpty { url }
+        return if (form.attr("method").equals("post", ignoreCase = true)) WebRequest.form(action, fields)
+        else WebRequest(action.substringBefore('?') + "?" + WebRequest.formBody(fields))
     }
 
     companion object {
-        private val dotAll = setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
         private val NEGATIVE = Regex("rifiut|nega|deny|reject|annull|cancel|indietro", RegexOption.IGNORE_CASE)
         private val FORWARD = Regex("continu|prosegui|avanti|accedi all'app|apri", RegexOption.IGNORE_CASE)
-        private val ATTRIBUTE = Regex("([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+)))?")
-
-        private fun attributes(text: String): Map<String, String> = ATTRIBUTE.findAll(text).associate { match ->
-            match.groupValues[1].lowercase(java.util.Locale.ROOT) to decodeEntities(match.groupValues.drop(2).firstOrNull { it.isNotEmpty() } ?: "")
-        }
 
         /** Il testo che si legge in un pezzo di HTML, con gli a capo. */
         fun plainText(html: String): String {
-            val broken = html.replace(Regex("<br\\s*/?>|</(?:p|div|li|h\\d|tr)>", RegexOption.IGNORE_CASE), "\n")
-            return decodeEntities(broken.replace(Regex("<[^>]*>"), "")).lines().joinToString("\n") { it.trim().replace(Regex("[ \\t\\u00A0]+"), " ") }
-                .replace(Regex("\n{3,}"), "\n\n").trim()
-        }
-
-        private val named = mapOf(
-            "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ", "agrave" to "à", "egrave" to "è", "eacute" to "é",
-            "igrave" to "ì", "ograve" to "ò", "ugrave" to "ù", "Agrave" to "À", "Egrave" to "È", "Eacute" to "É", "Igrave" to "Ì", "Ograve" to "Ò", "Ugrave" to "Ù",
-            "deg" to "°", "ordf" to "ª", "ordm" to "º", "rsquo" to "’", "lsquo" to "‘", "rdquo" to "”", "ldquo" to "“", "laquo" to "«", "raquo" to "»",
-            "ndash" to "–", "mdash" to "–", "hellip" to "…", "euro" to "€", "frac12" to "½",
-        )
-
-        fun decodeEntities(text: String): String = Regex("&(#[xX]?[0-9a-fA-F]+|[a-zA-Z0-9]+);").replace(text) { match ->
-            val name = match.groupValues[1]
-            val code = when {
-                name.startsWith("#x", ignoreCase = true) -> name.drop(2).toIntOrNull(16)
-                name.startsWith("#") -> name.drop(1).toIntOrNull()
-                else -> null
-            }
-            if (code != null && Character.isValidCodePoint(code)) String(Character.toChars(code)) else named[name] ?: match.value
+            val body = Jsoup.parseBodyFragment(html).body()
+            body.select("br").forEach { it.replaceWith(TextNode("\n")) }
+            body.select("p, div, li, tr, h1, h2, h3, h4, h5, h6").forEach { it.appendText("\n") }
+            return body.wholeText().lines().joinToString("\n") { it.replace(Regex("[ \\t\\u00A0]+"), " ").trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
         }
 
         /** Toglie entità ed escape di JavaScript, per trovare gli indirizzi dentro gli script. */
-        private fun unescape(text: String) = decodeEntities(text).replace("\\/", "/").replace("\\u0026", "&").replace("\\u003d", "=").replace("\\x26", "&")
+        private fun unescape(text: String) = Parser.unescapeEntities(text, false).replace("\\/", "/").replace("\\u0026", "&").replace("\\u003d", "=").replace("\\x26", "&")
     }
 }
