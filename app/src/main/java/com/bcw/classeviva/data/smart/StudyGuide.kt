@@ -9,6 +9,13 @@ import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.Subject
 import java.time.LocalDate
 
+/** Che cosa cercare su un argomento, fuori dal registro. */
+enum class StudySearch(val title: String, val icon: String) {
+    video("Video", "film"),
+    exercises("Esercizi", "edit"),
+    notes("Appunti", "fileText"),
+}
+
 /** Un argomento fatto a lezione dopo l'ultima prova. `isMentioned` = il testo della prova ne parla. */
 data class StudyLesson(val lesson: Lesson, val isMentioned: Boolean)
 
@@ -28,7 +35,7 @@ class StudyGuide(
     val materials: List<StudyMaterial>,
     /** Voti già presi su argomenti simili. */
     val grades: List<Grade>,
-    /** Ricerche pronte per YouTube: le parole vengono dal registro, i risultati sono quelli di YouTube. */
+    /** Le parole da cercare per trovare altro materiale (`StudySearch`): vengono dal registro. */
     val searches: List<String>,
 ) {
     companion object {
@@ -112,8 +119,17 @@ class StudyGuide(
             return out
         }
 
-        /** L'indirizzo di una ricerca su YouTube: non è mai il link a un video, che BCW non può conoscere. */
-        fun youtubeURL(search: String): String =
-            "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode("$search spiegazione", "UTF-8")
+        /** Le materie in cui ci si esercita: nelle altre servono domande, non esercizi. */
+        private val exercises = Regex("\\b(?:matematic|fisic|chimic|algebr|geometri|statistic|informatic|latin|grec|ingles|frances|tedesc|spagnol|economi|ragioneri|elettr|meccanic|topografi|disegn)")
+
+        /** L'indirizzo di una ricerca, mai quello di una pagina o di un video: BCW non può sapere se esiste. */
+        fun searchURL(search: String, kind: StudySearch): String {
+            fun url(base: String, text: String) = base + java.net.URLEncoder.encode(text, "UTF-8")
+            return when (kind) {
+                StudySearch.video -> url("https://www.youtube.com/results?search_query=", "$search spiegazione")
+                StudySearch.exercises -> url("https://www.google.com/search?q=", if (exercises.containsMatchIn(ruleText(search))) "$search esercizi svolti" else "$search domande e risposte verifica")
+                StudySearch.notes -> url("https://www.google.com/search?q=", "$search riassunto schema pdf")
+            }
+        }
     }
 }

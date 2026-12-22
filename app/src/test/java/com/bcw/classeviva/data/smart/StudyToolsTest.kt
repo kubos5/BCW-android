@@ -189,4 +189,14 @@ class StudyToolsTest {
         println("Previsione: dentro l'intervallo $share, ampiezza media ${width / trials}")
         assertTrue(share in 0.76..0.90, "Dentro l'intervallo: $share")
     }
+
+    @Test
+    fun ricerche() {
+        fun query(text: String, kind: StudySearch) = java.net.URLDecoder.decode(StudyGuide.searchURL(text, kind).substringAfterLast('='), "UTF-8")
+        assertEquals("proprietà dei logaritmi matematica spiegazione", query("proprietà dei logaritmi matematica", StudySearch.video))
+        assertEquals("proprietà dei logaritmi matematica esercizi svolti", query("proprietà dei logaritmi matematica", StudySearch.exercises))
+        // In storia non ci sono esercizi svolti: servono domande.
+        assertEquals("guerra dei Trent'anni storia domande e risposte verifica", query("guerra dei Trent'anni storia", StudySearch.exercises))
+        assertEquals("guerra dei Trent'anni storia riassunto schema pdf", query("guerra dei Trent'anni storia", StudySearch.notes))
+    }
 }

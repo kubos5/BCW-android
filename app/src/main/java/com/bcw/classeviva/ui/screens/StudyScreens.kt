@@ -25,11 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.smart.StudyGuide
 import com.bcw.classeviva.data.smart.StudyMaterial
+import com.bcw.classeviva.data.smart.StudySearch
 import com.bcw.classeviva.data.smart.SubjectNames
 import com.bcw.classeviva.data.smart.isActiveTest
 import com.bcw.classeviva.data.smart.studyGuide
@@ -39,6 +41,7 @@ import com.bcw.classeviva.ui.components.AgendaCell
 import com.bcw.classeviva.ui.components.BCWFilterChip
 import com.bcw.classeviva.ui.components.ButtonRow
 import com.bcw.classeviva.ui.components.ChipFlow
+import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.DateBadge
 import com.bcw.classeviva.ui.components.EmptyState
 import com.bcw.classeviva.ui.components.FormIcon
@@ -77,7 +80,7 @@ private const val FEW = 6
 
 /**
  * "Cosa studiare" per una verifica: gli argomenti fatti dopo l'ultima verifica della materia, i compiti, il
- * materiale dei docenti e qualche ricerca pronta su YouTube.
+ * materiale dei docenti e qualche ricerca pronta di video, esercizi e appunti.
  */
 @Composable
 fun StudyScreen(eventId: Long) {
@@ -169,10 +172,18 @@ fun StudyScreen(eventId: Long) {
             }
         }
         if (guide.materials.isNotEmpty()) block("materials") { Materials(guide.materials) }
-        if (guide.searches.isNotEmpty()) block("youtube") {
-            ListGroup(header = "Cerca su YouTube", footer = "BCW prepara solo le parole da cercare, prese dal registro. I video li trova YouTube: controlla che siano affidabili.") {
-                for (s in guide.searches) item(s) {
-                    ListRow(s, leading = { FormIcon("film", Theme.scheme.primary) }, onClick = { ui.openUrl(StudyGuide.youtubeURL(s)) }, trailing = { Icon("externalLink", size = 20.dp, tint = Theme.scheme.onSurfaceVariant) })
+        if (guide.searches.isNotEmpty()) block("searches") {
+            var kind by rememberSaveable { mutableStateOf(StudySearch.video) }
+            Column {
+                ListHeader("Cerca altro materiale")
+                ConnectedGroup(StudySearch.entries, kind, { kind = it }, Modifier.padding(bottom = 8.dp)) { k, checked ->
+                    Icon(k.icon, size = 18.dp, tint = if (checked) Theme.scheme.onPrimary else Theme.scheme.onSurfaceVariant)
+                    Text(k.title, Modifier.padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                ListGroup(footer = "Si apre una ricerca su ${if (kind == StudySearch.video) "YouTube" else "Google"} con le parole prese dal registro. BCW non conosce i risultati: controlla che siano affidabili.") {
+                    for (s in guide.searches) item(s) {
+                        ListRow(s, leading = { FormIcon(kind.icon, Theme.scheme.primary) }, onClick = { ui.openUrl(StudyGuide.searchURL(s, kind)) }, trailing = { Icon("externalLink", size = 20.dp, tint = Theme.scheme.onSurfaceVariant) })
+                    }
                 }
             }
         }
