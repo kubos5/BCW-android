@@ -233,7 +233,7 @@ val SYNCED_PREFERENCES = listOf(
     "averageMode", "weightedAverage", "targetAverage", "dashboardMode", "dashboardModeDesktop", "hideCompletedHomework", "showUpcomingDays",
     "completedHomework", "collapsedSections", "timetableMode", "timetableShowsTests", "timetableShowsNowCard",
     "titleAbbreviation", "showsTimetableTab", "plusAvatarStyle", "absenceLimits", "smartEvents", "eventCorrections",
-    "smartSummary", "smartStudy", "smartForecast", "smartSearch", "studyDaysOff", "studyLog",
+    "smartSummary", "smartStudy", "smartForecast", "smartSearch", "smartNotices", "studyDaysOff", "studyLog",
     "appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText",
 )
 
@@ -264,6 +264,7 @@ private val validators: Map<String, (JsonElement) -> Boolean> = mapOf(
     "smartStudy" to isBool,
     "smartForecast" to isBool,
     "smartSearch" to isBool,
+    "smartNotices" to isBool,
     "studyDaysOff" to { v -> v is JsonArray && v.size <= 7 && v.all { (it as? JsonPrimitive)?.longOrNull in 1L..7L } },
     "studyLog" to { v -> v is JsonObject && v.size <= 1000 && v.values.all { it is JsonArray } },
     "eventCorrections" to { v -> v is JsonObject && v.size <= 1000 && v.values.all { it is JsonObject } },

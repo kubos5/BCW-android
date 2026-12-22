@@ -163,6 +163,8 @@ data class AgendaEvent(
      * materia ricavata, spostamenti e domande. `null` negli eventi che restano com'erano.
      */
     val smart: com.bcw.classeviva.data.smart.SmartInfo? = null,
+    /** Un promemoria preso da una circolare della Bacheca: non è un evento del registro. */
+    val notice: com.bcw.classeviva.data.smart.NoticeReminder? = null,
 ) {
     val day: LocalDate get() = begin.toLocalDate()
     val isFromHomeworkModule: Boolean get() = code == HOMEWORK_MODULE_CODE

@@ -68,7 +68,9 @@ object DaySummary {
             out += if (left.isEmpty()) (if (homework.size == 1) "Il compito è già fatto." else "I compiti sono già tutti fatti.")
             else "${if (left.size == 1) "Resta il compito" else "Restano ${left.size} compiti"} di ${joined(left.map { SubjectNames.inSentence(it.title) }.distinct())}."
         }
-        val event = f.events.firstOrNull { it.kind == AgendaKind.event && it.smart?.change == null && it.notes.isNotEmpty() }
+        val reminders = f.events.mapNotNull { it.notice }
+        if (reminders.isNotEmpty() && out.size < MAX) out += "Dalla Bacheca: ${joined(reminders.map { listOfNotNull(it.date.title.replaceFirstChar(Char::lowercase), it.date.amount).joinToString(" ") })}."
+        val event = f.events.firstOrNull { it.kind == AgendaKind.event && it.notice == null && it.smart?.change == null && it.notes.isNotEmpty() }
         if (event != null && out.size < MAX) {
             val text = com.bcw.classeviva.data.smart.sentences(event.notes).firstOrNull().orEmpty()
             if (text.length in 4..70) out += "In agenda c'è anche: $text."

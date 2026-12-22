@@ -219,23 +219,30 @@ object Reminders {
     fun content(items: List<AgendaEvent>, hidingDetails: Boolean): Pair<String, String> {
         val tests = items.filter { it.kind == AgendaKind.test }
         val homework = items.filter { it.kind == AgendaKind.homework }
+        val notices = items.mapNotNull { it.notice }
         if (hidingDetails) {
             val parts = mutableListOf<String>()
             if (tests.isNotEmpty()) parts += if (tests.size == 1) "1 verifica" else "${tests.size} verifiche"
             if (homework.isNotEmpty()) parts += if (homework.size == 1) "1 compito" else "${homework.size} compiti"
-            return "Domani: ${parts.joinToString(" e ")}" to "Apri BCW per i dettagli"
+            if (notices.isNotEmpty()) parts += if (notices.size == 1) "1 promemoria della Bacheca" else "${notices.size} promemoria della Bacheca"
+            val list = if (parts.size < 3) parts.joinToString(" e ") else "${parts.dropLast(1).joinToString(", ")} e ${parts.last()}"
+            return "Domani: $list" to "Apri BCW per i dettagli"
         }
-        val title = if (tests.isNotEmpty()) {
+        val title = if (tests.isEmpty() && homework.isEmpty() && notices.isNotEmpty()) {
+            val date = notices[0].date
+            val what = date.fullTitle.replaceFirstChar(Char::lowercase)
+            if (notices.size > 1) "Domani: ${notices.size} promemoria della Bacheca" else if (date.action.isDeadline) "Entro domani: $what" else "Domani: $what"
+        } else if (tests.isNotEmpty()) {
             if (tests.size == 1) "Domani: verifica di ${tests[0].title.lowercase(Dates.italian)}" else "Domani: ${tests.size} verifiche"
         } else {
             if (homework.size == 1) "Compiti per domani" else "${homework.size} compiti per domani"
         }
-        return title to items.joinToString("\n") { "${it.title}: ${it.notes}" }
+        return title to items.joinToString("\n") { e -> e.notice?.let { if (items.size == 1) it.noticeTitle else "${it.date.fullTitle}: ${it.noticeTitle}" } ?: "${e.title}: ${e.notes}" }
     }
 
     fun plan(events: List<AgendaEvent>, hour: Int, completed: Set<Long>, now: LocalDateTime = LocalDateTime.now(), hidingDetails: Boolean = false): List<ReminderPlanItem> {
         val horizon = now.plusDays(14)
-        val relevant = events.filter { it.kind != AgendaKind.event && it.begin.isAfter(now) && it.begin.isBefore(horizon) && it.id !in completed }
+        val relevant = events.filter { (it.kind != AgendaKind.event || it.notice != null) && it.begin.isAfter(now) && it.begin.isBefore(horizon) && it.id !in completed }
             .sortedBy { it.begin }
         val plan = mutableListOf<ReminderPlanItem>()
         for ((day, items) in relevant.groupBy { it.day }.toSortedMap().entries.take(40)) {

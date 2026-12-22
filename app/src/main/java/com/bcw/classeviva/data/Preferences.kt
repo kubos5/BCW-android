@@ -112,6 +112,8 @@ class Preferences(private val store: SharedPreferences) {
             "smartStudy" to JsonPrimitive(true),
             "smartForecast" to JsonPrimitive(true),
             "smartSearch" to JsonPrimitive(true),
+            // Le scadenze nelle circolari (i promemoria scelti restano su questo telefono: `NoticeDates`).
+            "smartNotices" to JsonPrimitive(true),
             // Piano di studio: i giorni della settimana senza studio (1 = lunedì) e le sessioni segnate come
             // fatte (id della verifica → giorni).
             "studyDaysOff" to JsonArray(emptyList()),
@@ -319,6 +321,8 @@ class Preferences(private val store: SharedPreferences) {
     val smartForecast: Boolean get() = bool("smartForecast")
     /** La ricerca capisce le frasi e corregge gli errori di battitura (4.2). */
     val smartSearch: Boolean get() = bool("smartSearch")
+    /** Le scadenze e gli appuntamenti nelle circolari aperte (4.2). */
+    val smartNotices: Boolean get() = bool("smartNotices")
 
     /** I giorni della settimana (1 = lunedì) in cui il piano di studio non mette niente, se può. */
     val studyDaysOff: Set<Int>

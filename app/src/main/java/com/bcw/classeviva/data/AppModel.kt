@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
 import com.bcw.classeviva.data.smart.EventCorrection
+import com.bcw.classeviva.data.smart.NoticeDates
 import com.bcw.classeviva.data.smart.SmartAgenda
 import com.bcw.classeviva.data.smart.SmartContext
 import com.bcw.classeviva.data.smart.StudyPlan
@@ -126,11 +127,13 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val list = registerAgenda
         // Anche a dati uguali un aggiornamento la rifà: "oggi" può essere cambiato.
         lastUpdated
-        if (!preferences.smartEvents) list
+        val events = if (!preferences.smartEvents) list
         else SmartAgenda.read(list, SmartContext(
             today = Dates.today(), subjects = subjects, entries = { timetable.entriesOn(it, includingDraft = false) },
             isHoliday = { calendarStatus(it)?.isHoliday == true }, corrections = preferences.eventCorrections, guesses = smartGuesses,
         ))
+        // Le scadenze delle circolari che l'utente vuole ricordare, insieme al resto.
+        if (preferences.smartNotices && noticeDates.reminders.isNotEmpty()) (events + noticeDates.reminders.map { it.event() }).sortedBy { it.begin } else events
     }
     /** Il piano di studio per le prove delle prossime settimane, da oggi in avanti (`StudyPlanner`). */
     val studyPlan: StudyPlan by derivedStateOf {
@@ -148,6 +151,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         internal set
     /** Il motore delle funzioni intelligenti: solo regole, un modello sul telefono o il servizio dell'utente. */
     val smart = SmartAssistant(appContext, this, defaults, secure)
+    /** Le date trovate nelle circolari e quelle da ricordare. */
+    val noticeDates = NoticeDates(appContext, this, defaults)
     /** Le due fonti di `registerAgenda`: `agenda/all` e `homeworks/index`, che arrivano a parte. */
     private var agendaEvents: List<AgendaEvent> = emptyList()
     private var agendaHomework: List<AgendaEvent> = emptyList()
@@ -228,6 +233,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         cacheReady = false
         gradeBookCache = null
         smart.reset()
+        noticeDates.reset()
     }
 
     // MARK: Archivio degli account
@@ -401,7 +407,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private suspend fun waitForSessionContent() {
         withTimeoutOrNull(3000) {
             while (true) {
-                if (card != null || agenda.isNotEmpty() || grades.isNotEmpty() || lastUpdated != null || lastError != null || phase != Phase.signedIn) return@withTimeoutOrNull
+                if (card != null || registerAgenda.isNotEmpty() || grades.isNotEmpty() || lastUpdated != null || lastError != null || phase != Phase.signedIn) return@withTimeoutOrNull
                 delay(40)
             }
         }
@@ -428,6 +434,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val c = ClassevivaClient(HttpTransport(HttpTransport.OFFICIAL), "live-${account.id}", account.credentials)
         client = c
         timetable.load(account.id)
+        noticeDates.load(account.id)
         if (cloud != null) sync.pullTimetable(account.id)
         phase = Phase.signedIn
         scope.launch {
@@ -449,6 +456,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         defaults.edit().putBoolean(demoKey, true).apply()
         client = ClassevivaClient(DemoTransport(smartExamples = true), "demo", Credentials("demo", "demo", null))
         timetable.load("demo")
+        noticeDates.load("demo")
         phase = Phase.signedIn
         if (refresh) scope.launch { refreshAll() }
         hooks?.dataChanged()
@@ -472,7 +480,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         resetData()
         DiskCache.remove("demo")
         timetable.removeData("demo")
+        noticeDates.removeData("demo")
         timetable.load(null)
+        noticeDates.load(null)
         defaults.edit().remove(demoKey).apply()
         isDemo = false
     }
@@ -537,6 +547,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private fun endSession() {
         resetData()
         timetable.load(null)
+        noticeDates.load(null)
         activeAccountID = null
         saveActiveID(null)
         hooks?.rescheduleReminders(emptyList())
@@ -583,6 +594,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     private fun removeCaches(owner: String) {
         DiskCache.remove(if (owner == "demo") "demo" else "live-$owner")
+        noticeDates.removeData(owner)
         for (year in ArchiveModel.availableStartYears) DiskCache.remove(ArchiveModel.cacheNamespace(owner, year))
     }
 
@@ -760,7 +772,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             for (account in cloudAccounts) {
                 removeCaches(account.id)
                 timetable.removeData(account.id)
-            }
+                }
             secure.put(sessionKey, null)
             secure.put(cloudAccountsKey, null)
             defaults.edit().remove(cloudActiveKey).apply()
@@ -854,7 +866,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             if (grades.isEmpty() && gradesC != null) grades = gradesC.sortedByDescending { it.date }
             if (periods.isEmpty() && periodsC != null) periods = periodsC
             if (subjects.isEmpty() && subjectsC != null) subjects = subjectsC
-            if (agenda.isEmpty() && (agendaC != null || homeworkC != null)) {
+            if (registerAgenda.isEmpty() && (agendaC != null || homeworkC != null)) {
                 updateAgenda(agendaC ?: emptyList(), homeworkC?.map(::homeworkEvent) ?: emptyList())
             }
             if (absences.isEmpty() && absencesC != null) absences = absencesC.sortedByDescending { it.date }
@@ -1039,6 +1051,12 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         gradeBookCache = null
     }
 
+    /** Cambiati i promemoria delle circolari: si rifanno notifiche e widget. */
+    internal fun remindersChanged() {
+        rescheduleReminders()
+        hooks?.dataChanged()
+    }
+
     /**
      * L'utente dice com'è davvero un evento (tipo, giorno, o com'è sul registro); `null` toglie la correzione
      * e torna a decidere BCW. La correzione non è una novità: non parte nessuna notifica.
@@ -1097,7 +1115,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     fun rescheduleReminders() {
         val p = preferences
-        hooks?.rescheduleReminders(if (p.homeworkReminders) Reminders.plan(agenda, p.reminderHour, p.completed, hidingDetails = p.notificationsHideDetails) else emptyList())
+        // Una circolare da ricordare l'ha scelta l'utente: il suo promemoria arriva anche con quelli dei compiti spenti.
+        val events = if (p.homeworkReminders) agenda else agenda.filter { it.notice != null }
+        hooks?.rescheduleReminders(Reminders.plan(events, p.reminderHour, p.completed, hidingDetails = p.notificationsHideDetails))
     }
 
     // MARK: Lezioni

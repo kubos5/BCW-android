@@ -85,7 +85,7 @@ fun AgendaEventRow(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (event.kind == AgendaKind.event) {
             Box(Modifier.size(32.dp).offset(x = (-2).dp, y = (-4).dp), contentAlignment = Alignment.Center) {
-                Icon("calendar", size = 22.dp, tint = color)
+                Icon(event.notice?.date?.action?.icon ?: "calendar", size = 22.dp, tint = if (event.notice != null) Theme.scheme.tertiary else color)
             }
         } else {
             val interaction = remember { MutableInteractionSource() }
@@ -106,7 +106,8 @@ fun AgendaEventRow(
         // Il testo prende i tocchi prima della voce: senza la pressione lunga anche qui il menu si apriva solo dai bordi.
         Column(Modifier.weight(1f).combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onLongClick = onMenu, onClick = onExpand).animateContentSize(Theme.motion.defaultSpatialSpec())) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SubjectTag(event.title, event.subjectId, Modifier.weight(1f, fill = false))
+                if (event.notice == null) SubjectTag(event.title, event.subjectId, Modifier.weight(1f, fill = false))
+                else Text(event.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface)
                 if (event.kind == AgendaKind.test) Pill("Verifica", bold = true)
                 when (event.smart?.change) {
                     EventChange.Cancelled -> Pill("Annullata", color = Theme.scheme.onSurfaceVariant, bold = true)
@@ -123,7 +124,10 @@ fun AgendaEventRow(
             )
             val meta = buildList {
                 if (showsDate) add(Fmt.relativeDayName(event.day))
-                if (event.kind != AgendaKind.homework) add(event.timeDescription)
+                if (event.notice != null) {
+                    if (event.notice.date.action.isDeadline) add(if (event.isFullDay) "Ultimo giorno" else "Entro le ${event.timeDescription}") else if (!event.isFullDay) add(event.timeDescription)
+                    add("Dalla Bacheca")
+                } else if (event.kind != AgendaKind.homework) add(event.timeDescription)
                 if (event.authorName.isNotEmpty() && event.subjectName != null) add(event.authorName)
                 // I file e i link del docente di un compito del modulo Compiti si aprono dal sito di Classeviva.
                 if (event.attachments > 0) {

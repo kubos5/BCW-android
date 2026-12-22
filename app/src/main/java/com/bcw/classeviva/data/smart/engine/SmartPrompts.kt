@@ -1,6 +1,7 @@
 package com.bcw.classeviva.data.smart.engine
 
 import com.bcw.classeviva.data.AgendaKind
+import com.bcw.classeviva.data.smart.NoticeAction
 import com.bcw.classeviva.data.smart.stopWords
 import com.bcw.classeviva.data.smart.topicWords
 import com.bcw.classeviva.data.smart.words
@@ -37,6 +38,24 @@ object SmartPrompts {
         }
         return found.filterValues { it.size == 1 }.mapValues { it.value.first() }
     }
+
+    fun noticeDates(title: String, sentences: List<String>): String =
+        "Queste frasi vengono dalla circolare di una scuola italiana intitolata \"${clean(title).replace('"', '\'')}\". Ognuna contiene una data. Scrivi per ognuna una lettera:\n" +
+            "P se entro quel giorno bisogna pagare;\n" +
+            "C se entro quel giorno bisogna consegnare o firmare qualcosa;\n" +
+            "I se entro quel giorno bisogna iscriversi, aderire o rispondere;\n" +
+            "E se quel giorno succede qualcosa che riguarda studenti o famiglie;\n" +
+            "N in tutti gli altri casi, anche se la data è solo un riferimento.\n" +
+            "Rispondi solo con una riga per frase, numero e lettera, per esempio \"1 E\". Non spiegare.\n\n" + numbered(sentences)
+
+    private val noticeLine = Regex("^\\W*(\\d{1,2})\\W+([PCIEN])\\b", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
+
+    /** Che cosa chiede ogni frase, per posizione; "N" e le risposte doppie restano fuori. */
+    fun readNoticeDates(answer: String, count: Int): Map<Int, NoticeAction> =
+        noticeLine.findAll(answer).map { it.groupValues[1].toInt() - 1 to it.groupValues[2].uppercase() }.filter { it.first in 0 until count }
+            .groupBy({ it.first }, { it.second }).mapNotNull { (i, letters) ->
+                when (letters.distinct().singleOrNull()) { "P" -> NoticeAction.pay; "C" -> NoticeAction.handIn; "I" -> NoticeAction.join; "E" -> NoticeAction.event; else -> null }?.let { i to it }
+            }.toMap()
 
     fun related(query: String): String =
         "Uno studente cerca \"${clean(query).replace('"', '\'')}\" nel suo registro scolastico (argomenti delle lezioni, verifiche, compiti, circolari).\n" +

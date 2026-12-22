@@ -108,12 +108,13 @@ fun AgendaCell(event: AgendaEvent, expanded: Set<String>, onExpandedChange: (Set
     Box {
         SegCell(onLongClick = { menu = true }) {
             AgendaEventRow(
+                // Un promemoria della Bacheca apre la sua comunicazione.
                 event, done, key in expanded,
                 onToggleDone = {
                     prefs.toggleCompleted(event)
                     model.rescheduleReminders()
                 },
-                onExpand = { onExpandedChange(if (key in expanded) expanded - key else expanded + key) },
+                onExpand = { if (event.notice != null) nav.push(Page.Notice(event.notice.noticeId)) else onExpandedChange(if (key in expanded) expanded - key else expanded + key) },
                 showsDate = showsDate,
                 onMenu = { menu = true },
                 extra = {
@@ -123,6 +124,10 @@ fun AgendaCell(event: AgendaEvent, expanded: Set<String>, onExpandedChange: (Set
             )
         }
         val actions = buildList<MenuItem?> {
+            if (event.notice != null) {
+                add(MenuItem("Apri la comunicazione", "megaphone") { nav.push(Page.Notice(event.notice.noticeId)) })
+                add(MenuItem("Togli il promemoria", "trash") { model.noticeDates.forget(event.id) })
+            }
             if (canStudy(prefs, event)) add(MenuItem("Cosa studiare", "book") { nav.push(Page.Study(event.id)) })
             if (event.kind != AgendaKind.event) add(MenuItem(if (done) "Segna come da fare" else "Segna come fatto", if (done) "arrowUturn" else "checkCircle") {
                 prefs.toggleCompleted(event)
@@ -132,7 +137,7 @@ fun AgendaCell(event: AgendaEvent, expanded: Set<String>, onExpandedChange: (Set
             add(MenuItem("Condividi", "share") { ui.shareText("${event.title} – ${Fmt.longDay(event.day)}\n${event.notes}") })
             add(MenuItem("Copia testo", "copy") { ui.copy(event.notes, "Testo copiato negli appunti.") })
         }
-        val corrections = if (menu && prefs.smartEvents) correctionItems(model, event) { pickingDay = true } else emptyList()
+        val corrections = if (menu && prefs.smartEvents && event.notice == null) correctionItems(model, event) { pickingDay = true } else emptyList()
         BCWMenu(menu, { menu = false }, actions + corrections, sections = if (corrections.isEmpty()) emptyMap() else mapOf(actions.size + 1 to "Che cos'è"))
         if (pickingDay) DatePickerSheet(event.day, { pickingDay = false }, onPick = { day ->
             if (day != event.day) model.correct(event, (prefs.eventCorrections[event.id] ?: EventCorrection()).copy(day = day, asIs = false))

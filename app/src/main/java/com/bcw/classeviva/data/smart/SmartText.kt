@@ -11,7 +11,7 @@ internal fun ruleText(text: String): String =
     " " + normalized(text).replace('’', '\'').replace('‘', '\'').replace('`', '\'').replace(Regex("\\s+"), " ") + " "
 
 /** Le abbreviazioni con il punto dopo cui la frase continua ("pag. 12", "verif. di storia"). */
-private val abbreviations = Regex("\\b(?:pag|pagg|pg|p|es|ess|eser|eserc|n|nn|num|cap|capp|par|verif|ver|interr|prof|prof\\.ssa|ssa|sig|dott|ecc|ed|sc|st|lab|mat|ita|ing|fil|fis|art|max|min|ca|a|c|s|rec|circ|prot)$")
+private val abbreviations = Regex("\\b(?:pag|pagg|pg|p|es|ess|eser|eserc|n|nn|num|cap|capp|par|verif|ver|interr|prof|prof\\.ssa|ssa|sig|dott|ecc|ed|sc|st|lab|mat|ita|ing|fil|fis|art|max|min|ca|a|c|s|rec|circ|prot|ss|v|lgs|d)$")
 
 /** Le frasi di un testo com'è scritto: divise dagli a capo, dai punti e dai punti e virgola. */
 internal fun sentences(text: String): List<String> {
@@ -135,7 +135,7 @@ internal object SmartDates {
     private val numeric = Regex("(?<![\\d/.,-])(\\d{1,2})([/.-])(\\d{1,2})(?:\\2(\\d{4}|\\d{2}))?(?![\\d/]|[.,-]\\d)")
     private val named = Regex("(?<![\\d/.,-])(\\d{1,2}|primo)[°º^]? ?(?:di )?$MONTH(?: ?'?(\\d{4}))?")
     private val weekdayAndDay = Regex("\\b$WEEKDAY,? (\\d{1,2})(?![\\d/:.,-]\\d|\\d|[ªa°^]? ?ora\\b)")
-    private val bareDay = Regex("\\b(il giorno|giorno|entro il|entro|dal|al|del|il|per il|fino al) (\\d{1,2})(?![\\d/:%€-]|[.,]\\d|[ªa°^]\\b| ?(?:ora|ore|euro|min|alunn|student|pagin|eserciz|domand|punt|ann[io]|giorni))")
+    private val bareDay = Regex("\\b(il giorno|giorno|entro il|entro l'|entro|dal|al|del|il|per il|fino al|dall'|all'|dell'|l') ?(\\d{1,2})(?![\\d/:%€-]|[.,]\\d|[ªa°^]\\b| ?(?:ora|ore|euro|min|alunn|student|pagin|eserciz|domand|punt|ann[io]|giorni))")
     private val weekdayAlone = Regex("\\b(?:(prossim[ao]|scors[ao]) )?$WEEKDAY\\b(?: (prossim[ao]|scors[ao]))?")
     private val relative = Regex("\\b(dopodomani|domani|oggi|ieri)\\b")
 

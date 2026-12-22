@@ -11,8 +11,11 @@ import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.DiskCache
+import com.bcw.classeviva.data.Notice
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.SecureStore
+import com.bcw.classeviva.data.smart.NoticeAction
+import com.bcw.classeviva.data.smart.NoticeDate
 import com.bcw.classeviva.data.smart.SearchDoc
 import com.bcw.classeviva.data.smart.SearchIndex
 import com.bcw.classeviva.data.smart.SmartAgenda
@@ -227,6 +230,27 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         val reference = examples?.takeIf { it.first == embedder.id }?.second
             ?: Vectors.examples.map { it.first }.zip(embedder.embed(Vectors.examples.map { EmbeddingTask.classification(it.second) })).also { examples = embedder.id to it }
         return embedder.embed(events.map { EmbeddingTask.classification(it.notes) }).map { Vectors.classify(it, reference) }.withIndex().filter { it.value.second >= Vectors.SURE }.associate { it.index to it.value.first }
+    }
+
+    // MARK: Circolari
+
+    /**
+     * Le frasi di una circolare con una data su cui le regole non sanno che dire, per posizione. Al modello vanno
+     * solo quelle frasi e il titolo; giorno, importo e testo restano quelli della circolare.
+     */
+    suspend fun readNoticeDates(notice: Notice, doubts: List<NoticeDate>): Map<Int, NoticeAction> {
+        val session = model.client ?: return emptyMap()
+        val generator = generator() ?: return emptyMap()
+        val path = answersPath("notices", generator.id)
+        val key = "${notice.id}:${Vectors.key(doubts.joinToString("\n") { it.quote })}"
+        return try {
+            val answers = answers(session.cache, path)
+            val answer = answers[key] ?: generator.generate(SmartPrompts.noticeDates(notice.title, doubts.map { it.quote }), 200).also { answers[key] = it.take(200); save(session.cache, path, answers) }
+            SmartPrompts.readNoticeDates(answer, doubts.size)
+        } catch (e: EngineException) {
+            lastError = e.message
+            emptyMap()
+        }
     }
 
     // MARK: Voti su argomenti simili

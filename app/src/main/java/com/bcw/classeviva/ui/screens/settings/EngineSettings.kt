@@ -234,8 +234,8 @@ private fun CloudSetup(edits: Boolean, onDismiss: () -> Unit) {
         title = { Text("Mandare i testi a ${smart.cloud.host}?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Escono dal telefono i testi degli avvisi dell'agenda che le regole non capiscono, gli argomenti delle prove e, quando lo chiedi tu, le parole che cerchi. A volte contengono nomi di persone.", style = Theme.type.style(14))
-                Text("Non escono mai i voti, i file e le credenziali di Classeviva.", style = Theme.type.style(14))
+                Text("Escono dal telefono i testi degli avvisi dell'agenda che le regole non capiscono, le frasi con una data delle comunicazioni che apri (anche degli allegati), gli argomenti delle prove e, quando lo chiedi tu, le parole che cerchi. A volte contengono nomi di persone.", style = Theme.type.style(14))
+                Text("Non escono mai i voti, i file interi e le credenziali di Classeviva.", style = Theme.type.style(14))
                 Text("Quello che il servizio fa dei testi dipende dalle sue condizioni: leggile, soprattutto se è gratuito, e controlla l'età minima.", style = Theme.type.style(14))
             }
         },

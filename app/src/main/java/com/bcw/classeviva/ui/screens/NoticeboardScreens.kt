@@ -28,10 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.Notice
 import com.bcw.classeviva.data.NoticeDetail
+import com.bcw.classeviva.data.smart.engine.EmbeddingModel
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.containsText
 import com.bcw.classeviva.ui.components.BCWFilterChip
@@ -44,6 +46,7 @@ import com.bcw.classeviva.ui.components.IconBadge
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.LoadingCard
+import com.bcw.classeviva.ui.components.NoticeDatesGroup
 import com.bcw.classeviva.ui.components.Pill
 import com.bcw.classeviva.ui.components.StatusBanner
 import com.bcw.classeviva.ui.components.StatusLine
@@ -79,6 +82,7 @@ fun NoticeboardScreen() {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var onlyUnread by rememberSaveable { mutableStateOf(false) }
     var readingAll by remember { mutableStateOf(false) }
+    LaunchedEffect(model.notices) { model.noticeDates.readTitles() }
     val categories = model.notices.map { it.category }.distinct().sortedWith { a, b -> com.bcw.classeviva.util.byName(a, b) }
     val items = model.notices.filter { (category == null || it.category == category) && (!onlyUnread || !it.isRead) && it.title.containsText(search) }
     PageScaffold(
@@ -129,6 +133,7 @@ fun NoticeboardScreen() {
 
 @Composable
 private fun NoticeRow(notice: Notice, onClick: () -> Unit) {
+    val date = LocalModel.current.noticeDates.upcoming(notice).firstOrNull()
     Cell(onClick = onClick) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.padding(top = 7.dp).size(8.dp).clip(CircleShape).background(if (notice.isRead) androidx.compose.ui.graphics.Color.Transparent else Theme.scheme.primary))
@@ -140,6 +145,11 @@ private fun NoticeRow(notice: Notice, onClick: () -> Unit) {
                     Box(Modifier.weight(1f))
                     if (notice.hasAttachments || notice.attachments.isNotEmpty()) Icon("paperclip", size = 16.dp, tint = Theme.scheme.onSurfaceVariant)
                     if (notice.requiresAction) Pill(if (notice.needsSign) "Da firmare" else if (notice.needsJoin) "Adesione" else "Risposta", color = Theme.colors.fair.color, small = true)
+                }
+                // La prima data da ricordare, con che cosa chiede.
+                if (date != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Icon(if (date.action.isDeadline) "hourglass" else "calendar", size = 15.dp, tint = Theme.scheme.tertiary)
+                    Text("${date.shortWhen()} · ${date.fullTitle}", style = Theme.type.style(13, 550), color = Theme.scheme.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -159,9 +169,21 @@ fun NoticeDetailScreen(id: Long) {
     var downloading by remember { mutableStateOf<Int?>(null) }
     var reply by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var readingFiles by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val hasFiles = notice != null && model.noticeDates.readable(notice).isNotEmpty()
     LaunchedEffect(id) {
         if (notice == null) return@LaunchedEffect
+        model.noticeDates.readTitles()
         try { detail = model.openNotice(notice) } catch (e: Exception) { error = e.message } finally { loading = false }
+        val opened = detail ?: return@LaunchedEffect
+        if (!model.preferences.smartNotices) return@LaunchedEffect
+        model.noticeDates.read(notice, opened, attachments = false)
+        // Gli allegati si leggono da soli solo se scaricarli non costa.
+        if (hasFiles && !model.noticeDates.hasReadAttachments(notice) && !EmbeddingModel.isMetered(context)) {
+            readingFiles = true
+            try { model.noticeDates.read(notice, opened, attachments = true) } finally { readingFiles = false }
+        }
     }
     fun perform(join: Boolean? = null, sign: Boolean? = null, text: String? = null) {
         val n = notice ?: return
@@ -192,6 +214,23 @@ fun NoticeDetailScreen(id: Long) {
         }
         if (loading) block("loading") { LoadingCard() }
         error?.let { block("error") { StatusBanner(it, "alertTriangle") } }
+        if (model.preferences.smartNotices) {
+            val dates = model.noticeDates.upcoming(notice)
+            val opened = detail
+            val canRead = opened != null && hasFiles && !model.noticeDates.hasReadAttachments(notice)
+            if (dates.isNotEmpty() || readingFiles || canRead) block("dates") {
+                NoticeDatesGroup(notice, dates, readingFiles, onReadAttachments = if (!canRead || readingFiles) null else ({
+                    scope.launch {
+                        readingFiles = true
+                        val before = model.noticeDates.upcoming(notice).size
+                        val hasText = try { model.noticeDates.read(notice, opened, attachments = true) } finally { readingFiles = false }
+                        if (!model.noticeDates.hasReadAttachments(notice)) ui.toast("Non riesco a scaricare gli allegati: riprova più tardi.")
+                        else if (!hasText) ui.toast("Gli allegati non hanno testo da leggere: forse sono scansioni.")
+                        else if (model.noticeDates.upcoming(notice).size <= before) ui.toast("Nessun'altra scadenza negli allegati.")
+                    }
+                }))
+            }
+        }
         val text = detail?.text?.trim()
         if (!loading && !text.isNullOrEmpty()) block("text") { Card { SelectionContainer { Text(text, style = Theme.type.style(15, 400, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), color = Theme.scheme.onSurface) } } }
         if (notice.attachments.isNotEmpty()) block("attachments") {

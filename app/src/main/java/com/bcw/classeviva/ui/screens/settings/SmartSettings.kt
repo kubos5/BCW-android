@@ -33,6 +33,13 @@ internal fun LazyListScope.smartPane() {
             item("search") { ToggleRow("Capisci le frasi", p.smartSearch, { p.set("smartSearch", it) }, icon = "search") }
         }
     }
+    block("notices") {
+        val model = LocalModel.current
+        val p = model.preferences
+        ListGroup(header = "Bacheca", footer = "Quando apri una comunicazione BCW cerca nel testo e negli allegati moduli, pagamenti, adesioni e appuntamenti, e ti propone di ricordarli. Quelle da leggere non vengono aperte da sole.") {
+            item("notices") { ToggleRow("Trova le scadenze", p.smartNotices, { p.set("smartNotices", it); model.remindersChanged() }, icon = "hourglass") }
+        }
+    }
     block("day") {
         val p = LocalModel.current.preferences
         ListGroup(header = "Studio", footer = "Il riassunto è composto dai dati del registro, non da un modello. \"Cosa studiare\" raccoglie lezioni, compiti e materiale dall'ultima verifica della materia; il piano distribuisce lo studio nei giorni prima. La previsione è un calcolo sui voti recenti.") {

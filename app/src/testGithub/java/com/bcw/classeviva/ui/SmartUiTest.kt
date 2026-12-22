@@ -1,7 +1,9 @@
 package com.bcw.classeviva.ui
 
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import com.bcw.classeviva.data.AgendaKind
@@ -96,6 +98,52 @@ class SmartUiTest : AppUiHarness() {
         click("Togli le tue correzioni")
         assertEquals(0, model.preferences.eventCorrections.size)
         check(rule.onAllNodesWithText("Togli le tue correzioni").fetchSemanticsNodes().isEmpty())
+    }
+
+    /** Le scadenze di una comunicazione e del suo allegato: dalla Bacheca alla Dashboard e al promemoria. */
+    @Test
+    fun noticeDates() {
+        startDemo()
+        waitFor("bacheca") { model.notices.size > 3 }
+        click("Tu")
+        scrollTo("Bacheca")
+        click("Bacheca")
+        shot("notice-00-list")
+        click("Circ. 45 – Uscita didattica al Museo della Scienza")
+        waitForText("Da ricordare")
+        // Il modulo da consegnare è solo nel PDF allegato, che con una rete a consumo (quella finta delle prove) si scarica a mano.
+        waitForText("Da pagare · € 18")
+        check(rule.onAllNodesWithText("Da consegnare").fetchSemanticsNodes().isEmpty())
+        shot("notice-00b-metered")
+        click("Cerca le scadenze negli allegati")
+        waitForText("Da consegnare")
+        waitForText("Uscita didattica")
+        shot("notice-01-dates")
+        dark(true)
+        shot("notice-01b-dates-dark")
+        dark(false)
+        rule.onAllNodesWithContentDescription("Ricordamelo")[0].performClick()
+        settle(1500)
+        val reminder = model.noticeDates.reminders.single()
+        assertEquals("Da consegnare", reminder.date.title)
+        shot("notice-02-reminded")
+        clickDescription("Indietro")
+        waitForText("Bacheca")
+        shot("notice-03-list")
+
+        openDay(reminder.date.day)
+        scrollTo("Ultimo giorno · Dalla Bacheca")
+        shot("notice-04-dashboard")
+        val event = model.agenda.single { it.notice != null }
+        val plan = com.bcw.classeviva.data.Reminders.plan(model.agenda, 18, emptySet())
+        assertEquals(true, plan.any { "Dalla Bacheca" !in it.title && reminder.noticeTitle in it.body })
+        text(event.title).performTouchInput { longClick() }
+        settle()
+        waitForText("Apri la comunicazione")
+        shot("notice-05-menu")
+        click("Togli il promemoria")
+        assertEquals(0, model.noticeDates.reminders.size)
+        assertNull(model.agenda.firstOrNull { it.notice != null })
     }
 
     /** Riassunto, "Cosa studiare" e piano di studio. */

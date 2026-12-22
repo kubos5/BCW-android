@@ -1,6 +1,7 @@
 package com.bcw.classeviva.data
 
 import com.bcw.classeviva.util.Dates
+import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.SeededRandom
 import com.bcw.classeviva.util.parseJson
 import kotlinx.coroutines.delay
@@ -152,7 +153,7 @@ class DemoTransport(
                 "attach" -> {
                     // Lo stesso nome dell'elenco degli allegati, anche nel visore.
                     val index = max(0L, (at(3)?.toLongOrNull()?.takeIf { it != 0L } ?: 5000L) - 5000)
-                    file(DemoPdf.make("Circolare", "Allegato dimostrativo della comunicazione."), "circolare_${index + 1}.pdf", "application/pdf")
+                    file(DemoPdf.make("Circolare", if (smartExamples && index == 0L) smartAttachment() else "Allegato dimostrativo della comunicazione."), "circolare_${index + 1}.pdf", "application/pdf")
                 }
                 else -> json(obj("items" to JsonArray(notices())))
             }
@@ -435,11 +436,32 @@ class DemoTransport(
         return obj(
             "item" to obj(
                 "title" to demoNotices[index].title,
-                "text" to "Si comunica alle famiglie e agli studenti quanto segue.\n\nLe attività si svolgeranno secondo il calendario allegato. Si raccomanda la puntualità.\n\nIl Dirigente Scolastico",
+                "text" to ((if (smartExamples) smartNotice(index) else null)
+                    ?: "Si comunica alle famiglie e agli studenti quanto segue.\n\nLe attività si svolgeranno secondo il calendario allegato. Si raccomanda la puntualità.\n\nIl Dirigente Scolastico"),
             ),
             "reply" to obj("replJoin" to saved.joined, "replSign" to saved.signed, "replText" to saved.text),
         )
     }
+
+    /** Un giorno di scuola tra circa `days` giorni, scritto per esteso. */
+    private fun schoolDay(days: Long): String {
+        var day = Dates.today().plusDays(days)
+        while (Dates.isWeekend(day)) day = day.plusDays(1)
+        return Fmt.longDay(day).lowercase(Dates.italian)
+    }
+
+    /** Circolari con scadenze vere, per provare "Da ricordare" (solo nella demo dell'app, non nel confronto con il web). */
+    private fun smartNotice(index: Int): String? = when (index) {
+        0 -> "Si comunica che ${schoolDay(16)} le classi terze parteciperanno all'uscita didattica al Museo della Scienza e della Tecnologia.\n\n" +
+            "La quota di partecipazione è di 18,00 € e va versata con PagoPA entro ${schoolDay(9)}.\n\nIl programma e il modulo di autorizzazione sono in allegato.\n\nIl Dirigente Scolastico"
+        2 -> "Si informa che per l'intera giornata di ${schoolDay(6)} è stato proclamato uno sciopero del personale docente e ATA. Il regolare svolgimento delle lezioni non è garantito.\n\nIl Dirigente Scolastico"
+        3 -> "Sono aperte le iscrizioni ai corsi di recupero pomeridiani di matematica e latino. Gli interessati possono iscriversi in segreteria didattica entro le ore 12:00 di ${schoolDay(4)}.\n\nIl Dirigente Scolastico"
+        else -> null
+    }
+
+    private fun smartAttachment(): String =
+        "Programma: partenza alle ore 8:15 dal piazzale della scuola, visita guidata ai laboratori, rientro alle ore 14:00.\n\n" +
+            "Il modulo di autorizzazione firmato da un genitore va consegnato al coordinatore di classe entro ${schoolDay(5)}."
 
     private fun notesList(): List<JsonObject> {
         val today = Dates.today()
