@@ -343,7 +343,7 @@ fun StatusBanner(message: String, icon: String = "wifiOff", modifier: Modifier =
 /** L'avviso in cima a Dashboard e Voti sull'ultimo aggiornamento, se qualcosa non è andato. */
 @Composable
 fun RefreshBanner(model: AppModel) {
-    val message = model.lastError ?: return
+    val message = model.refreshMessage ?: return
     val context = LocalContext.current
     StatusBanner(
         message, if (model.isOffline) "wifiOff" else "alertTriangle",

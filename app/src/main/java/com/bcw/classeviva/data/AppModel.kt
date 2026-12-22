@@ -139,7 +139,13 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         private set
     var lastUpdated by mutableStateOf<LocalDateTime?>(null)
         private set
+    /** Un problema di tutto l'aggiornamento (rete, accesso). */
     var lastError by mutableStateOf<String?>(null)
+    /** Le sezioni che l'ultima volta non si sono aggiornate, con la risposta di Classeviva. */
+    var failures by mutableStateOf<Map<RegisterSection, String>>(emptyMap())
+        private set
+    /** L'avviso in cima a Dashboard e Voti. */
+    val refreshMessage: String? get() = lastError ?: refreshFailureMessage(failures, finished = !isRefreshing)
     /** Cresce a ogni accesso riuscito con SPID o CIE, che avviene in un'altra schermata: i moduli aperti si chiudono. */
     var identitySignIns by mutableIntStateOf(0)
         private set
@@ -194,6 +200,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         isOffline = false
         lastUpdated = null
         lastError = null
+        failures = emptyMap()
         identityExpired = false
         refreshingClient = null
         cacheReady = false
@@ -414,7 +421,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private suspend fun waitForSessionContent() {
         withTimeoutOrNull(3000) {
             while (true) {
-                if (card != null || agenda.isNotEmpty() || grades.isNotEmpty() || lastUpdated != null || lastError != null || phase != Phase.signedIn) return@withTimeoutOrNull
+                if (card != null || agenda.isNotEmpty() || grades.isNotEmpty() || lastUpdated != null || refreshMessage != null || phase != Phase.signedIn) return@withTimeoutOrNull
                 delay(40)
             }
         }
@@ -905,12 +912,10 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
                     c.ensureToken()
                 } catch (e: APIError) {
                     if (c !== client) return@launch
-                    lastError = when {
-                        e.isOffline -> { isOffline = true; OFFLINE_MESSAGE }
-                        e is APIError.IdentityExpired -> { identityExpired = true; "L'accesso con SPID o CIE di $displayName è scaduto." }
-                        e is APIError.WrongCredentials -> "Le credenziali di $displayName non sono più valide. Accedi di nuovo da Tu › Gestisci account › Aggiungi account."
-                        else -> e.message
-                    }
+                    if (e.isOffline) {
+                        isOffline = true
+                        lastError = OFFLINE_MESSAGE
+                    } else if (!accessLost(e)) lastError = e.message
                     return@launch
                 } catch (e: Exception) {
                     if (c !== client) return@launch
@@ -941,17 +946,36 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         job.join()
     }
 
+    /** Classeviva non fa più entrare con questo accesso: l'avviso dice come rifarlo. `false` per gli altri errori. */
+    private fun accessLost(e: Throwable): Boolean {
+        lastError = when (e) {
+            is APIError.IdentityExpired -> "L'accesso con SPID o CIE di $displayName è scaduto."
+            is APIError.WrongCredentials -> "Le credenziali di $displayName non sono più valide. Accedi di nuovo da Tu › Gestisci account › Aggiungi account."
+            else -> return false
+        }
+        identityExpired = e is APIError.IdentityExpired
+        return true
+    }
+
+    private fun sectionFailed(section: RegisterSection, e: Exception) {
+        if (accessLost(e)) return
+        // Senza rete non è un problema della sezione.
+        if (e.isOffline) lastError = lastError ?: e.message
+        else failures = failures + (section to (e.message ?: ""))
+    }
+
     /**
-     * Scarica un endpoint e applica il risultato. Gli errori delle sezioni principali finiscono nel
-     * banner globale; quelli delle sezioni secondarie (`global = false`) vengono solo restituiti.
+     * Scarica un endpoint e applica il risultato. Gli errori delle sezioni principali finiscono
+     * nell'avviso in cima; quelli delle altre (senza `section`) vengono solo restituiti.
      */
-    private suspend fun <T> run(parse: (JsonElement) -> T, path: String, method: String = "GET", global: Boolean = true, apply: (T) -> Unit): String? {
+    private suspend fun <T> run(parse: (JsonElement) -> T, path: String, section: RegisterSection? = null, method: String = "GET", apply: (T) -> Unit): String? {
         val c = client ?: return null
         return try {
             val result = c.fetch(parse, path, method = method)
             if (c !== client) return null
             apply(result.value)
-            if (global) {
+            if (section != null) {
+                failures = failures - section
                 if (result.fromCache) {
                     isOffline = true
                     lastError = OFFLINE_MESSAGE
@@ -961,13 +985,12 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             null
         } catch (e: Exception) {
             if (c !== client) return null
-            if (global && lastError == null) lastError = e.message
-            if (e is APIError.IdentityExpired) identityExpired = true
+            if (section != null) sectionFailed(section, e)
             e.message
         }
     }
 
-    suspend fun loadCard() = run(::parseCardResponse, "card") { r ->
+    suspend fun loadCard() = run(::parseCardResponse, "card", RegisterSection.card) { r ->
         card = r
         if (r != null) updateActiveAccount(r)
     }
@@ -975,8 +998,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     suspend fun loadGrades() {
         scope.async {
             listOf(
-                async { run(::parsePeriodsResponse, "periods") { periods = it } },
-                async { run(::parseSubjectsResponse, "subjects") { subjects = it } },
+                async { run(::parsePeriodsResponse, "periods", RegisterSection.periods) { periods = it } },
+                async { run(::parseSubjectsResponse, "subjects", RegisterSection.subjects) { subjects = it } },
                 async { loadGradeList() },
             ).awaitAll()
         }.await()
@@ -988,10 +1011,11 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             val result = c.fetchFirst(::parseGradesResponse, gradePaths) { it.isNotEmpty() }
             if (c !== client) return
             grades = result.value.sortedByDescending { it.date }
+            failures = failures - RegisterSection.grades
             if (result.fromCache) isOffline = true
         } catch (e: Exception) {
             if (c !== client) return
-            if (lastError == null) lastError = e.message
+            sectionFailed(RegisterSection.grades, e)
         }
         gradeBookCache = null
     }
@@ -1019,7 +1043,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private suspend fun loadAgenda(notifyingFor: ClassevivaClient?) {
         scope.async {
             val homework = async { loadHomework() }
-            run(::parseAgendaResponse, agendaPath) { list -> updateAgenda(events = list) }
+            run(::parseAgendaResponse, agendaPath, RegisterSection.agenda) { list -> updateAgenda(events = list) }
             if (notifyingFor != null && notifyingFor === client && !isDemo) {
                 // Solo se le novità dell'agenda sono già state viste almeno una volta: la prima volta si
                 // ricordano tutte insieme, compiti compresi (altrimenti questi sembrerebbero nuovi).
@@ -1055,7 +1079,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         gradeBookCache = null
     }
 
-    suspend fun loadAbsences() = run(::parseAbsencesResponse, "absences/details") { list -> absences = list.sortedByDescending { it.date } }
+    suspend fun loadAbsences() = run(::parseAbsencesResponse, "absences/details", RegisterSection.absences) { list -> absences = list.sortedByDescending { it.date } }
 
     // MARK: Giustificazioni (account genitore)
 
@@ -1075,12 +1099,12 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         c.justify(request)
         loadAbsences()
     }
-    suspend fun loadNotices() = run(::parseNoticeboardResponse, "noticeboard") { notices = sortedNotices(it) }
-    suspend fun loadNotes() = run(::parseNotesResponse, "notes/all") { notes = it }
-    suspend fun loadDidactics() = run(::parseDidacticsResponse, "didactics", global = false) { didactics = it }
-    suspend fun loadDocuments() = run(::parseDocumentsResponse, "documents", method = "POST", global = false) { documents = it }
-    suspend fun loadCalendar() = run(::parseCalendarResponse, "calendar/all") { calendarDays = it }
-    suspend fun loadSchoolbooks() = run(::parseSchoolbooksResponse, "schoolbooks", global = false) { schoolbooks = it }
+    suspend fun loadNotices() = run(::parseNoticeboardResponse, "noticeboard", RegisterSection.notices) { notices = sortedNotices(it) }
+    suspend fun loadNotes() = run(::parseNotesResponse, "notes/all", RegisterSection.notes) { notes = it }
+    suspend fun loadDidactics() = run(::parseDidacticsResponse, "didactics") { didactics = it }
+    suspend fun loadDocuments() = run(::parseDocumentsResponse, "documents", method = "POST") { documents = it }
+    suspend fun loadCalendar() = run(::parseCalendarResponse, "calendar/all", RegisterSection.calendar) { calendarDays = it }
+    suspend fun loadSchoolbooks() = run(::parseSchoolbooksResponse, "schoolbooks") { schoolbooks = it }
 
     /** Menu di debug: le ultime novità di ogni tipo tornano nuove al prossimo aggiornamento (`News.forgetLatest`). */
     fun forgetLatestNews(): Int = News.forgetLatest(this, defaults)

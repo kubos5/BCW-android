@@ -106,7 +106,7 @@ fun GradesScreen() {
     val reduced = Theme.reducedMotion
 
     val listState = rememberLazyListState()
-    RevealBanner(listState, model.lastError != null)
+    RevealBanner(listState, model.refreshMessage != null)
     PageScaffold(
         title = "Voti",
         listState = listState,
@@ -130,7 +130,7 @@ fun GradesScreen() {
         onReselect = { period = null },
         gap = 24.dp,
     ) {
-        if (model.lastError != null) block("banner") { RefreshBanner(model) }
+        if (model.refreshMessage != null) block("banner") { RefreshBanner(model) }
         if (book.grades.isEmpty()) {
             block("empty") { EmptyState("Nessun voto", "graduationCap", "I voti appariranno qui non appena verranno registrati.") }
             return@PageScaffold
