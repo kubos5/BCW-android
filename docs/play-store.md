@@ -118,6 +118,8 @@ Dalla 4.1.1 la build GitHub è firmata con una chiave fissa (`docs/firma.md`), c
 
 ## 7. BCW Companion per Wear OS
 
+In lavorazione: uscirà in una versione futura, non nella 4.2.
+
 Sta nella stessa scheda dell'app per il telefono: stesso ID, stessa firma, stesso prodotto `bcw_plus`. Passi e requisiti controllati il 21/12/2026 nelle guide di Google sulla [pubblicazione](https://developer.android.com/training/wearables/packaging) e sulla [qualità delle app per Wear OS](https://developer.android.com/docs/quality-guidelines/wear-app-quality).
 
 1. Test e rilascio › Impostazioni avanzate › Fattori di forma › Aggiungi fattore di forma › Wear OS.

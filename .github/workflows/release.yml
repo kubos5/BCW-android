@@ -1,6 +1,6 @@
 # APK delle release di GitHub. Quando si pubblica una release, compila la build GitHub e quella del Play Store
 # firmate con la chiave fissa (secret della repo) e le allega come BCW_vX.Y.Z.apk e BCW_vX.Y.Z_PLAYSTORE.apk.
-# BCW Companion per Wear OS (4.2) sta in BCW_vX.Y.Z_WEAR.zip e non in un .apk: l'aggiornamento dentro all'app delle
+# BCW Companion per Wear OS (in lavorazione) sta in BCW_vX.Y.Z_WEAR.zip e non in un .apk: l'aggiornamento dentro all'app delle
 # versioni fino alla 4.1.2 salta solo i nomi con PLAYSTORE e potrebbe installare quella al posto del telefono.
 # Per rifarli: Actions › APK della release › Run workflow, con il tag. Vedi docs/firma.md.
 name: APK della release
