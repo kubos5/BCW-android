@@ -35,6 +35,9 @@ class DidupClientTest {
         var offline = false
         /** Una pagina di consenso al posto del ritorno diretto all'app. */
         var asksConsent = false
+        /** Alla password risponde con una pagina da cui continuare, senza reindirizzamento (visto da fine ottobre 2026). */
+        var answersWithPage = false
+        var rejectsVersion = false
         var password = "password-di-prova"
 
         private fun fields(request: WebRequest) = (request.body ?: request.url.substringAfter('?', "")).split('&').filter { it.contains('=') }
@@ -60,6 +63,10 @@ class DidupClientTest {
                 path == DidupClient.AUTH -> if (sent["login_verifier"] == null) redirect(request, "https://www.portaleargo.it/auth/sso/login?login_challenge=sfida", "oauth=1; Path=/; Secure")
                     else if (asksConsent) redirect(request, "https://www.portaleargo.it/auth/sso/consent?consent_challenge=c")
                     else redirect(request, "${DidupClient.REDIRECT}?code=codice&state=x")
+                path == DidupClient.LOGIN && request.method == "POST" && answersWithPage -> WebResponse(request.url, 200,
+                    if (sent["password"] == password) """<h1>Accesso completato</h1><form method="post"><button name="login" value="false">Torna indietro</button></form>
+                        <a href="https://www.portaleargo.it/aiuto">Apri la guida</a><a class="btn" href="${DidupClient.AUTH}?client_id=x&amp;consent_verifier=v&amp;login_verifier=v">Continua</a>"""
+                    else """<p>Credenziali errate</p><form method="post"><input name="username"><input type="password" name="password"></form>""")
                 path == DidupClient.LOGIN && request.method == "POST" ->
                     if (sent["famiglia_customer_code"] == "SC1" && sent["username"] == "prova" && sent["password"] == password && sent["challenge"] == "sfida") redirect(request, "${DidupClient.AUTH}?login_verifier=v")
                     else redirect(request, "https://www.portaleargo.it/auth/sso/login?login_challenge=sfida&error=1")
@@ -75,6 +82,7 @@ class DidupClientTest {
                 }
                 path == "https://file.example/firmato" -> WebResponse(request.url, 200, "%PDF", "content-type" to "application/pdf")
                 request.headers["Authorization"]?.removePrefix("Bearer ") !in valid -> json(request, """{"success":false,"msg":"Non autorizzato"}""", 401)
+                rejectsVersion -> json(request, "{}", 410)
                 path == DidupClient.API + "login" -> json(request, """{"success":true,"data":[${students.joinToString(",") { """{"token":"x-$it","codMin":"SC1","opzioni":[{"chiave":"VOTI","valore":true}]}""" }}]}""")
                 path == DidupClient.API + "profilo" -> {
                     val name = request.headers["x-auth-token"]!!.removePrefix("x-")
@@ -148,6 +156,18 @@ class DidupClientTest {
     @Test fun consentPageIsConfirmed() = runBlocking {
         val server = FakeArgo().apply { asksConsent = true }
         assertEquals("pk-Anna", client(server).login().ident)
+    }
+
+    @Test fun signInGoesOnFromAPageWithoutRedirects() = runBlocking {
+        val server = FakeArgo().apply { answersWithPage = true }
+        assertEquals("pk-Anna", client(server).login().ident)
+        val refused = runCatching { client(server, login.copy(password = "sbagliata")).login() }.exceptionOrNull()
+        assertTrue("$refused", refused is APIError.WrongCredentials)
+    }
+
+    @Test fun refusedVersionAsksToUpdate() = runBlocking {
+        val refused = runCatching { client(FakeArgo().apply { rejectsVersion = true }).login() }.exceptionOrNull()
+        assertTrue("$refused", refused?.message.orEmpty().contains("aggiorna"))
     }
 
     @Test fun wrongPasswordIsSaidClearly() = runBlocking {

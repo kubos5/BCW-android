@@ -49,6 +49,8 @@ class DidupClient(web: WebTransport, cacheNamespace: String, saved: Credentials?
         const val REDIRECT = "it.argosoft.didup.famiglia.new://login-callback"
         /** Le comunicazioni della bacheca personale, distinte da quelle della classe. */
         private const val PERSONAL_NOTICE = "alunno"
+        /** La versione che dichiara il sito di didUP Famiglia: Argo rifiuta (410) quelle troppo vecchie. */
+        private const val CLIENT_VERSION = "4.3.1"
         private const val SCOPES = "openid offline profile user.roles argo"
 
         /** Dove comincia un accesso: `verifier` è il segreto che serve poi a finirlo (PKCE), `state` torna uguale alla fine. */
@@ -102,21 +104,20 @@ class DidupClient(web: WebTransport, cacheNamespace: String, saved: Credentials?
         val verifier = randomText(64)
         val loginPage = site.send(WebRequest(authorizationURL(verifier))).location ?: throw unexpected()
         val loginChallenge = queryValue(loginPage, "login_challenge") ?: throw unexpected()
-        val answer = site.send(WebRequest.form(LOGIN, listOf(
+        // Dal modulo all'app passano dei reindirizzamenti e, da fine ottobre 2026, una pagina "Accesso completato"
+        // da cui continuare o un consenso da confermare: può arrivare subito, come risposta alla password.
+        var next: WebRequest? = WebRequest.form(LOGIN, listOf(
             "challenge" to loginChallenge, "client_id" to CLIENT_ID, "prefill" to "false", "famiglia_customer_code" to school,
             "username" to c.username, "password" to c.password, "login" to "true",
-        )))
-        if (answer.status >= 500) throw APIError.Server(answer.status, "")
-        var next: WebRequest? = answer.location?.let { WebRequest(it) } ?: throw wrongCredentials()
-        // Dal portale all'app passano altri reindirizzamenti e, a volte, una pagina con il consenso da confermare.
-        repeat(6) {
+        ))
+        repeat(7) {
             val (url, page) = site.follow(next ?: throw unexpected()) { it.startsWith(REDIRECT) }
-            val callback = if (page == null) url else WebPage(page.text, url).address("$REDIRECT?")
+            val content = page?.let { WebPage(it.text, url) }
+            val callback = if (content == null) url else content.address("$REDIRECT?")
             if (callback != null) return exchange(callback, verifier)
             if (page!!.status >= 500) throw APIError.Server(page.status, "")
-            val content = WebPage(page.text, url)
-            if (content.asksPassword) throw wrongCredentials()
-            next = content.nextStep()
+            if (content!!.asksPassword || page.status in setOf(400, 401, 403)) throw wrongCredentials()
+            next = content.address("$AUTH?")?.takeIf { it.contains("_verifier=") }?.let { WebRequest(it) } ?: content.nextStep()
         }
         throw unexpected()
     }
@@ -170,7 +171,7 @@ class DidupClient(web: WebTransport, cacheNamespace: String, saved: Credentials?
         val url = API + path
         val headers = buildMap {
             put("Accept", "application/json")
-            put("argo-client-version", "4.1.0")
+            put("argo-client-version", CLIENT_VERSION)
             put("os-type", "WEB")
             session[Key.access]?.let { put("Authorization", "Bearer $it") }
             session[Key.expires]?.toLongOrNull()?.let { put("x-date-exp-auth", expiryFormat.format(Instant.ofEpochSecond(it).atZone(ZoneId.of("Europe/Rome")))) }
@@ -187,6 +188,7 @@ class DidupClient(web: WebTransport, cacheNamespace: String, saved: Credentials?
         val json = response.json
         val message = json.obj.str("msg")?.trim()?.ifEmpty { null }
         if (response.status == 401 || response.status == 403) throw APIError.NotAuthenticated
+        if (response.status == 410) throw APIError.Unavailable("Argo non accetta più questa versione di BCW: aggiorna l'app.")
         if (!response.isSuccess) throw APIError.Server(response.status, message ?: "")
         if (json == null) throw unexpected()
         if (json.obj?.get("success").let { it is JsonPrimitive && it.content == "false" }) throw APIError.Unavailable(message ?: "didUP non ha accettato la richiesta.")
