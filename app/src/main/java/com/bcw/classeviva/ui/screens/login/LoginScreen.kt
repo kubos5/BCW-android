@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.APIError
 import com.bcw.classeviva.data.BCWServer
 import com.bcw.classeviva.data.CloudError
+import com.bcw.classeviva.data.Credentials
 import com.bcw.classeviva.data.LoginChoice
 import com.bcw.classeviva.data.Phase
 import com.bcw.classeviva.ui.components.BCWLogo
@@ -199,7 +200,7 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
             busy = true
             error = null
             try {
-                model.signIn(username, password, ident)
+                model.signIn(Credentials(username.trim(), password, ident))
                 password = ""
                 onDone()
             } catch (e: APIError.NeedsProfileChoice) {

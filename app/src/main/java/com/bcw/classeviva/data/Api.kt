@@ -38,7 +38,8 @@ import java.util.concurrent.TimeUnit
 /** Errori di Classeviva, con il messaggio da mostrare. */
 sealed class APIError(message: String) : Exception(message) {
     class WrongCredentials(message: String) : APIError(message)
-    class NeedsProfileChoice(val choices: List<LoginChoice>) : APIError("Scegli il profilo a cui accedere.")
+    /** `credentials`: con cui continuare dopo la scelta, se il registro ha già dato una sessione. */
+    class NeedsProfileChoice(val choices: List<LoginChoice>, val credentials: Credentials? = null) : APIError("Scegli il profilo a cui accedere.")
     object NotAuthenticated : APIError("Sessione scaduta. Accedi di nuovo.") { private fun readResolve(): Any = NotAuthenticated }
     /** L'accesso con SPID o CIE non si rinnova più (dura circa 30 giorni): va rifatto. */
     object IdentityExpired : APIError("L'accesso con SPID o CIE è scaduto. Accedi di nuovo.") { private fun readResolve(): Any = IdentityExpired }
@@ -227,7 +228,19 @@ class DiskCache(val namespace: String) {
 data class Credentials(
     val username: String, val password: String, val ident: String?, val identity: DigitalIdentity? = null,
     val register: Register = Register.classeviva,
+    /** Il codice della scuola, nei registri che lo chiedono. */
+    val school: String? = null,
+    /** La sessione dei registri diversi da Classeviva (token, cookie), da riusare al prossimo avvio. */
+    val session: Map<String, String> = emptyMap(),
 ) {
+    /** Con SPID o CIE non c'è una password: quando la sessione finisce l'accesso va rifatto. */
+    val usesIdentity: Boolean get() = identity != null || session[SIGN_IN] != null
+
+    companion object {
+        /** In [session], il numero di un accesso fatto sul sito del registro. */
+        const val SIGN_IN = "signIn"
+    }
+
     /** Mai le credenziali nei messaggi di errore o nei log. */
     override fun toString() = "Credentials(${register.name})"
 }

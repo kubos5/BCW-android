@@ -32,7 +32,7 @@ class RefreshBannerUiTest : AppUiHarness() {
         settle(3000)
         skipIntro()
         rule.runOnUiThread { model.transport = { server } }
-        run { model.signIn("mail@example.com", "password-di-prova") }
+        run { model.signIn(com.bcw.classeviva.data.Credentials("mail@example.com", "password-di-prova", null)) }
         waitFor("i dati") { model.lastUpdated != null && !model.isRefreshing }
         assertNull(model.refreshMessage)
         settle()

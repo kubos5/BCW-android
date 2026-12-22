@@ -149,6 +149,16 @@ private val testWords = listOf("verifica", "compito in classe", "interrogazion",
     "prova orale", "simulazione", "esame", "compito di", "verifiche")
 private val homeworkWords = listOf("per casa", "esercizi", "studiare", "pag.", "pagina", "leggere", "ripassare")
 
+/** Che cos'è un'annotazione, dalle sue parole: i registri non lo dicono. I compiti solo se è di una materia. */
+fun agendaKind(notes: String, hasSubject: Boolean): AgendaKind {
+    val text = notes.lowercase(Dates.italian)
+    return when {
+        testWords.any { text.contains(it) } -> AgendaKind.test
+        hasSubject && homeworkWords.any { text.contains(it) } -> AgendaKind.homework
+        else -> AgendaKind.event
+    }
+}
+
 /** Codice degli eventi che vengono dal modulo Compiti di Classeviva (`homeworks/index`). */
 const val HOMEWORK_MODULE_CODE = "NEWDC"
 
@@ -175,13 +185,7 @@ fun parseAgendaEvent(c: JsonObject): AgendaEvent {
     val begin = Dates.parseDateTime(c.str("evtDatetimeBegin")) ?: distantPast
     val notes = (c.str("notes") ?: "").trim()
     val subjectName = c.str("subjectDesc").nilIfEmpty()?.sentenceCased()
-    val text = notes.lowercase(Dates.italian)
-    val kind = when {
-        code == "AGHW" || code == HOMEWORK_MODULE_CODE -> AgendaKind.homework
-        testWords.any { text.contains(it) } -> AgendaKind.test
-        code == "AGNT" && subjectName != null && homeworkWords.any { text.contains(it) } -> AgendaKind.homework
-        else -> AgendaKind.event
-    }
+    val kind = if (code == "AGHW" || code == HOMEWORK_MODULE_CODE) AgendaKind.homework else agendaKind(notes, hasSubject = code == "AGNT" && subjectName != null)
     return AgendaEvent(
         id = c.int("evtId") ?: StableID.make(code, notes, Dates.dayKey(begin.toLocalDate())), code = code, begin = begin,
         end = Dates.parseDateTime(c.str("evtDatetimeEnd")) ?: begin, isFullDay = c.bool("isFullDay"), notes = notes,
@@ -331,13 +335,16 @@ fun parseAbsencesResponse(c: JsonElement) = (c as? JsonObject).list("events", ::
 
 // MARK: - Bacheca
 
-data class NoticeAttachment(val fileName: String, val number: Int)
+/** `ref`: come lo chiama il registro, se non basta il numero. */
+data class NoticeAttachment(val fileName: String, val number: Int, val ref: String? = null)
 
 data class Notice(
     val pubId: Long, val publishedAt: LocalDateTime?, val isRead: Boolean, val eventCode: String, val contentId: Long,
     val validFrom: LocalDate?, val validTo: LocalDate?, val isValid: Boolean, val status: String, val title: String,
     val category: String, val hasChanged: Boolean, val hasAttachments: Boolean, val needsJoin: Boolean,
     val needsReply: Boolean, val needsFile: Boolean, val needsSign: Boolean, val attachments: List<NoticeAttachment>,
+    /** Il testo, nei registri che lo danno già con l'elenco. */
+    val text: String? = null,
 ) {
     val id: Long get() = pubId
     val requiresAction get() = needsJoin || needsSign || needsReply

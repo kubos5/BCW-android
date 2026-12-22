@@ -52,6 +52,7 @@ data class ReminderPlanItem(val id: String, val fireAt: LocalDateTime, val title
 
 private const val OFFLINE_MESSAGE = "Sei offline: stai vedendo gli ultimi dati salvati."
 private const val IDENTITY_NEEDS_LOCAL = "Gli account con SPID o CIE non si possono ancora abbinare a un account BCW."
+private const val ONLY_CLASSEVIVA_LINKS = "A un account BCW per ora si abbinano solo gli account di Classeviva."
 
 fun accountInitials(account: SavedAccount): String {
     val letters = account.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }
@@ -68,6 +69,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private val secure = SecureStore(appContext)
     /** Le richieste a Classeviva (nelle prove un server finto). */
     internal var transport: () -> Transport = { HttpTransport(HttpTransport.OFFICIAL) }
+    /** Le richieste agli altri registri (nelle prove un sito finto). */
+    internal var web: () -> WebTransport = { NetworkWeb }
 
     val preferences = Preferences(appContext.getSharedPreferences("bcw.prefs", Context.MODE_PRIVATE))
     val timetable = TimetableStore(appContext.filesDir)
@@ -246,6 +249,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     /** Un client per queste credenziali, con la cache in `namespace`. */
     private fun makeClient(credentials: Credentials, namespace: String): RegisterClient = when (credentials.register) {
         Register.classeviva -> ClassevivaClient(transport(), namespace, credentials)
+        Register.didup -> DidupClient(web(), namespace, credentials)
     }
 
     /** Il registro dell'account aperto (la demo è di Classeviva). */
@@ -301,7 +305,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     }
 
     private fun matches(account: SavedAccount, c: Credentials) = account.credentials.register == c.register &&
-        account.credentials.username.equals(c.username, ignoreCase = true) && (account.credentials.ident ?: "") == (c.ident ?: "")
+        account.credentials.username.equals(c.username, ignoreCase = true) && (account.credentials.ident ?: "") == (c.ident ?: "") &&
+        account.credentials.school.equals(c.school, ignoreCase = true)
 
     private fun sameProfile(a: Credentials, b: Credentials): Boolean {
         val ia = (a.ident ?: "").uppercase()
@@ -310,13 +315,15 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     /**
      * Accede e aggiunge (o aggiorna) l'account tra quelli salvati, rendendolo attivo. Lancia
-     * `NeedsProfileChoice` per i genitori con più figli: in quel caso si richiama con `ident`.
+     * `NeedsProfileChoice` per i genitori con più figli: in quel caso si richiama con l'`ident` scelto (e
+     * con le credenziali dell'errore, se ci sono).
      */
-    suspend fun signIn(username: String, password: String, ident: String? = null) {
-        val credentials = Credentials(username.trim(), password, ident)
+    suspend fun signIn(credentials: Credentials) {
+        if (cloud != null && !credentials.register.has(RegisterFeature.cloud)) throw APIError.Unavailable(ONLY_CLASSEVIVA_LINKS)
         val probe = makeClient(credentials, "login")
         val response = probe.login()
-        val stored = credentials.copy(ident = ident ?: response.ident)
+        // Dopo l'accesso il client ha anche la sessione, da salvare con le credenziali.
+        val stored = (probe.credentials ?: credentials).copy(ident = credentials.ident ?: response.ident)
         // Con un account BCW l'account viene abbinato sul server, che verifica le credenziali.
         val account = if (cloud != null) upsertCloudAccount(linkOnServer(stored)) else upsertLocalAccount(stored, response)
         saveAccounts()
@@ -348,7 +355,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private fun upsertLocalAccount(stored: Credentials, response: LoginResponse): SavedAccount {
         val name = listOfNotNull(response.firstName, response.lastName).joinToString(" ").nameCased()
         val existing = accounts.firstOrNull { matches(it, stored) }
-            ?: accounts.firstOrNull { (it.credentials.identity != null || stored.identity != null) && sameProfile(it.credentials, stored) }
+            ?: accounts.firstOrNull { (it.credentials.usesIdentity || stored.usesIdentity) && sameProfile(it.credentials, stored) }
         if (existing == null) {
             val created = SavedAccount(newUUID(), stored, name.ifEmpty { stored.username }, null)
             accounts = accounts + created
@@ -365,8 +372,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val list = if (cloud != null) readAccounts(localAccountsKey) else accounts
         val account = list.firstOrNull { it.id == id } ?: return
         // Nel frattempo l'utente può aver rifatto l'accesso: vale quello.
-        if (account.credentials.identity?.pa != renewed.identity?.pa) return
-        val updated = account.copy(credentials = account.credentials.copy(identity = renewed.identity))
+        val saved = account.credentials
+        if (saved.identity?.pa != renewed.identity?.pa || saved.password != renewed.password || saved.session[Credentials.SIGN_IN] != renewed.session[Credentials.SIGN_IN]) return
+        val updated = account.copy(credentials = saved.copy(identity = renewed.identity, session = renewed.session))
         val next = list.map { if (it.id == id) updated else it }
         if (cloud != null) {
             writeAccounts(localAccountsKey, next)
@@ -631,8 +639,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val remote = CloudAPI.json("GET", "/accounts", session.token)
         val list = (remote["accounts"] as? JsonArray)?.mapNotNull { accountFromServer(it as? JsonObject) } ?: emptyList()
         val local = if (cloud != null) emptyList() else readAccounts(localAccountsKey)
-        // Senza password (SPID o CIE) un account non si può abbinare: resta su questo dispositivo e torna uscendo da BCW.
-        val candidates = local.filter { l -> l.credentials.identity == null && list.none { sameProfile(it.credentials, l.credentials) } }
+        // Gli account senza password (SPID o CIE) e quelli degli altri registri non si possono abbinare: restano
+        // su questo dispositivo e tornano uscendo da BCW.
+        val candidates = local.filter { l -> !l.credentials.usesIdentity && l.credentials.register.has(RegisterFeature.cloud) && list.none { sameProfile(it.credentials, l.credentials) } }
         cloudNotice = null
         cloudRefreshedAt = System.currentTimeMillis()
         changeSession {
@@ -946,7 +955,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     /** Classeviva non fa più entrare con questo accesso: l'avviso dice come rifarlo. `false` per gli altri errori. */
     private fun accessLost(e: Throwable): Boolean {
         lastError = when (e) {
-            is APIError.IdentityExpired -> "L'accesso con SPID o CIE di $displayName è scaduto."
+            is APIError.IdentityExpired -> "L'accesso ${if (register == Register.classeviva) "" else "a ${register.title} "}con SPID o CIE di $displayName è scaduto."
             is APIError.WrongCredentials -> "Le credenziali di $displayName non sono più valide. Accedi di nuovo da Tu › Gestisci account › Aggiungi account."
             else -> return false
         }

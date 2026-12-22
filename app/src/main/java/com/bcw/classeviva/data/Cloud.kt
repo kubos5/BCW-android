@@ -116,6 +116,8 @@ fun SavedAccount.toJson(): JsonObject = obj(
         "identity" to credentials.identity?.let {
             obj("pa" to it.pa, "refresh" to it.refresh, "token" to it.token, "expires" to it.expires?.toString())
         },
+        "school" to credentials.school,
+        "session" to credentials.session.takeIf { it.isNotEmpty() }?.let { obj(*it.toList().toTypedArray()) },
     ),
 )
 
@@ -129,7 +131,11 @@ private fun identityFrom(o: JsonObject?): DigitalIdentity? {
 fun savedAccountFrom(o: JsonObject): SavedAccount? {
     val c = o["credentials"] as? JsonObject ?: return null
     val username = c.str("username") ?: return null
-    val credentials = Credentials(username, c.str("password") ?: "", c.str("ident"), identityFrom(c["identity"] as? JsonObject), Register.of(o.str("register")) ?: return null)
+    val session = (c["session"] as? JsonObject)?.let { saved -> saved.keys.mapNotNull { key -> saved.str(key)?.let { key to it } }.toMap() } ?: emptyMap()
+    val credentials = Credentials(
+        username, c.str("password") ?: "", c.str("ident"), identityFrom(c["identity"] as? JsonObject), Register.of(o.str("register")) ?: return null,
+        c.str("school"), session,
+    )
     return SavedAccount(o.str("id") ?: return null, credentials, o.str("name") ?: username, o.str("school"))
 }
 

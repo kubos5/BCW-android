@@ -9,9 +9,15 @@ enum class Register(
     /** Ciò che il registro ha oltre a voti, agenda, assenze e lezioni: il resto non si mostra. */
     val features: Set<RegisterFeature>,
 ) {
-    classeviva("Classeviva", "https://web.spaggiari.eu", RegisterFeature.entries.toSet());
+    classeviva("Classeviva", "https://web.spaggiari.eu", RegisterFeature.entries.toSet()),
+    didup("didUP", "https://www.portaleargo.it", setOf(RegisterFeature.notices, RegisterFeature.notes));
 
     fun has(feature: RegisterFeature) = feature in features
+
+    /** Ancora da provare con molti account veri: accanto al nome c'è "beta". */
+    val isBeta: Boolean get() = this != classeviva
+    /** Per entrare serve anche il codice della scuola. */
+    val asksSchool: Boolean get() = this == didup
 
     companion object {
         /** `null` con un registro che questa versione di BCW non conosce. */

@@ -137,7 +137,7 @@ class IdentityLoginUiTest : AppUiHarness() {
         settle(3000)
         skipIntro()
         rule.runOnUiThread { model.transport = { server } }
-        run { model.signIn("mail@example.com", "password-di-prova") }
+        run { model.signIn(com.bcw.classeviva.data.Credentials("mail@example.com", "password-di-prova", null)) }
         waitFor("l'accesso con la password") { model.accounts.size == 1 && model.lastUpdated != null }
         val id = model.accounts.single().id
 
@@ -163,7 +163,7 @@ class IdentityLoginUiTest : AppUiHarness() {
         waitFor("di nuovo dentro") { !model.identityExpired && !model.isRefreshing && !model.isChangingSession && model.lastError == null }
         settle()
         assertTrue(rule.onAllNodesWithText("Accedi di nuovo").fetchSemanticsNodes().isEmpty())
-        run { model.signIn("S1234567X", "password-di-prova") }
+        run { model.signIn(com.bcw.classeviva.data.Credentials("S1234567X", "password-di-prova", null)) }
         waitFor("la password") { model.accounts.single().credentials.identity == null }
         assertEquals(id, model.accounts.single().id)
     }
