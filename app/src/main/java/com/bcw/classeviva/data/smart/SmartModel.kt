@@ -6,6 +6,8 @@ import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.util.Dates
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Le funzioni intelligenti sopra ai dati di `AppModel`: qui si raccolgono i dati, la logica sta nei file accanto.
 
@@ -56,4 +58,29 @@ fun AppModel.overallForecast(period: Int?): Forecast? {
     val book = gradeBook
     val tests = testsAhead(period)
     return AverageForecast.overall(book, period, book.subjects(period).associate { it.subjectId to AverageForecast.expectedGrades(tests[it.subjectId] ?: 0) })
+}
+
+// MARK: - Ricerca
+
+/** Il registro pronto per la ricerca, preparato fuori dal thread principale. */
+suspend fun AppModel.searchIndex(): SearchIndex {
+    val lessons = lessonsByDay.values.flatten()
+    val agenda = agenda
+    val (grades, notices, notes) = Triple(grades, notices, notes)
+    val (didactics, absences, subjects) = Triple(didactics, absences, subjects)
+    val periods = periods
+    return withContext(Dispatchers.Default) { SearchIndex(agenda, grades, notices, notes, didactics, lessons, absences, subjects, periods) }
+}
+
+/** I mesi dell'anno scolastico fino a oggi. */
+private fun yearMonths(): List<Pair<LocalDate, LocalDate>> {
+    val today = Dates.today()
+    return generateSequence(Dates.schoolYear(today).start) { it.plusMonths(1) }.takeWhile { !it.isAfter(today) }.map { it to minOf(it.plusMonths(1).minusDays(1), today) }.toList()
+}
+
+fun AppModel.hasAllLessons(): Boolean = yearMonths().all { (from, to) -> hasLoadedLessons(from) && hasLoadedLessons(to) }
+
+/** Le lezioni di tutto l'anno, un mese alla volta dal più recente; quelle già scaricate non si ripetono. */
+suspend fun AppModel.loadYearLessons() {
+    for ((from, to) in yearMonths().reversed()) if (!hasLoadedLessons(from) || !hasLoadedLessons(to)) ensureLessons(from, to)
 }

@@ -111,6 +111,7 @@ class Preferences(private val store: SharedPreferences) {
             "smartSummary" to JsonPrimitive(true),
             "smartStudy" to JsonPrimitive(true),
             "smartForecast" to JsonPrimitive(true),
+            "smartSearch" to JsonPrimitive(true),
             // Piano di studio: i giorni della settimana senza studio (1 = lunedì) e le sessioni segnate come
             // fatte (id della verifica → giorni).
             "studyDaysOff" to JsonArray(emptyList()),
@@ -316,6 +317,8 @@ class Preferences(private val store: SharedPreferences) {
     val smartSummary: Boolean get() = bool("smartSummary")
     val smartStudy: Boolean get() = bool("smartStudy")
     val smartForecast: Boolean get() = bool("smartForecast")
+    /** La ricerca capisce le frasi e corregge gli errori di battitura (4.2). */
+    val smartSearch: Boolean get() = bool("smartSearch")
 
     /** I giorni della settimana (1 = lunedì) in cui il piano di studio non mette niente, se può. */
     val studyDaysOff: Set<Int>

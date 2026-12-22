@@ -2,11 +2,13 @@ package com.bcw.classeviva.ui
 
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.smart.EventChange
 import com.bcw.classeviva.data.smart.SmartQuestion
 import com.bcw.classeviva.data.smart.SmartSource
+import com.bcw.classeviva.data.smart.hasAllLessons
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -129,5 +131,43 @@ class SmartUiTest : AppUiHarness() {
         rule.runOnUiThread { model.preferences.set("smartForecast", false) }
         settle()
         check(rule.onAllNodesWithText("Previsione").fetchSemanticsNodes().isEmpty())
+    }
+
+    /** La ricerca a frasi: chip di ciò che ha capito, errori di battitura, argomenti delle lezioni. */
+    @Test
+    fun search() {
+        startDemo()
+        waitFor("materie") { model.subjects.isNotEmpty() && model.grades.isNotEmpty() }
+        fun type(text: String) {
+            rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement(text)
+            settle(1200)
+        }
+        click("Cerca nel registro")
+        waitForText("Prova a scrivere")
+        shot("search-01-empty")
+        type("verfiche di matemaitca a genaio")
+        waitForText("Gennaio")
+        shot("search-02-phrase")
+        check(rule.onAllNodesWithText("Compito in classe di matematica sui logaritmi", substring = true).fetchSemanticsNodes().isNotEmpty())
+        click("Gennaio")
+        settle(800)
+        check(rule.onAllNodesWithText("Gennaio").fetchSemanticsNodes().isEmpty()) { "Il chip toglie il mese" }
+        type("voti sotto il 6")
+        waitForText("Sotto il 6")
+        shot("search-03-grades")
+        type("lezioni di storia")
+        waitForText("Lezioni")
+        waitFor("lezioni") { model.hasAllLessons() }
+        settle(1500)
+        shot("search-04-lessons")
+        dark(true)
+        shot("search-05-dark")
+        dark(false)
+        type("ornitorinco")
+        waitFor("nessun risultato") { rule.onAllNodesWithText("Nessun risultato", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("search-06-empty")
+        rule.runOnUiThread { model.preferences.set("smartSearch", false) }
+        type("voti sotto il 6")
+        waitFor("nessun risultato") { rule.onAllNodesWithText("Nessun risultato", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 }

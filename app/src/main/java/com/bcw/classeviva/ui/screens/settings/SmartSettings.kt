@@ -26,6 +26,12 @@ internal fun LazyListScope.smartPane() {
             }
         }
     }
+    block("search") {
+        val p = LocalModel.current.preferences
+        ListGroup(header = "Ricerca", footer = "Con le frasi puoi scrivere \"verifiche di matematica a gennaio\" o \"voti sotto il 6\", anche con qualche errore di battitura. Spenta, cerca il testo così com'è.") {
+            item("search") { ToggleRow("Capisci le frasi", p.smartSearch, { p.set("smartSearch", it) }, icon = "search") }
+        }
+    }
     block("day") {
         val p = LocalModel.current.preferences
         ListGroup(header = "Studio", footer = "Il riassunto è composto dai dati del registro, non da un modello. \"Cosa studiare\" raccoglie lezioni, compiti e materiale dall'ultima verifica della materia; il piano distribuisce lo studio nei giorni prima. La previsione è un calcolo sui voti recenti.") {
