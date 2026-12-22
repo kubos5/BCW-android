@@ -121,4 +121,18 @@ class SmartSearchTest {
         assertEquals("sotto il 6", SmartQuery.plain(" sotto il 6 ").phrase)
         assertTrue(parse("la").phrase == "la")
     }
+
+    @Test
+    fun meaning() {
+        assertEquals("Senza i pezzi capiti", "su come funziona il cuore", parse("lezioni su come funziona il cuore").meaning)
+        assertEquals("Con le parole dell'utente, non con quelle corrette", "napoleon", parse("lezioni napoleon").meaning)
+        assertEquals("\"Trent'anni\" non insegna la parola \"trent\"", false, SearchIndex(
+            listOf(event(9, today, "La guerra dei Trent'anni", 2, AgendaKind.test)), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), subjects, periods,
+        ).parse("treno a vapore", today).corrected)
+        assertEquals("Solo filtri: non c'è niente da cercare per significato", "", parse("verifiche di matematica a gennaio").meaning)
+        val query = parse("la caduta del re")
+        assertEquals(listOf("l1", "a3"), index.byAnyWord(query, listOf("rivoluzione francese", "stati generali", "parte"), 6).map { it.key })
+        assertTrue("Una parola dentro un'altra non conta", index.byAnyWord(query, listOf("arti"), 6).isEmpty())
+        assertEquals("I filtri della frase restano", listOf("a3"), index.byAnyWord(parse("verifiche sulla caduta del re"), listOf("rivoluzione"), 6).map { it.key })
+    }
 }

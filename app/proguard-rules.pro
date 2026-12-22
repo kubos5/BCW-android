@@ -11,3 +11,9 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# LiteRT-LM: `EmbeddingBridge` e la parte nativa cercano le classi per nome. Di ciò che non si usa (strumenti, gson) mancano le dipendenze.
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**
+-dontwarn com.google.gson.**
+-dontwarn org.tensorflow.lite.**
+-dontwarn kotlin.reflect.**

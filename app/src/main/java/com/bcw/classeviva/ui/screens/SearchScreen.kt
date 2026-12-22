@@ -48,6 +48,8 @@ import com.bcw.classeviva.data.smart.SearchKind
 import com.bcw.classeviva.data.smart.SharedFile
 import com.bcw.classeviva.data.smart.SmartQuery
 import com.bcw.classeviva.data.smart.SubjectNames
+import com.bcw.classeviva.data.smart.engine.EngineException
+import com.bcw.classeviva.data.smart.engine.MeaningSearch
 import com.bcw.classeviva.data.smart.hasAllLessons
 import com.bcw.classeviva.data.smart.isActiveTest
 import com.bcw.classeviva.data.smart.loadYearLessons
@@ -115,6 +117,29 @@ fun SearchScreen(onClose: () -> Unit) {
         delay(600)
         loadingLessons = true
         try { model.loadYearLessons() } finally { loadingLessons = false }
+    }
+
+    // La ricerca per significato (Impostazioni › Funzioni intelligenti › Motore) si aggiunge a quella per parole. Se tutto
+    // resta sul telefono parte da sola quando si smette di scrivere, altrimenti la chiede l'utente.
+    val mode = model.smart.meaningSearch
+    val meaning = asked?.meaning.orEmpty()
+    var requested by rememberSaveable { mutableStateOf("") }
+    val searchesMeaning = asked != null && meaning.length >= 3 && (mode == MeaningSearch.automatic || mode == MeaningSearch.onRequest && requested == q)
+    var related by remember { mutableStateOf<RelatedState?>(null) }
+    LaunchedEffect(searchesMeaning, asked, index, loadingLessons) {
+        val search = asked
+        val register = index
+        if (!searchesMeaning || search == null || register == null) { related = null; return@LaunchedEffect }
+        if (related?.query != q) related = RelatedState(q)
+        // Le lezioni che stanno arrivando cambierebbero tutto: si aspettano, tranne quando non ne servono.
+        if (loadingLessons) return@LaunchedEffect
+        if (mode == MeaningSearch.automatic) delay(700)
+        try {
+            model.smart.related(search, register).collect { related = RelatedState(q, it, isWorking = true) }
+            related = related?.copy(isWorking = false)
+        } catch (e: EngineException) {
+            related = RelatedState(q, related?.docs.orEmpty(), isWorking = false, error = e.message)
+        }
     }
 
     PageScaffold(
@@ -200,7 +225,30 @@ fun SearchScreen(onClose: () -> Unit) {
         // Nessuno risponde a tutta la frase: le stesse parole, ovunque siano.
         val isLoose = found.isEmpty() && search.hasFilters
         if (isLoose) found = all.search(search.loose(), today)
+        val shown = found.values.flatten().mapTo(HashSet()) { it.key }
+        val others = related?.docs.orEmpty().filter { it.key !in shown }
+        /** Le cose trovate per significato, o a che punto è la ricerca. */
+        fun meaningBlocks() {
+            val state = related
+            if (others.isNotEmpty()) block("related") { SearchGroup(others, if (found.isEmpty()) "Per significato" else "Potrebbero c'entrare", expanded, { expanded = it }, onClose) }
+            when {
+                state?.error != null -> block("relatedError") { StatusBanner(state.error, "info") }
+                state?.isWorking == true -> block("relatedWorking") {
+                    val done = model.smart.indexing
+                    LoadingCard(if (done == null) "Cerco anche per significato…" else "Leggo il registro per la ricerca per significato: ${(done * 100).toInt()}%. Serve solo la prima volta.")
+                }
+                state != null && mode == MeaningSearch.onRequest && others.isEmpty() -> block("relatedNone") { StatusBanner("Per significato non c'è altro.", "search") }
+                state == null && mode == MeaningSearch.onRequest && meaning.length >= 3 -> block("relatedAsk") {
+                    ListGroup { item("ask") { ButtonRow("Cerca anche per significato", "sparkles", { requested = q; focusManager.clearFocus() }, subtitle = "Manda a ${model.smart.cloud.host} solo le parole cercate") } }
+                }
+            }
+        }
         if (found.isEmpty()) {
+            if (related != null && (others.isNotEmpty() || related?.isWorking == true) || mode == MeaningSearch.onRequest && meaning.length >= 3) {
+                if (related?.isWorking == false && others.isEmpty() || related == null) block("empty") { EmptyState("Nessun risultato per \"$q\"", "search", "Prova con altre parole.") }
+                meaningBlocks()
+                return@PageScaffold
+            }
             if (loadingLessons) block("loading") { LoadingCard("Cerco negli argomenti delle lezioni…") }
             else block("empty") { EmptyState("Nessun risultato per \"$q\"", "search", if (search.terms.isEmpty()) "Controlla l'ortografia o prova con un'altra ricerca." else "Prova a togliere uno dei filtri qui sopra.") }
             return@PageScaffold
@@ -211,9 +259,12 @@ fun SearchScreen(onClose: () -> Unit) {
         // Il titolo dice cosa si è cercato: "Verifiche", o "Agenda" se c'è di tutto.
         if (agenda.isNotEmpty()) block("agenda") { SearchGroup(agenda, agenda.map { it.kind }.distinct().singleOrNull()?.title ?: "Agenda", expanded, { expanded = it }, onClose) }
         for ((kind, docs) in found) if (kind > SearchKind.events) block(kind.name) { SearchGroup(docs, kind.title, expanded, { expanded = it }, onClose) }
-        if (loadingLessons) block("loading") { LoadingCard("Cerco negli argomenti delle lezioni…") }
+        if (loadingLessons) block("loading") { LoadingCard("Cerco negli argomenti delle lezioni…") } else meaningBlocks()
     }
 }
+
+/** La ricerca per significato della frase `query`. */
+private data class RelatedState(val query: String, val docs: List<SearchDoc> = emptyList(), val isWorking: Boolean = true, val error: String? = null)
 
 /** Quanti risultati si vedono per ogni tipo prima di "Mostra tutti". */
 private const val SHOWN = 10

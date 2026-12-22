@@ -8,6 +8,11 @@ import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.smart.EventChange
 import com.bcw.classeviva.data.smart.SmartQuestion
 import com.bcw.classeviva.data.smart.SmartSource
+import com.bcw.classeviva.data.smart.engine.CloudSettings
+import com.bcw.classeviva.data.smart.engine.EngineKind
+import com.bcw.classeviva.data.smart.engine.TextEmbedder
+import com.bcw.classeviva.data.smart.engine.TextGenerator
+import com.bcw.classeviva.data.smart.engine.Vectors
 import com.bcw.classeviva.data.smart.hasAllLessons
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -27,6 +32,13 @@ class SmartUiTest : AppUiHarness() {
     private fun dark(on: Boolean) {
         rule.runOnUiThread { model.preferences.set("appearance", if (on) "dark" else "light") }
         settle(1200)
+    }
+
+    private fun openSmartSettings() {
+        click("Tu")
+        clickDescription("Impostazioni")
+        click("Funzioni intelligenti")
+        waitForText("Motore")
     }
 
     @Test
@@ -78,10 +90,8 @@ class SmartUiTest : AppUiHarness() {
     fun smartSettings() {
         startDemo()
         rule.runOnUiThread { model.correct(example(5), com.bcw.classeviva.data.smart.EventCorrection(kind = AgendaKind.test)) }
-        click("Tu")
-        clickDescription("Impostazioni")
-        click("Funzioni intelligenti")
-        waitForText("Riconosci verifiche e compiti")
+        openSmartSettings()
+        scrollTo("Togli le tue correzioni")
         shot("smart-settings")
         click("Togli le tue correzioni")
         assertEquals(0, model.preferences.eventCorrections.size)
@@ -169,5 +179,110 @@ class SmartUiTest : AppUiHarness() {
         rule.runOnUiThread { model.preferences.set("smartSearch", false) }
         type("voti sotto il 6")
         waitFor("nessun risultato") { rule.onAllNodesWithText("Nessun risultato", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Un modello che scrive, finto: risponde come farebbe quello vero alle domande di `SmartPrompts`. */
+    private class FakeGenerator(override val isRemote: Boolean) : TextGenerator {
+        override val id = if (isRemote) "fake-cloud" else "fake"
+        val prompts = java.util.Collections.synchronizedList(mutableListOf<String>())
+        override suspend fun generate(prompt: String, maxTokens: Int): String {
+            prompts += prompt
+            return when {
+                prompt.startsWith("Leggi gli avvisi") -> Regex("^(\\d+)\\. (.*)$", RegexOption.MULTILINE).findAll(prompt).joinToString("\n") { "${it.groupValues[1]} ${if ("Orale" in it.value) "V" else "E"}" }
+                prompt.startsWith("Uno studente cerca") -> "termodinamica, macchine termiche, calore"
+                else -> "0"
+            }
+        }
+    }
+
+    /** Il modello di significato, finto: due argomenti ("vapore", "termiche") stanno vicini, il resto no. */
+    private object FakeEmbedder : TextEmbedder {
+        override val id = "fake-embedder"
+        override suspend fun embed(texts: List<String>) = texts.map { t ->
+            val heat = listOf("vapore", "termodinamica", "termiche").any { it in t.lowercase() }
+            Vectors.shortened(FloatArray(Vectors.SIZE) { i -> if (i == 0) 1f else if (i == 1 && heat) 2f else if (i == 2 + (t.hashCode() and 63)) 0.4f else 0f })
+        }
+    }
+
+    @Test
+    fun engines() {
+        startDemo()
+        waitFor("materie") { model.subjects.isNotEmpty() && model.lastUpdated != null }
+        assertEquals(SmartQuestion.IsTest, example(5).smart!!.question)
+        // Il modello risponde alla domanda che le regole farebbero all'utente.
+        val local = FakeGenerator(false)
+        rule.runOnUiThread { model.smart.testGenerator = local; model.smart.refresh() }
+        waitFor("risposta del modello") { example(5).smart?.source == SmartSource.model }
+        assertEquals(AgendaKind.test, example(5).kind)
+        val asked = local.prompts.size
+        rule.runOnUiThread { model.smart.refresh() }
+        settle(800)
+        assertEquals(asked, local.prompts.size, "Ciò che è già stato letto non si chiede di nuovo")
+
+        fun type(text: String) {
+            rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement(text)
+            settle(1500)
+        }
+        // Con un modello sul telefono la ricerca per significato parte da sola…
+        rule.runOnUiThread { model.smart.testGenerator = null; model.smart.testEmbedder = FakeEmbedder }
+        click("Cerca nel registro")
+        type("treno a vapore")
+        waitFor("lezioni") { model.hasAllLessons() }
+        waitForText("Per significato")
+        settle(1500)
+        shot("engine-01-meaning")
+        check(rule.onAllNodesWithText("Macchine termiche", substring = true).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithText("Termodinamica", substring = true).fetchSemanticsNodes().isNotEmpty())
+        // …con un servizio solo toccando il pulsante.
+        val remote = FakeGenerator(true)
+        rule.runOnUiThread {
+            model.smart.saveCloud(CloudSettings("https://api.esempio.com/v1", "modello", "chiave"))
+            model.smart.testEmbedder = null
+            model.smart.testGenerator = remote
+        }
+        type("motore a scoppio")
+        waitForText("Cerca anche per significato")
+        check(remote.prompts.none { "motore a scoppio" in it }) { "La ricerca è partita senza chiederlo" }
+        dark(true)
+        shot("engine-02-ask-dark")
+        dark(false)
+        click("Cerca anche per significato")
+        waitForText("Per significato")
+        check(remote.prompts.any { "motore a scoppio" in it })
+        shot("engine-03-cloud")
+        rule.runOnUiThread { model.smart.testGenerator = null; model.smart.deleteCloud() }
+    }
+
+    @Test
+    fun engineSettings() {
+        startDemo()
+        openSmartSettings()
+        shot("engine-10-settings")
+        // Robolectric non ha Gemini Nano né un processore a 64 bit dei telefoni.
+        click("Sul telefono")
+        waitForText("Questo telefono non può usare un modello")
+        shot("engine-11-unsupported")
+        // I dialoghi con i campi di testo non si possono aprire con Robolectric (AGENTS.md, sezione 4): il servizio si
+        // salva direttamente, e toccandolo senza consenso si vede solo la scelta di prima.
+        rule.runOnUiThread { model.smart.saveCloud(CloudSettings(" api.esempio.com/v1/ ", "modello-piccolo", "chiave-segreta")) }
+        settle(800)
+        waitForText("api.esempio.com · modello-piccolo")
+        assertEquals(EngineKind.device, model.smart.effective, "Senza consenso il servizio non si usa")
+        click("Servizio con la tua chiave")
+        waitForText("Mandare i testi a api.esempio.com?")
+        shot("engine-13-consent")
+        assertEquals(EngineKind.device, model.smart.effective)
+        click("Accetto")
+        settle(1000)
+        assertEquals(EngineKind.cloud, model.smart.effective)
+        waitForText("Il tuo servizio")
+        shot("engine-14-cloud")
+        dark(true)
+        shot("engine-15-cloud-dark")
+        check(rule.onAllNodesWithText("chiave-segreta", substring = true).fetchSemanticsNodes().isEmpty())
+        scrollTo("Elimina la chiave")
+        click("Elimina la chiave")
+        settle(800)
+        assertEquals(EngineKind.rules, model.smart.effective)
+        check(!model.smart.cloud.isComplete)
     }
 }

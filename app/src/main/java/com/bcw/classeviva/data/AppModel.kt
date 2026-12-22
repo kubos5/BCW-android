@@ -12,6 +12,7 @@ import com.bcw.classeviva.data.smart.SmartAgenda
 import com.bcw.classeviva.data.smart.SmartContext
 import com.bcw.classeviva.data.smart.StudyPlan
 import com.bcw.classeviva.data.smart.StudyPlanner
+import com.bcw.classeviva.data.smart.engine.SmartAssistant
 import com.bcw.classeviva.data.timetable.TimetableStore
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.StableID
@@ -144,6 +145,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     }
     /** Il parere del modello scelto nelle Impostazioni sugli eventi incerti (per id). */
     var smartGuesses by mutableStateOf<Map<Long, AgendaKind>>(emptyMap())
+        internal set
+    /** Il motore delle funzioni intelligenti: solo regole, un modello sul telefono o il servizio dell'utente. */
+    val smart = SmartAssistant(appContext, this, defaults, secure)
     /** Le due fonti di `registerAgenda`: `agenda/all` e `homeworks/index`, che arrivano a parte. */
     private var agendaEvents: List<AgendaEvent> = emptyList()
     private var agendaHomework: List<AgendaEvent> = emptyList()
@@ -223,6 +227,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         refreshingClient = null
         cacheReady = false
         gradeBookCache = null
+        smart.reset()
     }
 
     // MARK: Archivio degli account
@@ -863,6 +868,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         cacheReady = true
         if (phase == Phase.signedIn) rescheduleReminders()
         hooks?.dataChanged()
+        if (c === client) smart.refresh()
     }
 
     private var refreshJob: Job? = null
@@ -906,6 +912,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
                 lessonsByDay = emptyMap()
                 loadedLessonDays = emptySet()
                 lastUpdated = LocalDateTime.now()
+                smart.refresh()
             } finally {
                 if (refreshingClient === c) {
                     refreshingClient = null

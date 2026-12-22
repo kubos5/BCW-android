@@ -98,6 +98,26 @@ object SmartAgenda {
     internal fun schoolSubjects(list: List<Subject>): SchoolSubjects =
         lastSubjects?.takeIf { it.subjects == list } ?: SchoolSubjects(list).also { lastSubjects = it }
 
+    /**
+     * Gli eventi su cui le regole non bastano, da far leggere al modello. `true` = una prova nominata senza essere
+     * sicuri che ci sia quel giorno; `false` = un avviso di un docente che non dice cos'è ("Dante, canti I-III").
+     * Ciò che l'utente ha già corretto e le comunicazioni della scuola restano fuori.
+     */
+    fun uncertain(events: List<AgendaEvent>, context: SmartContext): List<Pair<AgendaEvent, Boolean>> {
+        val subjects = schoolSubjects(context.subjects)
+        return events.mapNotNull { event ->
+            if (context.corrections[event.id]?.let { it.asIs || it.kind != null } == true) return@mapNotNull null
+            val reading = EventReader.read(event.notes, event.code, event.day)
+            val hasSubject = event.subjectName != null || subjects.byTeacher(event.authorName).isNotEmpty()
+            val verdict = EventReader.verdict(reading, event.code, event.kind, hasSubject)
+            when {
+                verdict.question -> event to true
+                verdict.kind == AgendaKind.event && reading.finding == TestFinding.none && reading.change == null && hasSubject && !reading.isAdministrative && topicWords(event.notes).isNotEmpty() -> event to false
+                else -> null
+            }
+        }
+    }
+
     // MARK: Tipo e materia
 
     private fun readKind(event: AgendaEvent, reading: TextReading, subjects: SchoolSubjects, context: SmartContext): AgendaEvent {

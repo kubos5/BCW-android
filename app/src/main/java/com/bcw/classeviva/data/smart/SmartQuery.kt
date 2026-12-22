@@ -42,9 +42,10 @@ data class SmartQuery(
     val terms: List<QueryTerm> = emptyList(),
     /** Il testo da cercare tale e quale: con la ricerca a frasi spenta, o se nella frase non c'è altro. */
     val phrase: String? = null,
-    /** Cosa si era scritto, se c'erano errori di battitura. */
-    val corrected: Boolean = false,
+    /** Le parole corrette, con quelle scritte dall'utente. */
+    val corrections: Map<String, String> = emptyMap(),
 ) {
+    val corrected: Boolean get() = corrections.isNotEmpty()
     val hasFilters: Boolean get() = kinds.isNotEmpty() || subjects.isNotEmpty() || from != null || to != null || grades != null
 
     /** Il testo da scrivere nel campo dopo aver tolto un pezzo. */
@@ -54,10 +55,22 @@ data class SmartQuery(
         return out.toString().replace(Regex("\\s+"), " ").trim()
     }
 
+    /**
+     * Ciò che resta della frase senza i pezzi capiti ("lezioni su come funziona il cuore"): si cerca per significato. Con le
+     * parole dell'utente: un modello ne conosce molte più del registro, e una "corretta" potrebbe essere giusta.
+     */
+    val meaning: String get() {
+        if (words.isEmpty()) return ""
+        val out = StringBuilder(text)
+        for (r in terms.flatMap { it.ranges }.sortedByDescending { it.first }) out.replace(r.first, r.last + 1, " ")
+        return out.toString().replace(LETTERS) { corrections[it.value] ?: it.value }.replace(Regex("\\s+"), " ").trim()
+    }
+
     /** Le stesse parole senza filtri: quando nessuna cosa risponde a tutta la frase. */
     fun loose(): SmartQuery = SmartQuery(text, words = words(text).filter { it !in filler && it !in stopWords })
 
     companion object {
+        private val LETTERS = Regex("\\p{L}+")
         /** La ricerca di prima della 4.2: il testo così com'è. */
         fun plain(query: String) = SmartQuery(" ${query.trim()} ", phrase = query.trim())
 
@@ -133,6 +146,8 @@ data class SmartQuery(
         fun correct(query: String, known: Map<String, Int>): String = Regex("[\\p{L}]{4,}").replace(query) { m ->
             val word = fold(m.value)
             if (word in vocabulary || word in known || vocabulary.any { it.startsWith(word) } || known.keys.any { it.contains(word) }) return@replace m.value
+            // "Funziona" non è "funzioni" scritto male: è la stessa parola con un'altra desinenza, e si trova lo stesso.
+            if (known.keys.any { it.length >= 5 && stem(it) == stem(word) }) return@replace m.value
             val allowed = allowedTypos(word.length)
             var bestWord: String? = null
             var bestScore = Double.MAX_VALUE
@@ -151,6 +166,8 @@ data class SmartQuery(
         internal fun parse(query: String, subjects: SchoolSubjects, periods: List<Period>, today: LocalDate, known: Map<String, Int> = emptyMap()): SmartQuery {
             val clean = query.trim().replace(Regex("\\s+"), " ")
             val fixed = correct(clean, known)
+            // La correzione cambia parole intere, una per una.
+            val corrections = if (fixed == clean) emptyMap() else LETTERS.findAll(fixed).map { it.value }.zip(LETTERS.findAll(clean).map { it.value }).filter { it.first != it.second }.toMap()
             val text = " $fixed "
             // Le parti già lette diventano spazi, così nessuna regola le legge due volte.
             val rest = StringBuilder(fold(text))
@@ -233,7 +250,7 @@ data class SmartQuery(
             val left = words(rest.toString()).filter { it !in filler && it !in stopWords && (it.length > 1 || it[0].isDigit()) }
             val result = SmartQuery(
                 text = text, kinds = kinds, subjects = askedSubjects, from = dates?.from, to = dates?.to, grades = grades, onlyOral = isOral, gradeOrder = order,
-                words = left, terms = terms.sortedBy { it.ranges[0].first }, corrected = fixed != clean,
+                words = left, terms = terms.sortedBy { it.ranges[0].first }, corrections = corrections,
             )
             // Solo parole vuote ("la", "come"): si cerca il testo com'è.
             return if (!result.hasFilters && left.isEmpty()) result.copy(phrase = clean) else if (asked == null && !result.hasFilters && full.isBlank()) plain(query) else result

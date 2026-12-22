@@ -51,7 +51,7 @@ class StudyGuide(
 
         fun build(
             test: AgendaEvent, agenda: List<AgendaEvent>, lessons: List<Lesson>, didactics: List<DidacticTeacher>,
-            grades: List<Grade>, subjects: List<Subject>, yearStart: LocalDate,
+            grades: List<Grade>, subjects: List<Subject>, yearStart: LocalDate, similar: Set<Long> = emptySet(),
         ): StudyGuide {
             val previous = previousTest(test, agenda, grades)
             val from = start(test, previous, yearStart)
@@ -81,11 +81,16 @@ class StudyGuide(
             }.filter { m -> m.isMentioned || !isOther("${m.content.name.replace('_', ' ')} ${m.folder}") && m.content.sharedAt?.toLocalDate()?.let { !it.isBefore(from.minusDays(7)) && !it.isAfter(test.day) } == true }
                 .sortedWith(compareByDescending<StudyMaterial> { it.isMentioned }.thenByDescending { it.content.sharedAt }).take(MAX_MATERIALS)
 
-            val similar = if (topic == null) emptyList() else grades.filter { g ->
-                g.subjectId == test.subjectId && !g.canceled && g.value != null && listOfNotNull(g.notes, g.skillDescription).any { TestTopic.commonStems(topic, it) > 0 }
-            }.sortedByDescending { it.date }.take(4)
+            return StudyGuide(test, topic, previous, from, own, homework, materials, similarGrades(test, grades, similar).take(4), searches(test, topic, own))
+        }
 
-            return StudyGuide(test, topic, previous, from, own, homework, materials, similar, searches(test, topic, own))
+        /** I voti già presi su argomenti simili: con una parola in comune, o indicati dal modello (`suggested`). */
+        fun similarGrades(test: AgendaEvent, grades: List<Grade>, suggested: Set<Long> = emptySet()): List<Grade> {
+            val topic = TestTopic.of(test.notes) ?: return emptyList()
+            return grades.filter { g ->
+                g.subjectId == test.subjectId && !g.canceled && g.value != null && g.date.isBefore(test.day) &&
+                    (g.id in suggested || listOfNotNull(g.notes, g.skillDescription).any { TestTopic.commonStems(topic, it) > 0 })
+            }.sortedByDescending { it.date }
         }
 
         private fun personKey(name: String) = words(name).sorted().joinToString(" ")

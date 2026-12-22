@@ -261,6 +261,8 @@ private fun PlusOffer(onThanks: () -> Unit) {
                         "Tieni traccia della lezione in corso direttamente dalle notifiche e dalla schermata di blocco.") }
                     item { PlusFeatureRow("widgets", "clover4Leaf", Theme.colors.subject(1).color, "Widget",
                         "Consulta il tuo orario, le prossime verifiche o i tuoi voti a colpo d'occhio direttamente dalla schermata Home.") }
+                    item { PlusFeatureRow("sparkles", "softBurst", Theme.colors.subject(4).color, "Modelli AI",
+                        "Aggiungi un modello alle funzioni intelligenti: Gemini Nano, uno da scaricare sul telefono o un servizio con la tua chiave.") }
                     item { PlusFeatureRow("cloud", "puffy", Theme.colors.subject(7).color, "Sempre con te",
                         "L'orario si sincronizza con il tuo account BCW, insieme agli allegati, su tutti i tuoi dispositivi.") }
                 }

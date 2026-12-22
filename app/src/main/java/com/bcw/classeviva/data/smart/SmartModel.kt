@@ -33,13 +33,20 @@ suspend fun AppModel.studyLessons(test: AgendaEvent): List<Lesson> {
 }
 
 fun AppModel.studyGuide(test: AgendaEvent, lessons: List<Lesson>): StudyGuide =
-    StudyGuide.build(test, agenda, lessons, didactics, grades, subjects, Dates.schoolYear(test.day).start)
+    StudyGuide.build(test, agenda, lessons, didactics, grades, subjects, Dates.schoolYear(test.day).start, smart.similarGrades[test.id].orEmpty())
 
 /** Quante prove ci sono in agenda per ogni materia, da domani alla fine del periodo (o dell'anno). */
 private fun AppModel.testsAhead(period: Int?): Map<Long, Int> {
     val today = Dates.today()
     val end = period?.let { p -> periods.firstOrNull { it.position == p }?.end } ?: Dates.schoolYear(today).end
     return agenda.filter { it.isActiveTest && it.day.isAfter(today) && !it.day.isAfter(end) && it.subjectId != null }.groupBy { it.subjectId!! }.mapValues { it.value.size }
+}
+
+/** I voti su argomenti vicini alla prossima prova di ogni materia: con parole in comune, o secondo il modello. */
+private fun AppModel.similarGrades(subjectId: Long? = null): Set<Long> {
+    val today = Dates.today()
+    val next = agenda.filter { it.isActiveTest && it.day.isAfter(today) && it.subjectId != null && (subjectId == null || it.subjectId == subjectId) }.groupBy { it.subjectId!! }.map { (_, tests) -> tests.minBy { it.day } }
+    return next.flatMapTo(HashSet()) { test -> StudyGuide.similarGrades(test, grades, smart.similarGrades[test.id].orEmpty()).map { it.id } }
 }
 
 /** Un periodo già finito non ha più niente da prevedere. */
@@ -49,7 +56,7 @@ private fun AppModel.isOver(period: Int?): Boolean = periods.firstOrNull { it.po
 fun AppModel.subjectForecast(subjectId: Long, period: Int?): Forecast? {
     if (!preferences.smartForecast || isOver(period)) return null
     val book = gradeBook
-    return AverageForecast.subject(book.gradesIn(period).filter { it.subjectId == subjectId }, AverageForecast.expectedGrades(testsAhead(period)[subjectId] ?: 0), book.weighted)
+    return AverageForecast.subject(book.gradesIn(period).filter { it.subjectId == subjectId }, AverageForecast.expectedGrades(testsAhead(period)[subjectId] ?: 0), book.weighted, similarGrades(subjectId))
 }
 
 /** La previsione della media generale (di un periodo o dell'anno). */
@@ -57,7 +64,7 @@ fun AppModel.overallForecast(period: Int?): Forecast? {
     if (!preferences.smartForecast || isOver(period)) return null
     val book = gradeBook
     val tests = testsAhead(period)
-    return AverageForecast.overall(book, period, book.subjects(period).associate { it.subjectId to AverageForecast.expectedGrades(tests[it.subjectId] ?: 0) })
+    return AverageForecast.overall(book, period, book.subjects(period).associate { it.subjectId to AverageForecast.expectedGrades(tests[it.subjectId] ?: 0) }, similarGrades())
 }
 
 // MARK: - Ricerca

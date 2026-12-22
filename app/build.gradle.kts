@@ -87,6 +87,12 @@ android {
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+        jniLibs {
+            // Il modello da scaricare funziona solo con i processori a 64 bit dei telefoni (`EmbeddingModel.isSupported`).
+            excludes += setOf("**/armeabi-v7a/libLiteRt.so", "**/x86/libLiteRt.so", "**/x86_64/libLiteRt.so", "**/x86_64/liblitertlm_jni.so")
+            // Compresse nell'APK: le release di GitHub si scaricano intere, e così pesano la metà.
+            useLegacyPackaging = true
+        }
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -138,6 +144,12 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.materialkolor.mcu)
+    // Funzioni intelligenti (`data/smart/engine`): Gemini Nano e il modello da scaricare.
+    implementation(libs.mlkit.genai.prompt)
+    // LiteRT-LM entra solo alla fine, senza le sue dipendenze: è compilata con un Kotlin e un Java più nuovi di quelli di
+    // BCW, quindi si usa per nome (`EmbeddingBridge`). La parte per la scheda grafica non serve.
+    runtimeOnly(libs.litertlm.android) { isTransitive = false }
+    runtimeOnly(libs.litert.ynnpack) { isTransitive = false }
     "playStoreImplementation"(libs.google.play.billing)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

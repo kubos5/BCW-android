@@ -31,6 +31,8 @@ class SearchDoc(
     internal val text: String = SmartQuery.fold((listOf(content) + details).filterNotNull().joinToString(" \n "))
     internal val words: List<String> = words(text)
     internal val stems: Set<String> = words.mapTo(HashSet(), ::stem)
+    /** Un'assenza o "vedi allegato" non parlano di niente. */
+    internal val isMeaningful: Boolean = kind != SearchKind.absences && topicWords(content).isNotEmpty()
 }
 
 /** Il materiale dei docenti: un file con chi l'ha condiviso e dove. */
@@ -66,7 +68,8 @@ class SearchIndex(
             for (a in absences) add(SearchDoc(SearchKind.absences, a, "b${a.id}", "${a.kind.title} ${a.justificationReason.orEmpty()}", emptyList(), a.date, null))
         }
         val counts = HashMap<String, Int>()
-        for (d in docs) for (w in d.words) if (w.length >= 4) counts.merge(w, 1, Int::plus)
+        // "Trent'anni" non insegna la parola "trent": altrimenti "treno" sembrerebbe un errore.
+        for (d in docs) for (m in WHOLE_WORD.findAll(d.text)) counts.merge(m.value, 1, Int::plus)
         for (s in subjects) for (w in words(s.name) + s.teachers.flatMap(::words)) if (w.length >= 4) counts.merge(w, 1, Int::plus)
         known = counts
     }
@@ -103,6 +106,28 @@ class SearchIndex(
 
     private fun has(doc: SearchDoc, word: String): Boolean = doc.text.contains(word) || word.length > 4 && stem(word) in doc.stems
 
+    /** Ciò che si può cercare per significato: i testi che dicono qualcosa, con gli stessi filtri della frase. */
+    fun meaningful(q: SmartQuery): List<SearchDoc> = docs.filter { it.isMeaningful && passesFilters(it, q) }
+
+    /**
+     * Le cose che contengono almeno una delle parole suggerite da un modello. Una parola rara conta più di una comune;
+     * quelle che stanno ovunque ("verifica", "libro") non dicono niente e si saltano.
+     */
+    fun byAnyWord(q: SmartQuery, words: List<String>, max: Int): List<SearchDoc> {
+        val scores = HashMap<SearchDoc, Double>()
+        for (word in words.map(SmartQuery::fold)) {
+            val everywhere = docs.count { hasWord(it, word) }
+            if (everywhere == 0 || everywhere > maxOf(6, docs.size / 6)) continue
+            val weight = kotlin.math.ln(docs.size + 1.0) - kotlin.math.ln(everywhere.toDouble())
+            for (d in docs) if (d.isMeaningful && passesFilters(d, q) && hasWord(d, word)) scores.merge(d, weight, Double::plus)
+        }
+        return scores.entries.sortedWith(compareByDescending<Map.Entry<SearchDoc, Double>> { it.value }.thenByDescending { it.key.day }).take(max).map { it.key }
+    }
+
+    /** La parola intera (o la stessa con un'altra desinenza), non un pezzo di un'altra: "arte" non è in "parte". */
+    private fun hasWord(doc: SearchDoc, word: String): Boolean =
+        if (' ' in word) " ${doc.words.joinToString(" ")} ".contains(" $word ") else word in doc.words || word.length > 4 && stem(word) in doc.stems
+
     /** Dello stesso tipo, o tutti dell'agenda. */
     fun sorted(list: List<SearchDoc>, q: SmartQuery, today: LocalDate): List<SearchDoc> = when {
         list[0].kind == SearchKind.grades && q.gradeOrder != 0 -> list.filter { it.value != null }.sortedByDescending { it.value!! * q.gradeOrder }
@@ -112,6 +137,7 @@ class SearchIndex(
     }
 
     private companion object {
+        val WHOLE_WORD = Regex("(?<![\\p{L}\\d])[\\p{L}\\d]{4,}(?![\\p{L}\\d'’])")
         val ORAL = Regex("interrog|\\boral", RegexOption.IGNORE_CASE)
     }
 }

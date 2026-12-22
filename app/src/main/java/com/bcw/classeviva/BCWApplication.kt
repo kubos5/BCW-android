@@ -58,8 +58,12 @@ class BCWApplication : Application() {
                 }
             }
         }
-        // Dopo un acquisto o un rimborso di BCW+ widget e lezione in corso si rifanno subito.
-        PlusStore.onChange = { model.hooks?.dataChanged() }
+        // Dopo un acquisto o un rimborso di BCW+ widget e lezione in corso si rifanno subito, e il modello scelto
+        // per le funzioni intelligenti si accende o si spegne.
+        PlusStore.onChange = {
+            model.hooks?.dataChanged()
+            model.smart.refresh()
+        }
         // All'avvio in background (widget, notifiche) solo la cache: l'aggiornamento parte aprendo l'app.
         model.bootstrap(refresh = false)
     }

@@ -16,6 +16,9 @@ coroutines = "1.10.2"
 mcu = "4.0.5"
 browser = "1.9.0"
 playBilling = "9.2.1"
+genaiPrompt = "1.0.0"
+litertlm = "0.21.0"
+litert = "2.5.0"
 junit = "4.13.2"
 robolectric = "4.17"
 
@@ -39,6 +42,9 @@ androidx-biometric = { group = "androidx.biometric", name = "biometric", version
 androidx-fragment = { group = "androidx.fragment", name = "fragment-ktx", version.ref = "fragment" }
 androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
 google-play-billing = { group = "com.android.billingclient", name = "billing", version.ref = "playBilling" }
+mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version.ref = "genaiPrompt" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
+litert-ynnpack = { group = "com.google.ai.edge.litert", name = "litert-ynnpack", version.ref = "litert" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
@@ -51,6 +57,7 @@ androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-
 kotlin-test = { group = "org.jetbrains.kotlin", name = "kotlin-test-junit", version.ref = "kotlin" }
 
 [plugins]
+android-library = { id = "com.android.library", version.ref = "agp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

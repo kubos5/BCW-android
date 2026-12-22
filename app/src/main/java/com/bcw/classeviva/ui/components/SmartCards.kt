@@ -191,7 +191,9 @@ fun ForecastCard(forecast: Forecast, subject: String?) {
         ForecastBar(forecast)
         Spacer(Modifier.height(12.dp))
         val direction = when (forecast.direction) { 1 -> "Gli ultimi voti spingono la media in su."; -1 -> "Gli ultimi voti tirano la media in giù."; else -> "Gli ultimi voti sono in linea con la media." }
-        Text("Se continui così, con $grades la media $whose sarà $spoken. $direction", style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
+        val upcoming = if (subject == null) "alle prossime prove" else "alla prossima prova"
+        val similar = when (forecast.similarGrades) { 0 -> ""; 1 -> " Conta di più il voto su un argomento vicino $upcoming."; else -> " Contano di più i ${forecast.similarGrades} voti su argomenti vicini $upcoming." }
+        Text("Se continui così, con $grades la media $whose sarà $spoken. $direction$similar", style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
     }
 }
 

@@ -10,6 +10,7 @@ import com.bcw.classeviva.ui.shell.block
 
 /** Impostazioni › Funzioni intelligenti: ciò che BCW ricava dai testi del registro. */
 internal fun LazyListScope.smartPane() {
+    engineBlocks()
     block("events") {
         val model = LocalModel.current
         val ui = LocalUi.current
