@@ -2,9 +2,14 @@ package com.bcw.classeviva.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
+import com.bcw.classeviva.data.smart.EventCorrection
+import com.bcw.classeviva.data.smart.SmartAgenda
+import com.bcw.classeviva.data.smart.SmartContext
 import com.bcw.classeviva.data.timetable.TimetableStore
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.StableID
@@ -106,9 +111,25 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         private set
     var subjects by mutableStateOf<List<Subject>>(emptyList())
         private set
-    var agenda by mutableStateOf<List<AgendaEvent>>(emptyList())
+    /** L'agenda com'è sul registro: `agenda` la legge con le regole di BCW. */
+    var registerAgenda by mutableStateOf<List<AgendaEvent>>(emptyList())
         private set
-    /** Le due fonti di `agenda`: `agenda/all` e `homeworks/index`, che arrivano a parte. */
+    /**
+     * L'agenda come la mostra BCW (`SmartAgenda`, dalla 4.2): verifiche segnate come eventi e viceversa,
+     * materie ricavate, prove spostate, correzioni dell'utente. Si ricalcola da sé quando cambia qualcosa di
+     * ciò che legge; con "Riconosci verifiche e compiti" spento è quella del registro.
+     */
+    val agenda: List<AgendaEvent> by derivedStateOf(structuralEqualityPolicy()) {
+        val list = registerAgenda
+        if (!preferences.smartEvents) list
+        else SmartAgenda.read(list, SmartContext(
+            today = Dates.today(), subjects = subjects, entries = { timetable.entriesOn(it, includingDraft = false) },
+            isHoliday = { calendarStatus(it)?.isHoliday == true }, corrections = preferences.eventCorrections, guesses = smartGuesses,
+        ))
+    }
+    /** Il parere del modello scelto nelle Impostazioni sugli eventi incerti (per id). */
+    var smartGuesses by mutableStateOf<Map<Long, AgendaKind>>(emptyMap())
+    /** Le due fonti di `registerAgenda`: `agenda/all` e `homeworks/index`, che arrivano a parte. */
     private var agendaEvents: List<AgendaEvent> = emptyList()
     private var agendaHomework: List<AgendaEvent> = emptyList()
     var absences by mutableStateOf<List<Absence>>(emptyList())
@@ -406,7 +427,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         resetData()
         isDemo = true
         defaults.edit().putBoolean(demoKey, true).apply()
-        client = ClassevivaClient(DemoTransport(), "demo", Credentials("demo", "demo", null))
+        client = ClassevivaClient(DemoTransport(smartExamples = true), "demo", Credentials("demo", "demo", null))
         timetable.load("demo")
         phase = Phase.signedIn
         if (refresh) scope.launch { refreshAll() }
@@ -992,8 +1013,19 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private fun updateAgenda(events: List<AgendaEvent>? = null, homework: List<AgendaEvent>? = null) {
         if (events != null) agendaEvents = events
         if (homework != null) agendaHomework = homework
-        agenda = mergeAgenda(agendaEvents, agendaHomework)
+        registerAgenda = mergeAgenda(agendaEvents, agendaHomework)
         gradeBookCache = null
+    }
+
+    /**
+     * L'utente dice com'è davvero un evento (tipo, giorno, o com'è sul registro); `null` toglie la correzione
+     * e torna a decidere BCW. La correzione non è una novità: non parte nessuna notifica.
+     */
+    fun correct(event: AgendaEvent, correction: EventCorrection?) {
+        preferences.setEventCorrection(event.id, correction)
+        if (!isDemo) News.markAgendaSeen(this, defaults)
+        rescheduleReminders()
+        hooks?.dataChanged()
     }
 
     suspend fun loadAbsences() = run(::parseAbsencesResponse, "absences/details") { list -> absences = list.sortedByDescending { it.date } }

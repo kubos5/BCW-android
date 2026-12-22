@@ -140,6 +140,7 @@ private fun HiddenRow(store: TimetableStore, item: HiddenItem, overridden: Boole
                 Icon(icon, size = 14.dp, tint = Theme.scheme.onSurfaceVariant)
                 RowCaption(line)
             }
+            com.bcw.classeviva.ui.components.SmartEventNote(test)
         }
         if (overridden) TextButton(onClick = { store.resetTestOverride(test.id) }) { Text("Nascondi") }
         else TextButton(onClick = { store.setTestHidden(false, test, item.unmatched) }) { Text("Mostra") }

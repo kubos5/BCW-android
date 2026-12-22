@@ -2,6 +2,7 @@ package com.bcw.classeviva.data.timetable
 
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.Lesson
+import com.bcw.classeviva.data.smart.lessons
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.normalized
 import java.time.LocalDate
@@ -117,15 +118,26 @@ fun subjectMatches(entry: TimetableEntry, event: AgendaEvent): Boolean {
 
 data class TestMatch(val matched: Map<String, List<AgendaEvent>>, val unmatched: List<AgendaEvent>)
 
-/** Associa le verifiche alla lezione di quell'ora o, altrimenti, alla prima della giornata. */
+/**
+ * Associa le verifiche alla lezione di quell'ora o, altrimenti, alla prima della giornata. Dalla 4.2 conta
+ * anche l'ora scritta nel testo ("alla terza ora", `AgendaEvent.smart`): sceglie tra le lezioni della materia
+ * o, senza una materia, indica la lezione. Senza un'ora nel testo è la stessa regola del web.
+ */
 fun matchTests(tests: List<AgendaEvent>, entries: List<TimetableEntry>): TestMatch {
     val lessons = entries.filter { !it.isBreak }.sortedWith(entryOrder)
     val matched = LinkedHashMap<String, MutableList<AgendaEvent>>()
     val unmatched = mutableListOf<AgendaEvent>()
     for (test in tests) {
+        val hinted = test.smart?.hours?.lessons(lessons) ?: emptyList()
         val candidates = lessons.filter { subjectMatches(it, test) }
+            .ifEmpty { if (test.subjectId == null && test.subjectName == null && hinted.size == 1) hinted else emptyList() }
         if (candidates.isEmpty()) {
             unmatched += test
+            continue
+        }
+        val written = candidates.firstOrNull { it in hinted }
+        if (written != null) {
+            matched.getOrPut(written.id) { mutableListOf() } += test
             continue
         }
         val minute = Dates.minuteOfDay(test.begin)

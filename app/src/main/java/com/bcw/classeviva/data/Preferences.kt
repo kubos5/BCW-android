@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bcw.classeviva.data.smart.EventCorrection
 import com.bcw.classeviva.util.parseJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -40,6 +41,7 @@ const val DEFAULT_ACCENT = "#a23e2f"
 class Preferences(private val store: SharedPreferences) {
     companion object {
         private const val KEY = "bcw.preferences"
+        private const val MAX_CORRECTIONS = 300
         /** Aggiornamenti dei valori di serie già fatti su questo dispositivo (vedi `markDefaultsUpdate`). */
         private const val DEFAULTS_KEY = "bcw.preferences.defaultsUpdates"
         val defaults: Map<String, JsonElement> = mapOf(
@@ -99,6 +101,11 @@ class Preferences(private val store: SharedPreferences) {
             "absenceLimits" to JsonObject(emptyMap()),
             // Come su iOS 4.1: aspetto dell'immagine profilo in Tu con BCW+ (si sincronizza, come su iOS).
             "plusAvatarStyle" to JsonPrimitive("emblem"),
+            // Dalla 4.2 (Impostazioni › Funzioni intelligenti): leggere le verifiche segnate come eventi, le
+            // materie mancanti e gli spostamenti (`SmartAgenda`), e le correzioni fatte a mano (id dell'evento →
+            // tipo, giorno o "com'è sul registro"). Si sincronizzano; web e iOS per ora le conservano e basta.
+            "smartEvents" to JsonPrimitive(true),
+            "eventCorrections" to JsonObject(emptyMap()),
         )
         val appearanceKeys = listOf("accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText")
         /** Chiavi solo di Android che non servono più (Impostazioni › Smartwatch, tolta con l'app Wear OS). */
@@ -293,4 +300,45 @@ class Preferences(private val store: SharedPreferences) {
     }
 
     fun clearCompleted() = setLongs("completedHomework", emptyList())
+
+    // MARK: Funzioni intelligenti
+
+    val smartEvents: Boolean get() = bool("smartEvents")
+
+    private var correctionsCache: Pair<JsonElement?, Map<Long, EventCorrection>>? = null
+
+    /** Le correzioni dell'utente agli eventi dell'agenda, per id. */
+    val eventCorrections: Map<Long, EventCorrection>
+        get() {
+            val raw = values["eventCorrections"]
+            correctionsCache?.takeIf { it.first === raw }?.let { return it.second }
+            val parsed = (raw as? JsonObject)?.entries?.mapNotNull { (key, value) ->
+                val id = key.toLongOrNull() ?: return@mapNotNull null
+                val o = value as? JsonObject ?: return@mapNotNull null
+                fun text(name: String) = (o[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val correction = EventCorrection(
+                    kind = AgendaKind.entries.firstOrNull { it.name == text("kind") },
+                    day = text("day")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() },
+                    asIs = (o["asIs"] as? JsonPrimitive)?.booleanOrNull == true,
+                )
+                if (correction.isEmpty) null else id to correction
+            }?.toMap() ?: emptyMap()
+            correctionsCache = raw to parsed
+            return parsed
+        }
+
+    fun clearEventCorrections() = set("eventCorrections", JsonObject(emptyMap()))
+
+    fun setEventCorrection(id: Long, correction: EventCorrection?) {
+        val current = LinkedHashMap((values["eventCorrections"] as? JsonObject) ?: emptyMap())
+        current.remove(id.toString())
+        if (correction != null && !correction.isEmpty) current[id.toString()] = JsonObject(buildMap {
+            correction.kind?.let { put("kind", JsonPrimitive(it.name)) }
+            correction.day?.let { put("day", JsonPrimitive(it.toString())) }
+            if (correction.asIs) put("asIs", JsonPrimitive(true))
+        })
+        // Le più vecchie riguardano eventi passati da mesi.
+        while (current.size > MAX_CORRECTIONS) current.remove(current.keys.first())
+        set("eventCorrections", JsonObject(current))
+    }
 }

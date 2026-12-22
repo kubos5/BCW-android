@@ -1,6 +1,8 @@
 package com.bcw.classeviva.data
 
 import android.content.SharedPreferences
+import com.bcw.classeviva.data.smart.EventChange
+import com.bcw.classeviva.data.smart.elided
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.parseJson
@@ -71,8 +73,16 @@ object News {
         NewsKind.agenda -> {
             // Solo compiti e verifiche futuri: quelli passati aggiunti in ritardo non servono.
             val today = Dates.today().atStartOfDay()
-            model.agenda.filter { it.kind != AgendaKind.event && !it.begin.isBefore(today) }.map { e ->
+            model.agenda.filter { (it.kind != AgendaKind.event || it.smart?.change is EventChange.Notice) && !it.begin.isBefore(today) }.map { e ->
                 val isTest = e.kind == AgendaKind.test
+                // L'avviso di una verifica spostata o annullata (dalla 4.2 non conta più come una verifica).
+                (e.smart?.change as? EventChange.Notice)?.let { c ->
+                    val what = if (c.cancelled) "annullata" else c.to?.let { "spostata al ${Fmt.shortDay(it)}".elided() } ?: "rinviata"
+                    return@map Item(
+                        e.id.toString(), "Verifica di ${e.title.lowercase(Dates.italian)} $what", e.notes,
+                        privateTitle = if (c.cancelled) "Verifica annullata" else "Verifica spostata", privateSummary = Fmt.shortDay(e.day),
+                    )
+                }
                 Item(
                     e.id.toString(), "${if (isTest) "Verifica" else "Compiti"} di ${e.title.lowercase(Dates.italian)} · ${Fmt.shortDay(e.day)}", e.notes,
                     privateTitle = if (isTest) "Nuova verifica" else "Nuovi compiti", privateSummary = Fmt.shortDay(e.day),
@@ -93,6 +103,7 @@ object News {
         for (kind in NewsKind.entries) {
             if (kind !in kinds) continue
             val current = items(model, kind)
+            if (kind == NewsKind.agenda) markFirstReading(model, store, owner)
             val stored = store.getString(key(owner, kind), null)?.let { parseJson(it) as? JsonArray }?.mapNotNull { (it as? JsonPrimitive)?.content }
             if (stored == null) {
                 // Prima volta: si ricorda tutto senza notificare (solo se i dati sono arrivati).
@@ -162,6 +173,31 @@ object News {
             count += 1
         }
         return count
+    }
+
+    /**
+     * Passando alla 4.2 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano
+     * senza notificarli (una volta per account).
+     */
+    private fun markFirstReading(model: AppModel, store: SharedPreferences, owner: String) {
+        val flag = "bcw.smartNewsBaseline.$owner"
+        if (store.getBoolean(flag, false)) return
+        store.edit().putBoolean(flag, true).apply()
+        val stored = store.getString(key(owner, NewsKind.agenda), null)?.let { parseJson(it) as? JsonArray }?.mapNotNull { (it as? JsonPrimitive)?.content } ?: return
+        val recognized = model.agenda.filter { it.smart?.registerKind == AgendaKind.event }.map { it.id.toString() }.filter { it !in stored }
+        if (recognized.isNotEmpty()) write(store, owner, NewsKind.agenda, (stored + recognized).takeLast(MAX_SEEN))
+    }
+
+    /**
+     * Dopo una correzione dell'utente (`AppModel.correct`): un evento diventato verifica a mano non è una
+     * novità. Vale solo se le novità dell'agenda sono già state viste una volta.
+     */
+    fun markAgendaSeen(model: AppModel, store: SharedPreferences) {
+        val owner = model.activeAccountID ?: return
+        val stored = store.getString(key(owner, NewsKind.agenda), null)?.let { parseJson(it) as? JsonArray }?.mapNotNull { (it as? JsonPrimitive)?.content } ?: return
+        val seen = stored.toHashSet()
+        val fresh = items(model, NewsKind.agenda).map { it.id }.filter { it !in seen }
+        if (fresh.isNotEmpty()) write(store, owner, NewsKind.agenda, (stored + fresh).takeLast(MAX_SEEN))
     }
 
     private fun write(store: SharedPreferences, owner: String, kind: NewsKind, ids: List<String>) {

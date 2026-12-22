@@ -983,6 +983,7 @@ fun RegisterTestRow(store: TimetableStore, test: AgendaEvent, unmatched: Boolean
             )
             if (test.authorName.isNotEmpty()) RowCaption("Segnata da ${test.authorName} su Classeviva")
             reason?.let { RowCaption(it.description) }
+            com.bcw.classeviva.ui.components.SmartEventNote(test)
         }
         TextButton(onClick = { store.setTestHidden(!hidden, test, unmatched) }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
             Text(if (hidden) "Mostra" else "Nascondi")

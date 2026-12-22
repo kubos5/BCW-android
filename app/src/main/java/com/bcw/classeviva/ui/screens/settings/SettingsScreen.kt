@@ -107,6 +107,8 @@ enum class SettingsPane(val title: String, val icon: String) {
     dashboard("Dashboard", "dashboard"),
     timetable("Orario", "timetable"),
     notifications("Notifiche", "bellActive"),
+    /** Dalla 4.2: ciò che BCW ricava dai testi del registro, con regole o con un modello. */
+    smart("Funzioni intelligenti", "sparkles"),
     accounts("Account", "users"),
     /** Menu di debug: solo nella build GitHub e se l'utente lo mostra (`DebugOverrides.menuVisible`, di serie spento). */
     debug("Debug", "tune"),
@@ -120,6 +122,7 @@ private fun paneTint(p: SettingsPane) = when (p) {
     SettingsPane.dashboard -> Theme.scheme.primary
     SettingsPane.timetable -> Theme.colors.subject(3).color
     SettingsPane.notifications -> Theme.colors.fair.color
+    SettingsPane.smart -> Theme.scheme.tertiary
     SettingsPane.accounts -> Theme.colors.subject(5).color
     SettingsPane.debug -> Theme.scheme.error
 }
@@ -140,6 +143,7 @@ fun SettingsScreen() {
         val groups = listOfNotNull(
             listOf(SettingsPane.general, SettingsPane.appearance),
             listOf(SettingsPane.grades, SettingsPane.dashboard, SettingsPane.timetable, SettingsPane.notifications),
+            listOf(SettingsPane.smart),
             listOf(SettingsPane.accounts),
             // Il menu di debug in fondo, solo se l'utente lo mostra (richiesta dell'utente, iOS 4.1).
             if (DebugOverrides.menuVisible) listOf(SettingsPane.debug) else null,
@@ -165,6 +169,7 @@ fun SettingsPaneScreen(name: String) {
             SettingsPane.dashboard -> block("dashboard") { DashboardPane() }
             SettingsPane.timetable -> block("timetable") { TimetablePane() }
             SettingsPane.notifications -> block("notifications") { NotificationsPane() }
+            SettingsPane.smart -> smartPane()
             SettingsPane.accounts -> block("accounts") { AccountsContent() }
             SettingsPane.debug -> debugPane()
         }

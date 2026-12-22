@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
+import com.bcw.classeviva.data.smart.EventCorrection
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.ui.icons.Icon
@@ -100,6 +101,7 @@ fun AgendaCell(event: AgendaEvent, expanded: Set<String>, onExpandedChange: (Set
     val done = prefs.isCompleted(event)
     val key = "$scope${event.id}"
     var menu by remember { mutableStateOf(false) }
+    var pickingDay by remember { mutableStateOf(false) }
     Box {
         SegCell(onLongClick = { menu = true }) {
             AgendaEventRow(
@@ -110,9 +112,11 @@ fun AgendaCell(event: AgendaEvent, expanded: Set<String>, onExpandedChange: (Set
                 },
                 onExpand = { onExpandedChange(if (key in expanded) expanded - key else expanded + key) },
                 showsDate = showsDate,
+                onMenu = { menu = true },
+                extra = { SmartEventNote(event) },
             )
         }
-        BCWMenu(menu, { menu = false }, buildList {
+        val actions = buildList<MenuItem?> {
             if (event.kind != AgendaKind.event) add(MenuItem(if (done) "Segna come da fare" else "Segna come fatto", if (done) "arrowUturn" else "checkCircle") {
                 prefs.toggleCompleted(event)
                 model.rescheduleReminders()
@@ -120,6 +124,11 @@ fun AgendaCell(event: AgendaEvent, expanded: Set<String>, onExpandedChange: (Set
             add(MenuItem("Aggiungi al calendario", "calendarPlus") { addToCalendar(ui, event) })
             add(MenuItem("Condividi", "share") { ui.shareText("${event.title} – ${Fmt.longDay(event.day)}\n${event.notes}") })
             add(MenuItem("Copia testo", "copy") { ui.copy(event.notes, "Testo copiato negli appunti.") })
+        }
+        val corrections = if (menu && prefs.smartEvents) correctionItems(model, event) { pickingDay = true } else emptyList()
+        BCWMenu(menu, { menu = false }, actions + corrections, sections = if (corrections.isEmpty()) emptyMap() else mapOf(actions.size + 1 to "Che cos'è"))
+        if (pickingDay) DatePickerSheet(event.day, { pickingDay = false }, onPick = { day ->
+            if (day != event.day) model.correct(event, (prefs.eventCorrections[event.id] ?: EventCorrection()).copy(day = day, asIs = false))
         })
     }
 }
