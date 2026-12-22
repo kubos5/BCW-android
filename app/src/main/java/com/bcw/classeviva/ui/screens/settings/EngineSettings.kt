@@ -51,40 +51,41 @@ internal fun LazyListScope.engineBlocks() {
         val smart = LocalModel.current.smart
         val unlocked = PlusStore.isUnlocked
         var asksCloud by remember { mutableStateOf(false) }
-        ListGroup(
-            header = "Motore",
-            footer = if (unlocked) "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano e cerca anche per significato. La scelta vale solo per questo telefono."
-            else "Le regole sono gratis e fanno già tutto da sole. I modelli, che leggono gli avvisi scritti in modo strano e cercano anche per significato, si sbloccano con BCW+.",
-        ) {
-            for (kind in EngineKind.entries) item(kind.name) {
-                val locked = !unlocked && kind != EngineKind.rules
-                ListRow(
-                    kind.title,
-                    subtitle = when (kind) {
-                        EngineKind.rules -> "Nessun modello, niente da scaricare"
-                        EngineKind.device -> "I testi non escono dal telefono"
-                        EngineKind.cloud -> if (smart.cloud.isComplete) "${smart.cloud.host} · ${smart.cloud.model}" else "Un servizio online scelto da te"
-                    },
-                    leading = { FormIcon(when (kind) { EngineKind.rules -> "tune"; EngineKind.device -> "memory"; EngineKind.cloud -> "cloud" }) },
-                    trailing = { if (locked) Icon("lock", size = 20.dp, tint = Theme.scheme.onSurfaceVariant, contentDescription = "Richiede BCW+") else RadioButton(smart.effective == kind, onClick = null) },
-                    onClick = {
-                        when {
-                            locked -> PlusStore.presentPaywall()
-                            kind != EngineKind.cloud || smart.hasConsent -> smart.choose(kind)
-                            else -> asksCloud = true
-                        }
-                    },
-                )
+        // Una colonna sola: con "Solo regole" sotto non c'è niente, e un blocco vuoto lascerebbe il suo spazio.
+        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            ListGroup(
+                header = "Motore",
+                footer = if (unlocked) "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano e cerca anche per significato. La scelta vale solo per questo telefono."
+                else "Le regole sono gratis e fanno già tutto da sole. I modelli, che leggono gli avvisi scritti in modo strano e cercano anche per significato, si sbloccano con BCW+.",
+            ) {
+                for (kind in EngineKind.entries) item(kind.name) {
+                    val locked = !unlocked && kind != EngineKind.rules
+                    ListRow(
+                        kind.title,
+                        subtitle = when (kind) {
+                            EngineKind.rules -> "Nessun modello, niente da scaricare"
+                            EngineKind.device -> "I testi non escono dal telefono"
+                            EngineKind.cloud -> if (smart.cloud.isComplete) "${smart.cloud.host} · ${smart.cloud.model}" else "Un servizio online scelto da te"
+                        },
+                        leading = { FormIcon(when (kind) { EngineKind.rules -> "tune"; EngineKind.device -> "memory"; EngineKind.cloud -> "cloud" }) },
+                        trailing = { if (locked) Icon("lock", size = 20.dp, tint = Theme.scheme.onSurfaceVariant, contentDescription = "Richiede BCW+") else RadioButton(smart.effective == kind, onClick = null) },
+                        onClick = {
+                            when {
+                                locked -> PlusStore.presentPaywall()
+                                kind != EngineKind.cloud || smart.hasConsent -> smart.choose(kind)
+                                else -> asksCloud = true
+                            }
+                        },
+                    )
+                }
+            }
+            when (smart.effective) {
+                EngineKind.rules -> {}
+                EngineKind.device -> DeviceEngine()
+                EngineKind.cloud -> CloudEngine()
             }
         }
         if (asksCloud) CloudSetup(edits = !smart.cloud.isComplete) { asksCloud = false }
-    }
-    block("engineDetails") {
-        when (LocalModel.current.smart.effective) {
-            EngineKind.rules -> {}
-            EngineKind.device -> DeviceEngine()
-            EngineKind.cloud -> CloudEngine()
-        }
     }
 }
 
@@ -234,7 +235,7 @@ private fun CloudSetup(edits: Boolean, onDismiss: () -> Unit) {
         title = { Text("Mandare i testi a ${smart.cloud.host}?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Escono dal telefono i testi degli avvisi dell'agenda che le regole non capiscono, le frasi con una data delle comunicazioni che apri (anche degli allegati), gli argomenti delle prove e, quando lo chiedi tu, le parole che cerchi. A volte contengono nomi di persone.", style = Theme.type.style(14))
+                Text("Escono dal telefono i testi degli avvisi dell'agenda che le regole non capiscono, il titolo e le frasi con una data delle comunicazioni che apri (anche degli allegati), gli argomenti delle prove e, quando lo chiedi tu, le parole che cerchi. A volte contengono nomi di persone.", style = Theme.type.style(14))
                 Text("Non escono mai i voti, i file interi e le credenziali di Classeviva.", style = Theme.type.style(14))
                 Text("Quello che il servizio fa dei testi dipende dalle sue condizioni: leggile, soprattutto se è gratuito, e controlla l'età minima.", style = Theme.type.style(14))
             }

@@ -18,6 +18,7 @@ import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.SimulatedBilling
 import com.bcw.classeviva.data.SimulatedBilling.Outcome
 import com.bcw.classeviva.data.UpdateCenter
+import com.bcw.classeviva.data.smart.engine.EngineKind
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.bcwColors
@@ -109,7 +110,9 @@ class PlayStoreUiTest : AppUiHarness() {
         check(!LiveUpdates.isAvailable(model)) { "La lezione in corso parte senza BCW+" }
         check(widgetData().locked) { "I widget non sono bloccati" }
         openTab("Voti")
-        check(shows("Matematica", substring = true)) { "I voti non si vedono senza BCW+" }
+        waitForText("Media generale")
+        // I voti stanno sotto media, andamento e previsione.
+        scrollTo(hasText("Matematica", substring = true), "i voti senza BCW+")
         openSettings()
         waitForText("Acquista BCW+")
         shot("play-banner-buy")
@@ -253,6 +256,39 @@ class PlayStoreUiTest : AppUiHarness() {
         settle()
         waitForText("Card dell'evento in corso")
         shot("play-settings-timetable-unlocked")
+    }
+
+    /** Funzioni intelligenti senza BCW+: le regole sono di tutti, i modelli hanno il lucchetto e il tocco apre BCW+. */
+    @Test
+    fun engines() {
+        startDemo()
+        openSettings()
+        scrollTo("Funzioni intelligenti")
+        click("Funzioni intelligenti")
+        settle()
+        scrollTo("Servizio con la tua chiave")
+        shot("play-settings-engine-locked")
+        for (row in listOf("Sul telefono", "Servizio con la tua chiave")) {
+            click(row)
+            settle()
+            check(PlusStore.isPaywallPresented) { "$row non apre BCW+" }
+            check(model.smart.effective == EngineKind.rules) { "$row si sceglie senza BCW+" }
+            rule.runOnUiThread { PlusStore.isPaywallPresented = false }
+            settle()
+        }
+        // Le funzioni con le regole restano accese.
+        check(model.preferences.smartSummary && model.preferences.smartSearch && model.preferences.smartNotices)
+        // Con BCW+ il motore si sceglie; un rimborso riporta alle regole senza dimenticare la scelta.
+        rule.runOnUiThread { billing.arrive(); PlusStore.isPaywallPresented = false }
+        settle()
+        rule.runOnUiThread { model.smart.choose(EngineKind.device) }
+        settle()
+        check(model.smart.effective == EngineKind.device)
+        shot("play-settings-engine-unlocked")
+        rule.runOnUiThread { useStore(Outcome.refunded) }
+        refresh()
+        check(model.smart.effective == EngineKind.rules) { "Dopo un rimborso il modello resta acceso" }
+        check(model.smart.chosen == EngineKind.device)
     }
 
     /** I widget bloccati come li mostra il launcher: un lucchetto e il prezzo, il tocco apre BCW+. */

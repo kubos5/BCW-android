@@ -4,7 +4,7 @@ BCW per Android ha due build dalla stessa base di codice, come BCW per iOS:
 
 | | GitHub (`github`) | Play Store (`playStore`) |
 | --- | --- | --- |
-| Orario, widget, lezione in corso | sbloccati | con BCW+, un acquisto unico |
+| Orario, widget, lezione in corso, modelli delle funzioni intelligenti | sbloccati | con BCW+, un acquisto unico |
 | Tutto il resto | gratis | gratis |
 | Menu di debug | sì, nascosto di serie | no |
 | Versioni nuove | avviso e installazione dentro all'app | le installa il Play Store |
@@ -66,12 +66,14 @@ Senza un account BCW l'app parla solo con Classeviva. Con un account BCW (facolt
 
 Tutto serve solo al funzionamento dell'app e alla gestione dell'account, viaggia cifrato (HTTPS), non è condiviso con terzi e si può eliminare dall'app. Non ci sono analisi né pubblicità. La libreria di Google Play Billing, solo in questa build, può mandare a Google dati tecnici sul proprio funzionamento.
 
+Le funzioni intelligenti (Impostazioni › Funzioni intelligenti) lavorano sul telefono, con le regole o con un modello; il modello da scaricare arriva da Hugging Face, che riceve solo la richiesta del file. Solo se l'utente sceglie "Servizio con la tua chiave" e accetta l'avviso, alcuni testi del registro (avvisi in dubbio, titoli e frasi con una data delle comunicazioni aperte, argomenti delle prove, parole cercate) vanno al servizio che ha indicato, con la sua chiave. BCW non li riceve. Prima di pubblicare la 4.2 va detto nella pagina della privacy e ricontrollato il modulo della sicurezza dei dati.
+
 ## 4. BCW+
 
 Monetizza con Play › Prodotti › Prodotti una tantum:
 
 1. ID prodotto `bcw_plus`. È scritto nel codice (`PlayBilling.PRODUCT_ID`) e nella Console non si può cambiare né riusare.
-2. Nome "BCW+", descrizione "Orario, widget e lezione in corso, per sempre".
+2. Nome "BCW+", descrizione "Orario, widget, lezione in corso e modelli AI, per sempre".
 3. Un'opzione di acquisto (non un noleggio), a 2,99 € in Italia.
 4. Attiva l'opzione di acquisto: finché non è attiva l'app dice che BCW+ non è disponibile.
 

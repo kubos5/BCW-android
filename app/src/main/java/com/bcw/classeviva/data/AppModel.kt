@@ -772,7 +772,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             for (account in cloudAccounts) {
                 removeCaches(account.id)
                 timetable.removeData(account.id)
-                }
+            }
             secure.put(sessionKey, null)
             secure.put(cloudAccountsKey, null)
             defaults.edit().remove(cloudActiveKey).apply()
