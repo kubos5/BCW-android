@@ -251,6 +251,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         Register.classeviva -> ClassevivaClient(transport(), namespace, credentials)
         Register.didup -> DidupClient(web(), namespace, credentials)
         Register.nuvola -> NuvolaClient(web(), namespace, credentials)
+        Register.axios -> AxiosClient(web(), namespace, credentials)
     }
 
     /** Il registro dell'account aperto (la demo è di Classeviva). */

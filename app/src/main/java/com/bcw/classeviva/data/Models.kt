@@ -363,7 +363,11 @@ fun parseNotice(c: JsonObject) = Notice(
 
 fun parseNoticeboardResponse(c: JsonElement) = (c as? JsonObject).list("items", ::parseNotice)
 
-data class NoticeDetail(val title: String?, val text: String?, val joined: Boolean, val signed: Boolean, val replyText: String?)
+data class NoticeDetail(
+    val title: String?, val text: String?, val joined: Boolean, val signed: Boolean, val replyText: String?,
+    /** Gli allegati, nei registri che li dicono solo aprendo la comunicazione. */
+    val attachments: List<NoticeAttachment>? = null,
+)
 
 fun parseNoticeDetail(c: JsonElement): NoticeDetail {
     val o = c as? JsonObject

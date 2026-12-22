@@ -11,7 +11,8 @@ enum class Register(
 ) {
     classeviva("Classeviva", "https://web.spaggiari.eu", RegisterFeature.entries.toSet()),
     didup("didUP", "https://www.portaleargo.it", setOf(RegisterFeature.notices, RegisterFeature.notes)),
-    nuvola("Nuvola", "https://nuvola.madisoft.it", setOf(RegisterFeature.notices, RegisterFeature.notes));
+    nuvola("Nuvola", "https://nuvola.madisoft.it", setOf(RegisterFeature.notices, RegisterFeature.notes)),
+    axios("Axios", "https://registrofamiglie.axioscloud.it", setOf(RegisterFeature.notices, RegisterFeature.notes));
 
     fun has(feature: RegisterFeature) = feature in features
 

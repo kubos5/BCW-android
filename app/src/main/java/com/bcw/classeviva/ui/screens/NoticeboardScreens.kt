@@ -194,9 +194,10 @@ fun NoticeDetailScreen(id: Long) {
         error?.let { block("error") { StatusBanner(it, "alertTriangle") } }
         val text = detail?.text?.trim()
         if (!loading && !text.isNullOrEmpty()) block("text") { Card { SelectionContainer { Text(text, style = Theme.type.style(15, 400, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), color = Theme.scheme.onSurface) } } }
-        if (notice.attachments.isNotEmpty()) block("attachments") {
+        val attachments = detail?.attachments ?: notice.attachments
+        if (attachments.isNotEmpty()) block("attachments") {
             ListGroup(header = "Allegati") {
-                for (a in notice.attachments) item(a.number) {
+                for (a in attachments) item(a.number) {
                     ListRow(a.fileName, leading = { IconBadge("fileText", Theme.colors.neutral.color) }, onClick = {
                         if (downloading != null) return@ListRow
                         scope.launch {

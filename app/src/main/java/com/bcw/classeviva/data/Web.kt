@@ -229,7 +229,8 @@ class WebPage(html: String, private val url: String) {
 
         /** Il testo che si legge in un pezzo di HTML, con gli a capo. */
         fun plainText(html: String): String {
-            val body = Jsoup.parseBodyFragment(html).body()
+            // In una pagina un a capo del sorgente è uno spazio.
+            val body = Jsoup.parseBodyFragment(html.replace(Regex("\\s*\\n\\s*"), " ")).body()
             body.select("br").forEach { it.replaceWith(TextNode("\n")) }
             body.select("p, div, li, tr, h1, h2, h3, h4, h5, h6").forEach { it.appendText("\n") }
             return body.wholeText().lines().joinToString("\n") { it.replace(Regex("[ \\t\\u00A0]+"), " ").trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
