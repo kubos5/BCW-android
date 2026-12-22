@@ -136,7 +136,7 @@ class IdentityLoginActivity : ComponentActivity() {
         super.onNewIntent(intent)
         val same = EXTRAS.all { intent.getStringExtra(it) == this.intent.getStringExtra(it) }
         setIntent(intent)
-        if (!same && !entering) restart()
+        if (!same && (!entering || choice != null)) restart()
     }
 
     override fun onDestroy() {

@@ -54,17 +54,17 @@ A ogni caricamento `versionCode` in `app/build.gradle.kts` deve crescere: `MAGGI
    - sicurezza dei dati: vedi sotto
    - pubblico di destinazione: sotto i 13 anni valgono anche le norme per le famiglie di Google Play
 
-Prima di pubblicare va aggiornata la pagina della privacy: la sezione "BCW+ e aggiornamenti" oggi dice che BCW+ si acquista con l'App Store. Va aggiunto Google Play (il pagamento lo gestisce Google, BCW riceve solo la conferma dell'acquisto). Prima della 4.2 va aggiunto anche l'accesso con SPID o CIE (vedi sotto).
+Prima di pubblicare va aggiornata la pagina della privacy: la sezione "BCW+ e aggiornamenti" oggi dice che BCW+ si acquista con l'App Store. Va aggiunto Google Play (il pagamento lo gestisce Google, BCW riceve solo la conferma dell'acquisto). Prima della 4.2 vanno aggiunti anche l'accesso con SPID o CIE e gli altri registri (didUP, Nuvola e Axios, vedi sotto).
 
 ### Sicurezza dei dati
 
-Senza un account BCW l'app parla solo con Classeviva. Con un account BCW (facoltativo) il server di BCW riceve:
+Senza un account BCW l'app parla solo con il registro scelto (Classeviva o, dalla 4.2 in beta, didUP, Nuvola o Axios): le credenziali vanno solo ai suoi server. Con un account BCW (facoltativo) il server di BCW riceve:
 
 - nome e identificativo utente: nome del profilo, scuola, codice, nome utente
 - credenziali di Classeviva, cifrate
 - impostazioni e orario, con le foto e i file allegati
 
-Entrando in Classeviva con SPID o CIE (4.2, in beta) la password si scrive sulla pagina del gestore dell'identità, aperta nell'app: BCW non la legge. Riceve solo il permesso di accesso di Classeviva, che resta cifrato sul telefono e non va al server di BCW.
+Entrando con SPID o CIE (4.2, in beta) la password si scrive sulla pagina del gestore dell'identità, aperta nell'app: BCW non la legge. Riceve solo il permesso di accesso del registro, che resta cifrato sul telefono e non va al server di BCW.
 
 Tutto serve solo al funzionamento dell'app e alla gestione dell'account, viaggia cifrato (HTTPS), non è condiviso con terzi e si può eliminare dall'app. Non ci sono analisi né pubblicità. La libreria di Google Play Billing, solo in questa build, può mandare a Google dati tecnici sul proprio funzionamento.
 

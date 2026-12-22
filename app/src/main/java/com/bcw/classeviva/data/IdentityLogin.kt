@@ -76,7 +76,7 @@ class IdentityLogin(val register: Register, school: String? = null) {
 
     /** Prepara la prima pagina del registro: per Axios apre "Accesso con SPID/CIE" con il codice della scuola già scritto. */
     fun preparation(url: String?): String? {
-        if (register != Register.axios || !isPortal(url) || !url!!.startsWith(AxiosClient.LOGIN, ignoreCase = true)) return null
+        if (register != Register.axios || url != AxiosClient.LOGIN) return null
         val fill = school?.let { "var e=document.getElementById('customeridSpid');if(e&&!e.value){e.value='$it';e.setAttribute('value','$it');}" }.orEmpty()
         return "(function(){var t=document.querySelector('a[href=\"#login_spid\"]');if(t)t.click();$fill})()"
     }
