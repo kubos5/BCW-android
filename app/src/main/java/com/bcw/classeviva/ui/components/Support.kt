@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.APIError
 import com.bcw.classeviva.data.CloudError
+import com.bcw.classeviva.data.Register
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.theme.Theme
@@ -53,9 +54,14 @@ enum class SupportTopic(val anchor: String) {
     val url: String get() = "https://bcw.kubos5.com/support/#$anchor"
 
     companion object {
-        /** La domanda giusta per un errore dell'accesso a Classeviva. */
-        fun forClassevivaLogin(error: Throwable): SupportTopic = when (error) {
-            is CloudError -> forCloud(error)
+        /** La domanda giusta per un errore dell'accesso a un registro (il sito risponde nel dettaglio solo per Classeviva). */
+        fun forLogin(error: Throwable, register: Register): SupportTopic = when {
+            error is CloudError -> forCloud(error)
+            register != Register.classeviva -> access
+            else -> forClassevivaLogin(error)
+        }
+
+        private fun forClassevivaLogin(error: Throwable): SupportTopic = when (error) {
             is APIError.WrongCredentials -> credentials
             is APIError.NeedsProfileChoice -> profile
             is APIError.NotAuthenticated, is APIError.IdentityExpired -> session

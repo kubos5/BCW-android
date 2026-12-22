@@ -60,7 +60,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import com.bcw.classeviva.BCWApplication
 import com.bcw.classeviva.MainActivity
+import com.bcw.classeviva.data.APIError
 import com.bcw.classeviva.data.IdentityLogin
+import com.bcw.classeviva.data.Register
 import com.bcw.classeviva.ui.components.EmptyState
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.theme.BCWTheme
@@ -72,23 +74,26 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * La pagina ufficiale di Classeviva per entrare con SPID o CIE (4.2, in beta). Sta in un'attività con la
+ * La pagina ufficiale di un registro per entrare con SPID o CIE (4.2, in beta). Sta in un'attività con la
  * sua scheda nelle app recenti: per confermare l'accesso si passa spesso a un'altra app (CieID, quella
  * del gestore SPID) e, tornando in BCW dalla sua icona, Android chiuderebbe una pagina aperta sopra
  * `MainActivity` (`singleTask`). Così invece l'accesso resta dov'era e il pulsante lo riporta davanti.
  *
- * Sulle pagine di SPID, CIE e del Ministero BCW non esegue nulla e non legge nulla: guarda solo l'ultima,
- * di Classeviva, per il token che chiude l'accesso. Cookie e dati del sito si cancellano prima e dopo.
+ * Sulle pagine di SPID, CIE e del Ministero BCW non esegue nulla e non legge nulla: guarda solo quelle del
+ * registro, per ciò che chiude l'accesso (`IdentityLogin`). Cookie e dati si cancellano prima e dopo.
  */
 class IdentityLoginActivity : ComponentActivity() {
     private val model get() = (application as BCWApplication).model
     private var web by mutableStateOf<WebView?>(null)
-    private var host by mutableStateOf(IdentityLogin.PORTAL_HOST)
+    private var login by mutableStateOf(IdentityLogin(Register.classeviva))
+    private var host by mutableStateOf("")
     private var loaded by mutableFloatStateOf(0f)
-    /** Il token è arrivato: Classeviva apre l'account. */
+    /** L'accesso sul sito è finito: il registro apre l'account. */
     private var entering by mutableStateOf(false)
     private var error by mutableStateOf<String?>(null)
     private var cieIDMissing by mutableStateOf(false)
+    /** I figli tra cui scegliere, con l'accesso già fatto. */
+    private var choice by mutableStateOf<APIError.NeedsProfileChoice?>(null)
     private var tokenWatch: Job? = null
 
     private val cieID = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -109,15 +114,29 @@ class IdentityLoginActivity : ComponentActivity() {
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 }
                 IdentityLoginScreen(
-                    web = web, host = host, progress = loaded, entering = entering, error = error,
+                    register = login.register, web = web, host = host, progress = loaded, entering = entering, error = error,
                     onRestart = ::restart, onClose = ::close,
                 )
                 if (cieIDMissing) CieIDMissingDialog(
                     onInstall = { cieIDMissing = false; openExternal("https://play.google.com/store/apps/details?id=${IdentityLogin.CIEID_PACKAGE}") },
                     onDismiss = { cieIDMissing = false },
                 )
+                choice?.let { asked ->
+                    ProfileChoiceDialog(asked.choices, onChoose = { ident ->
+                        choice = null
+                        asked.credentials?.let { signIn { model.signInWithIdentity(it.copy(ident = ident)) } }
+                    }, onDismiss = { choice = null; close() })
+                }
             }
         }
+    }
+
+    /** Un altro registro o un altro account: l'accesso di prima non serve più. Lo stesso torna davanti com'era. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val same = EXTRAS.all { intent.getStringExtra(it) == this.intent.getStringExtra(it) }
+        setIntent(intent)
+        if (!same && !entering) restart()
     }
 
     override fun onDestroy() {
@@ -133,18 +152,20 @@ class IdentityLoginActivity : ComponentActivity() {
         tokenWatch?.cancel()
         entering = false
         error = null
+        choice = null
         loaded = 0f
-        host = IdentityLogin.PORTAL_HOST
+        login = IdentityLogin(Register.of(intent.getStringExtra(REGISTER)) ?: Register.classeviva, intent.getStringExtra(SCHOOL))
+        host = login.startHost
         web?.destroy()
         web = null
         val view = createWebView()
         if (view == null) {
-            error = "Su questo telefono manca Android System WebView, che serve ad aprire la pagina di Classeviva."
+            error = "Su questo telefono manca Android System WebView, che serve ad aprire la pagina di ${login.register.title}."
             return
         }
         clearWebData()
         web = view
-        view.loadUrl(IdentityLogin.START_URL)
+        view.loadUrl(login.startURL)
     }
 
     private fun clearWebData() {
@@ -163,16 +184,24 @@ class IdentityLoginActivity : ComponentActivity() {
         finishAndRemoveTask()
     }
 
-    /** Lo scambio vale circa un minuto, quindi si fa subito e non si ferma con questa schermata. */
-    private fun finish(pa: String) {
+    private fun finish(finished: IdentityLogin.Step.Finished) {
         if (entering) return
-        entering = true
         tokenWatch?.cancel()
         web?.stopLoading()
+        val register = login.register
+        val ident = intent.getStringExtra(IDENT)
+        signIn { model.signInWithIdentity(register, finished, ident) }
+    }
+
+    /** Ciò che chiude l'accesso vale circa un minuto, quindi si usa subito e non ci si ferma con questa schermata. */
+    private fun signIn(enter: suspend () -> Unit) {
+        entering = true
         model.scope.launch {
             try {
-                model.signInWithIdentity(pa)
+                enter()
                 if (!isFinishing && !isDestroyed) close()
+            } catch (e: APIError.NeedsProfileChoice) {
+                choice = e
             } catch (e: Exception) {
                 entering = false
                 error = e.message ?: "Accesso non riuscito."
@@ -207,7 +236,7 @@ class IdentityLoginActivity : ComponentActivity() {
 
     private val client = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val step = IdentityLogin.step(request.url.toString(), view.url)
+            val step = login.step(request.url.toString(), view.url)
             if (step == IdentityLogin.Step.Follow) return false
             // Nei riquadri interni alla pagina si va solo su altre pagine, mai in un'app.
             if (request.isForMainFrame) take(step, view)
@@ -219,7 +248,7 @@ class IdentityLoginActivity : ComponentActivity() {
             is IdentityLogin.Step.Load -> view.loadUrl(step.url)
             is IdentityLogin.Step.CieID -> openCieID(step.url)
             is IdentityLogin.Step.External -> openExternal(step.url)
-            is IdentityLogin.Step.Finished -> finish(step.pa)
+            is IdentityLogin.Step.Finished -> finish(step)
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -229,14 +258,16 @@ class IdentityLoginActivity : ComponentActivity() {
 
         override fun onPageFinished(view: WebView, url: String?) {
             IdentityLogin.host(url)?.let { host = it }
-            if (IdentityLogin.isResultPage(url)) watchToken(view)
+            login.preparation(url)?.let { view.evaluateJavascript(it, null) }
+            login.finishedAt(url) { CookieManager.getInstance().getCookie(it) }?.let(::finish)
+            if (login.isResultPage(url)) watchToken(view)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
             if (!request.isForMainFrame || entering) return
             // Un modulo inviato che finisce in un'app può non passare da `shouldOverrideUrlLoading`.
             if (failure.errorCode == ERROR_UNSUPPORTED_SCHEME) {
-                take(IdentityLogin.step(request.url.toString(), view.url), view)
+                take(login.step(request.url.toString(), view.url), view)
                 return
             }
             error = when (failure.errorCode) {
@@ -258,8 +289,8 @@ class IdentityLoginActivity : ComponentActivity() {
     private fun watchToken(view: WebView) {
         tokenWatch?.cancel()
         tokenWatch = lifecycleScope.launch {
-            while (!entering && web === view && IdentityLogin.isResultPage(view.url)) {
-                view.evaluateJavascript(IdentityLogin.READ_TOKEN) { result -> IdentityLogin.tokenFromPage(result)?.let(::finish) }
+            while (!entering && web === view && login.isResultPage(view.url)) {
+                view.evaluateJavascript(IdentityLogin.READ_TOKEN) { result -> login.tokenFromPage(result)?.let(::finish) }
                 delay(400)
             }
         }
@@ -301,15 +332,24 @@ class IdentityLoginActivity : ComponentActivity() {
     }
 
     companion object {
-        /** Apre l'accesso, o riporta davanti quello già aperto. */
-        fun open(context: Context) =
-            context.startActivity(Intent(context, IdentityLoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        private const val REGISTER = "register"
+        private const val SCHOOL = "school"
+        private const val IDENT = "ident"
+        private val EXTRAS = listOf(REGISTER, SCHOOL, IDENT)
+
+        /**
+         * Apre l'accesso, o riporta davanti quello già aperto. `ident` è il profilo di cui si rifà l'accesso,
+         * `school` il codice della scuola se è già stato scritto.
+         */
+        fun open(context: Context, register: Register, school: String? = null, ident: String? = null) =
+            context.startActivity(Intent(context, IdentityLoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(REGISTER, register.name).putExtra(SCHOOL, school?.trim()?.ifEmpty { null }).putExtra(IDENT, ident))
     }
 }
 
 @Composable
 private fun IdentityLoginScreen(
-    web: WebView?, host: String, progress: Float, entering: Boolean, error: String?, onRestart: () -> Unit, onClose: () -> Unit,
+    register: Register, web: WebView?, host: String, progress: Float, entering: Boolean, error: String?, onRestart: () -> Unit, onClose: () -> Unit,
 ) {
     BackHandler { if (!entering && error == null && web?.canGoBack() == true) web.goBack() else onClose() }
     Column(Modifier.fillMaxSize().background(Theme.scheme.surfaceContainer).statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -332,7 +372,7 @@ private fun IdentityLoginScreen(
             when {
                 entering -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     LoadingIndicator(Modifier.size(56.dp))
-                    Text("Accesso a Classeviva…", style = Theme.type.style(16, 500), color = Theme.scheme.onSurfaceVariant)
+                    Text("Accesso a ${register.title}…", style = Theme.type.style(16, 500), color = Theme.scheme.onSurfaceVariant)
                 }
                 error != null -> EmptyState("Accesso non riuscito", "alertTriangle", error, actions = { Button(onClick = onRestart) { Text("Ricomincia") } })
                 web != null -> key(web) {

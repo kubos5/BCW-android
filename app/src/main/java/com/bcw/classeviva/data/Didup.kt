@@ -51,9 +51,9 @@ class DidupClient(web: WebTransport, cacheNamespace: String, saved: Credentials?
         private const val PERSONAL_NOTICE = "alunno"
         private const val SCOPES = "openid offline profile user.roles argo"
 
-        /** Dove comincia un accesso: `verifier` è il segreto che serve poi a finirlo (PKCE). */
-        fun authorizationURL(verifier: String): String = AUTH + "?" + WebRequest.formBody(listOf(
-            "redirect_uri" to REDIRECT, "client_id" to CLIENT_ID, "response_type" to "code", "prompt" to "login", "state" to randomText(22),
+        /** Dove comincia un accesso: `verifier` è il segreto che serve poi a finirlo (PKCE), `state` torna uguale alla fine. */
+        fun authorizationURL(verifier: String, state: String = randomText(22)): String = AUTH + "?" + WebRequest.formBody(listOf(
+            "redirect_uri" to REDIRECT, "client_id" to CLIENT_ID, "response_type" to "code", "prompt" to "login", "state" to state,
             "nonce" to randomText(22), "scope" to SCOPES, "code_challenge_method" to "S256",
             "code_challenge" to Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray())),
         ))
@@ -274,7 +274,7 @@ class DidupClient(web: WebTransport, cacheNamespace: String, saved: Credentials?
 }
 
 private val random = SecureRandom()
-private fun randomText(length: Int): String {
+internal fun randomText(length: Int): String {
     val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
     return String(CharArray(length) { alphabet[random.nextInt(alphabet.length)] })
 }

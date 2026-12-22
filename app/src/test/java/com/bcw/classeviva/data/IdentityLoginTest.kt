@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDateTime
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Accesso a Classeviva con SPID o CIE: scambio e rinnovo del token, account salvati, navigazione della pagina. */
 @RunWith(RobolectricTestRunner::class)
@@ -29,7 +30,7 @@ import java.time.LocalDateTime
 class IdentityLoginTest {
     /** Server finto con i token di prova: come Classeviva, a ogni rinnovo cambia la credenziale e la vecchia non vale più. */
     private class FakeServer : Transport {
-        val requests = mutableListOf<Triple<String, String?, String?>>()
+        val requests = CopyOnWriteArrayList<Triple<String, String?, String?>>()
         var logins = 0
         var refresh = ""
         val valid = mutableSetOf<String>()
@@ -163,44 +164,90 @@ class IdentityLoginTest {
 
     // MARK: Navigazione
 
+    private val login = IdentityLogin(Register.classeviva)
     private val page = "https://web.spaggiari.eu/home/app/default/mspidauth.php"
 
     @Test fun navigationSteps() {
-        assertEquals(Step.Follow, IdentityLogin.step("https://posteid.poste.it/jod-fs/login?x=a|b", page))
-        assertEquals(Step.Follow, IdentityLogin.step("https://eid.istruzione.it:8443/acs", page))
-        assertEquals(Step.Load("https://eid.istruzione.it/acs?a=1%2B2#f"), IdentityLogin.step("http://eid.istruzione.it/acs?a=1%2B2#f", page))
-        assertEquals(Step.Load("https://eid.istruzione.it/acs"), IdentityLogin.step("http://eid.istruzione.it:80/acs", page))
+        assertEquals(Step.Follow, login.step("https://posteid.poste.it/jod-fs/login?x=a|b", page))
+        assertEquals(Step.Follow, login.step("https://eid.istruzione.it:8443/acs", page))
+        assertEquals(Step.Load("https://eid.istruzione.it/acs?a=1%2B2#f"), login.step("http://eid.istruzione.it/acs?a=1%2B2#f", page))
+        assertEquals(Step.Load("https://eid.istruzione.it/acs"), login.step("http://eid.istruzione.it:80/acs", page))
         val openApp = "https://idserver.servizicie.interno.gov.it/idp/login/OpenApp?SAMLRequest=x"
-        assertEquals(Step.CieID(openApp), IdentityLogin.step(openApp, page))
-        assertEquals("Solo il server della CIE apre CieID", Step.Follow, IdentityLogin.step("https://servizicie.interno.gov.it.example/OpenApp", page))
-        assertEquals(Step.External("intent://x#Intent;scheme=spid;end"), IdentityLogin.step("intent://x#Intent;scheme=spid;end", page))
-        for (url in listOf("file:///data/x", "content://com.bcw/x", "javascript:alert(1)", "bcw://voti")) assertEquals(Step.Block, IdentityLogin.step(url, page))
+        assertEquals(Step.CieID(openApp), login.step(openApp, page))
+        assertEquals("Solo il server della CIE apre CieID", Step.Follow, login.step("https://servizicie.interno.gov.it.example/OpenApp", page))
+        assertEquals(Step.External("intent://x#Intent;scheme=spid;end"), login.step("intent://x#Intent;scheme=spid;end", page))
+        for (url in listOf("file:///data/x", "content://com.bcw/x", "javascript:alert(1)", "bcw://voti")) assertEquals(Step.Block, login.step(url, page))
     }
 
     @Test fun callbackOnlyFromClasseviva() {
         val callback = "eu.spaggiari.classevivastudente://spid-callback?x=1&spidToken=abcdefghij+klmnop/qr=="
-        assertEquals("Il + resta un +", Step.Finished("abcdefghij+klmnop/qr=="), IdentityLogin.step(callback, page))
-        assertEquals(Step.Finished("abcdefghij+klmnop/qr=="), IdentityLogin.step(callback.replace("+", "%2B").replace("==", "%3D%3D"), page))
+        assertEquals("Il + resta un +", Step.Finished("", "abcdefghij+klmnop/qr=="), login.step(callback, page))
+        assertEquals(Step.Finished("", "abcdefghij+klmnop/qr=="), login.step(callback.replace("+", "%2B").replace("==", "%3D%3D"), page))
         for (other in listOf(null, "https://web.spaggiari.eu.example/", "http://web.spaggiari.eu/", "https://a@web.spaggiari.eu/", "https://eid.istruzione.it/")) {
-            assertEquals("$other", Step.Block, IdentityLogin.step(callback, other))
+            assertEquals("$other", Step.Block, login.step(callback, other))
         }
-        assertEquals(Step.Block, IdentityLogin.step("eu.spaggiari.classevivastudente://spid-callback", page))
+        assertEquals(Step.Block, login.step("eu.spaggiari.classevivastudente://spid-callback", page))
     }
 
     @Test fun tokenOnlyFromTheResultPage() {
         fun answer(origin: String, token: String) = "\"{\\\"origin\\\":\\\"$origin\\\",\\\"token\\\":\\\"$token\\\"}\""
-        assertEquals("abcdefghij+klmnop==", IdentityLogin.tokenFromPage(answer("https://web.spaggiari.eu", "abcdefghij+klmnop==")))
-        assertNull("Prima si sceglie il profilo", IdentityLogin.tokenFromPage(answer("https://web.spaggiari.eu", "")))
-        assertNull(IdentityLogin.tokenFromPage(answer("https://example.com", "abcdefghij+klmnop==")))
-        assertNull(IdentityLogin.tokenFromPage("null"))
-        assertNull(IdentityLogin.tokenFromPage(null))
-        assertTrue(IdentityLogin.isResultPage(page))
-        assertFalse(IdentityLogin.isResultPage("https://web.spaggiari.eu/home/app/default/login_spid.php?mob=on"))
-        assertFalse(IdentityLogin.isResultPage("https://example.com/mspidauth.php"))
+        assertEquals("abcdefghij+klmnop==", login.tokenFromPage(answer("https://web.spaggiari.eu", "abcdefghij+klmnop=="))?.secret)
+        assertNull("Prima si sceglie il profilo", login.tokenFromPage(answer("https://web.spaggiari.eu", "")))
+        assertNull(login.tokenFromPage(answer("https://example.com", "abcdefghij+klmnop==")))
+        assertNull(login.tokenFromPage("null"))
+        assertNull(login.tokenFromPage(null))
+        assertTrue(login.isResultPage(page))
+        assertFalse(login.isResultPage("https://web.spaggiari.eu/home/app/default/login_spid.php?mob=on"))
+        assertFalse(login.isResultPage("https://example.com/mspidauth.php"))
     }
 
     @Test fun cieReturnsAnHttpsPage() {
         assertNotNull(IdentityLogin.cieResult("https://idserver.servizicie.interno.gov.it/idp/x"))
         for (url in listOf(null, "", "http://idserver.servizicie.interno.gov.it/", "javascript:alert(1)", "https://")) assertNull("$url", IdentityLogin.cieResult(url))
+    }
+
+    // MARK: Altri registri
+
+    @Test fun didupComesBackWithItsOwnCode() {
+        val login = IdentityLogin(Register.didup)
+        val state = login.startURL.substringAfter("state=").substringBefore('&')
+        val callback = "${DidupClient.REDIRECT}?code=abc&state=$state"
+        // Ci si arriva dalla pagina del gestore, quindi conta il codice e non il sito.
+        val finished = login.step(callback, "https://posteid.poste.it/") as Step.Finished
+        assertEquals(callback, finished.address)
+        assertTrue(finished.secret.length in 43..128)
+        assertFalse(finished.toString().contains("abc"))
+        for (url in listOf("${DidupClient.REDIRECT}?code=abc&state=altro", "${DidupClient.REDIRECT}?code=abc", "it.argosoft.didup.famiglia.new:x")) {
+            assertEquals(url, Step.Block, login.step(url, "https://posteid.poste.it/"))
+        }
+        assertEquals("Un altro accesso ha un altro codice", Step.Block, IdentityLogin(Register.didup).step(callback, null))
+        assertEquals("Il collegamento di un altro registro", Step.Block, IdentityLogin(Register.classeviva).step(callback, page))
+        assertEquals(Step.Block, login.step("eu.spaggiari.classevivastudente://spid-callback?spidToken=abcdefghij+klmnop/qr==", page))
+    }
+
+    @Test fun nuvolaAndAxiosEndOnTheirHomePage() {
+        val asked = mutableListOf<String>()
+        val cookies = { url: String -> asked += url; "nuvola=abc=1; altro=2" }
+        val nuvola = IdentityLogin(Register.nuvola)
+        val finished = nuvola.finishedAt("https://nuvola.madisoft.it/area-tutore/voti", cookies)!!
+        assertEquals("""[["nuvola.madisoft.it","1","nuvola","abc=1"],["nuvola.madisoft.it","1","altro","2"]]""", finished.secret)
+        assertEquals(listOf("https://nuvola.madisoft.it/"), asked)
+        for (url in listOf(null, "https://nuvola.madisoft.it/login", "http://nuvola.madisoft.it/area-tutore", "https://nuvola.madisoft.it.example/area-tutore", "https://eid.istruzione.it/area-tutore")) {
+            assertNull("$url", nuvola.finishedAt(url, cookies))
+        }
+        assertNull("Senza cookie non c'è un accesso", nuvola.finishedAt("https://nuvola.madisoft.it/area-tutore") { null })
+
+        val axios = IdentityLogin(Register.axios)
+        assertEquals("${AxiosClient.HOME}?s=x", axios.finishedAt("${AxiosClient.HOME}?s=x", cookies)!!.address)
+        assertNull(axios.finishedAt(AxiosClient.LOGIN, cookies))
+        assertNull(IdentityLogin(Register.classeviva).finishedAt(page, cookies))
+    }
+
+    /** Il codice della scuola finisce in uno script: solo lettere e cifre, e solo nella pagina di Axios. */
+    @Test fun schoolCodeIsWrittenOnlyOnAxios() {
+        assertTrue(IdentityLogin(Register.axios, " 80012345678 ").preparation(AxiosClient.LOGIN)!!.contains("'80012345678'"))
+        assertFalse(IdentityLogin(Register.axios, "');alert(1)//").preparation(AxiosClient.LOGIN)!!.contains("alert"))
+        assertNull(IdentityLogin(Register.axios, "80012345678").preparation("https://eid.istruzione.it/Pages/SD/SD_Login.aspx"))
+        assertNull(IdentityLogin(Register.nuvola, "80012345678").preparation(NuvolaClient.IDENTITY_LOGIN))
     }
 }

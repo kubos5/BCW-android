@@ -265,7 +265,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
      * le giustificazioni online.
      */
     val isParentAccount: Boolean
-        get() = card?.let { it.usrType == "G" } ?: (activeAccount?.credentials?.ident?.uppercase()?.startsWith("G") == true)
+        get() = card?.let { it.usrType == "G" } ?: (register == Register.classeviva && activeAccount?.credentials?.ident?.uppercase()?.startsWith("G") == true)
 
     /** Con `refresh = false` (avvio in background per un widget o una notifica) mostra solo la cache. */
     fun bootstrap(refresh: Boolean = true) {
@@ -342,6 +342,32 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val probe = ClassevivaClient(transport(), "login", null)
         val response = probe.loginWithIdentity(pa)
         val stored = probe.credentials ?: throw APIError.NotAuthenticated
+        enterWithIdentity(stored, response, probe)
+    }
+
+    /**
+     * Finisce un accesso con SPID o CIE fatto sul sito di un registro. `ident` è il profilo di cui si
+     * rifà l'accesso; senza, con più figli lancia `NeedsProfileChoice`: si richiama con le sue credenziali.
+     */
+    suspend fun signInWithIdentity(register: Register, finished: IdentityLogin.Step.Finished, ident: String? = null) {
+        if (register == Register.classeviva) return signInWithIdentity(finished.secret)
+        if (cloud != null) throw APIError.Unavailable(IDENTITY_NEEDS_LOCAL)
+        val blank = Credentials("", "", ident, register = register)
+        val session = (makeClient(blank, "login") as WebRegisterClient).finishWebSignIn(finished.address, finished.secret)
+        signInWithIdentity(blank.copy(session = session + (Credentials.SIGN_IN to newUUID())))
+    }
+
+    suspend fun signInWithIdentity(credentials: Credentials) {
+        if (cloud != null) throw APIError.Unavailable(IDENTITY_NEEDS_LOCAL)
+        val probe = makeClient(credentials, "login")
+        val response = probe.login()
+        // Senza nome utente l'account si riconosce dallo studente.
+        val stored = probe.credentials?.let { it.copy(username = it.ident ?: "") } ?: throw APIError.NotAuthenticated
+        probe.credentials = stored
+        enterWithIdentity(stored, response, probe)
+    }
+
+    private fun enterWithIdentity(stored: Credentials, response: LoginResponse, probe: RegisterClient) {
         if (cloud != null) throw APIError.Unavailable(IDENTITY_NEEDS_LOCAL)
         val account = upsertLocalAccount(stored, response)
         saveAccounts()

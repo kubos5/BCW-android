@@ -85,7 +85,7 @@ fun HiddenTestsScreen() {
 
     PageScaffold(title = "Verifiche nascoste", gap = 20.dp) {
         block("rules") {
-            ListGroup(footer = "Le regole nascondono da sole le verifiche segnate dai docenti su Classeviva, ad esempio quelle di un docente, di un giorno della settimana o di un periodo. Puoi sempre mostrarne una a mano.") {
+            ListGroup(footer = "Le regole nascondono da sole le verifiche segnate dai docenti sul registro, ad esempio quelle di un docente, di un giorno della settimana o di un periodo. Puoi sempre mostrarne una a mano.") {
                 item {
                     ListRow("Nascondi in automatico", leading = { FormIcon("filter") }, onClick = { rules = true }, trailing = {
                         Text(when (count) { 0 -> "Nessuna"; 1 -> "1 regola"; else -> "$count regole" }, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)

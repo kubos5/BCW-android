@@ -221,7 +221,7 @@ class AppUiTest : AppUiHarness() {
             skipIntro()
             // Il modulo dell'accesso c'era già sotto l'introduzione: si ricrea cambiando modo.
             click("Account BCW")
-            click("Classeviva")
+            click("Registro")
             waitForText("Hai bisogno di aiuto?")
             shot("login-error-help")
         } finally {

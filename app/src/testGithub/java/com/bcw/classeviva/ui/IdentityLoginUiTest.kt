@@ -9,6 +9,7 @@ import com.bcw.classeviva.data.DemoTransport
 import com.bcw.classeviva.data.HttpResult
 import com.bcw.classeviva.data.IdentityLogin
 import com.bcw.classeviva.data.Phase
+import com.bcw.classeviva.data.Register
 import com.bcw.classeviva.data.Transport
 import com.bcw.classeviva.ui.screens.login.IdentityLoginActivity
 import kotlinx.coroutines.launch
@@ -95,7 +96,7 @@ class IdentityLoginUiTest : AppUiHarness() {
         val controller = open()
         val activity = controller.get()
         val web = web(activity)
-        assertEquals(IdentityLogin.START_URL, shadowOf(web).lastLoadedUrl)
+        assertEquals(IdentityLogin(Register.classeviva).startURL, shadowOf(web).lastLoadedUrl)
         shot("identity-login-page", wait = 0)
 
         // La lettura della carta va a CieID, e la pagina che restituisce torna qui.

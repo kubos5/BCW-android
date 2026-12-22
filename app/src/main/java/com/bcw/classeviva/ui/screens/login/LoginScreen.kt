@@ -27,6 +27,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -62,6 +67,8 @@ import com.bcw.classeviva.data.CloudError
 import com.bcw.classeviva.data.Credentials
 import com.bcw.classeviva.data.LoginChoice
 import com.bcw.classeviva.data.Phase
+import com.bcw.classeviva.data.Register
+import com.bcw.classeviva.data.RegisterFeature
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.ErrorBox
@@ -74,7 +81,7 @@ import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.theme.Theme
 import kotlinx.coroutines.launch
 
-/** Schermata di accesso: Classeviva o account BCW (gruppo di pulsanti), "Prova la demo". */
+/** Schermata di accesso: registro elettronico o account BCW (gruppo di pulsanti), "Prova la demo". */
 @Composable
 fun LoginScreen() {
     Box(Modifier.fillMaxSize().background(Theme.scheme.surface).statusBarsPadding().navigationBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
@@ -93,7 +100,7 @@ fun LoginContent(adding: Boolean, onDone: () -> Unit) {
     val model = LocalModel.current
     val ui = LocalUi.current
     val linkingFirst = !adding && model.isCloud && model.phase == Phase.signedOut
-    var mode by rememberSaveable { mutableStateOf("classeviva") }
+    var mode by rememberSaveable { mutableStateOf("register") }
     var register by rememberSaveable { mutableStateOf(false) }
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val compact = keyboardOpen && !adding
@@ -117,10 +124,10 @@ fun LoginContent(adding: Boolean, onDone: () -> Unit) {
             ErrorBox(notice)
         }
         if (!adding && !linkingFirst) {
-            ConnectedGroup(listOf("classeviva", "bcw"), mode, { mode = it }) { v, _ -> Text(if (v == "classeviva") "Classeviva" else "Account BCW") }
+            ConnectedGroup(listOf("register", "bcw"), mode, { mode = it }) { v, _ -> Text(if (v == "register") "Registro" else "Account BCW") }
         }
-        if (mode == "classeviva" || adding || linkingFirst) {
-            ClassevivaForm(adding || linkingFirst, onDone)
+        if (mode == "register" || adding || linkingFirst) {
+            RegisterForm(adding || linkingFirst, onDone)
             if (linkingFirst) {
                 Text("Abbina il tuo primo account Classeviva: con il tuo account BCW entrerai in tutti gli account abbinati, su ogni dispositivo.",
                     style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -150,7 +157,7 @@ private fun LoginFooter() {
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.",
+            "BCW non è affiliata a Gruppo Spaggiari Parma, Argo Software, Madisoft o Axios Italia.",
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         TextButton(onClick = { ui.presentOnboarding(model.preferences.currentAccent) }) {
@@ -168,7 +175,7 @@ private fun LoginArt() {
 }
 
 @Composable
-private fun Field(value: String, onChange: (String) -> Unit, placeholder: String, icon: String, password: Boolean = false, last: Boolean = false, onDone: () -> Unit = {}) {
+private fun Field(value: String, onChange: (String) -> Unit, placeholder: String, icon: String, password: Boolean = false, last: Boolean = false, keyboard: KeyboardType = KeyboardType.Email, onDone: () -> Unit = {}) {
     var visible by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     OutlinedTextField(
@@ -176,16 +183,23 @@ private fun Field(value: String, onChange: (String) -> Unit, placeholder: String
         placeholder = { Text(placeholder) }, leadingIcon = { Icon(icon) },
         trailingIcon = if (password) ({ IconButton(onClick = { visible = !visible }) { Icon(if (visible) "eyeOff" else "eye", contentDescription = if (visible) "Nascondi" else "Mostra") } }) else null,
         visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Email, imeAction = if (last) ImeAction.Done else ImeAction.Next, autoCorrectEnabled = false),
+        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = if (last) ImeAction.Done else ImeAction.Next, autoCorrectEnabled = false),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); onDone() }),
         shape = RoundedCornerShape(Theme.radii.l),
     )
 }
 
+/**
+ * L'accesso a un registro elettronico: quale (con l'account BCW solo Classeviva), le sue credenziali o SPID e
+ * CIE. I registri aggiunti nella 4.2 sono in beta.
+ */
 @Composable
-internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> Unit = {}) {
+internal fun RegisterForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> Unit = {}) {
     val model = LocalModel.current
     val scope = rememberCoroutineScope()
+    var chosen by rememberSaveable { mutableStateOf(Register.classeviva) }
+    val register = if (model.isCloud) Register.classeviva else chosen
+    var school by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     // Nelle prove (solo build di prova) l'errore di `OnboardingDebug`, come `-BCWLoginError` di iOS.
@@ -194,40 +208,54 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
     var help by remember { mutableStateOf(com.bcw.classeviva.ui.screens.onboarding.OnboardingDebug.loginError?.second) }
     var busy by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf<List<LoginChoice>>(emptyList()) }
-    fun submit(ident: String? = null) {
-        if (username.isBlank() || password.isEmpty() || busy) return
+    // Le credenziali tra cui si sceglie il profilo: possono avere già la sessione aperta.
+    var asked by remember { mutableStateOf<Credentials?>(null) }
+    val complete = username.isNotBlank() && password.isNotEmpty() && (register.schoolLabel == null || school.isNotBlank())
+    fun submit(credentials: Credentials) {
+        if (busy) return
         scope.launch {
             busy = true
             error = null
             try {
-                model.signIn(Credentials(username.trim(), password, ident))
+                model.signIn(credentials)
                 password = ""
                 onDone()
             } catch (e: APIError.NeedsProfileChoice) {
+                asked = e.credentials ?: credentials
                 choices = e.choices
             } catch (e: CloudError) {
-                if (e.code == "needs_profile_choice" && e.choices.isNotEmpty()) choices = e.choices
-                else {
+                if (e.code == "needs_profile_choice" && e.choices.isNotEmpty()) {
+                    asked = credentials
+                    choices = e.choices
+                } else {
                     error = e.message
                     help = SupportTopic.forCloud(e)
                 }
             } catch (e: Exception) {
                 error = e.message ?: "Accesso non riuscito."
-                help = SupportTopic.forClassevivaLogin(e)
+                help = SupportTopic.forLogin(e, register)
             } finally {
                 busy = false
             }
         }
     }
+    fun submit() {
+        if (complete) submit(Credentials(username.trim(), password, null, register = register, school = school.trim().takeIf { register.schoolLabel != null }))
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Field(username, { username = it }, "Codice utente o email", "person")
+        if (!model.isCloud) RegisterField(register, enabled = !busy) {
+            chosen = it
+            error = null
+        }
+        register.schoolLabel?.let { Field(school, { school = it }, it, "school", keyboard = KeyboardType.Ascii) }
+        Field(username, { username = it }, register.usernameLabel, "person")
         Field(password, { password = it }, "Password", "key", password = true, last = true) { submit() }
         error?.let { ErrorBox(it, help) }
-        Button(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        Button(onClick = { submit() }, enabled = complete && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
             if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text("Accedi", style = Theme.type.style(16, 600))
         }
         // Con un account BCW serve la password: il server verifica le credenziali e le dà agli altri dispositivi.
-        if (!model.isCloud) IdentityLoginButton(enabled = !busy, onDone = onDone)
+        if (!model.isCloud) IdentityLoginButton(register, school, enabled = !busy, onDone = onDone)
         if (!adding && !model.isCloud) {
             FilledTonalButton(onClick = { model.startDemo(); onDemo() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Icon("sparkles", size = 18.dp)
@@ -235,39 +263,81 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
             }
         }
         Text(
-            if (model.isCloud) "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW; l'app le invia anche ai server di Classeviva per accedere. Gli account con SPID o CIE non si possono ancora abbinare."
-            else "Usa le stesse credenziali di Classeviva. Restano cifrate su questo dispositivo e vengono inviate esclusivamente ai server di Classeviva.",
+            if (model.isCloud) "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW; l'app le invia anche ai server di Classeviva per accedere. Gli account con SPID o CIE e quelli di altri registri non si possono ancora abbinare."
+            else "Usa le stesse credenziali di ${register.title}. Restano cifrate su questo dispositivo e vengono inviate esclusivamente ai server di ${register.title}." +
+                if (register.isBeta) " BCW per ${register.title} è in beta: alcuni dati potrebbero mancare." else "",
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
     }
-    if (choices.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = { choices = emptyList() },
-            title = { Text("Scegli il profilo") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (c in choices) {
-                        TextButton(onClick = { val ident = c.ident; choices = emptyList(); submit(ident) }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(c.name.ifEmpty { c.ident }, style = Theme.type.style(16, 550))
-                                if (c.school.isNotEmpty()) Text(c.school, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
-                            }
-                        }
-                    }
+    if (choices.isNotEmpty()) ProfileChoiceDialog(choices, onChoose = { ident ->
+        choices = emptyList()
+        asked?.let { submit(it.copy(ident = ident)) }
+    }, onDismiss = { choices = emptyList() })
+}
+
+/** Il registro della scuola, da un menu: quelli in beta lo dicono. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RegisterField(register: Register, enabled: Boolean, onChoose: (Register) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = choosing, onExpandedChange = { choosing = it && enabled }) {
+        OutlinedTextField(
+            value = register.title, onValueChange = {}, readOnly = true, singleLine = true, enabled = enabled,
+            label = { Text("Registro elettronico") }, leadingIcon = { Icon("book") },
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(end = 12.dp)) {
+                    if (register.isBeta) Pill("beta", small = true)
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = choosing)
                 }
             },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { choices = emptyList() }) { Text("Annulla") } },
+            shape = RoundedCornerShape(Theme.radii.l),
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled).fillMaxWidth(),
         )
+        ExposedDropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }, shape = RoundedCornerShape(Theme.radii.l)) {
+            for (r in Register.entries) DropdownMenuItem(
+                text = {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Text(r.title, style = Theme.type.style(16, if (r == register) 650 else 500))
+                        Text(r.owner, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
+                    }
+                },
+                leadingIcon = { if (r == register) Icon("check", size = 20.dp) },
+                trailingIcon = { if (r.isBeta) Pill("beta", small = true) },
+                onClick = { onChoose(r); choosing = false },
+            )
+        }
     }
 }
 
+/** Più studenti nello stesso account: si entra in uno alla volta. */
+@Composable
+internal fun ProfileChoiceDialog(choices: List<LoginChoice>, onChoose: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Scegli il profilo") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (c in choices) {
+                    TextButton(onClick = { onChoose(c.ident) }, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(c.name.ifEmpty { c.ident }, style = Theme.type.style(16, 550))
+                            if (c.school.isNotEmpty()) Text(c.school, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    )
+}
+
 /**
- * "Entra con SPID o CIE" (4.2, in beta): spiega com'è fatto l'accesso, poi apre la pagina di Classeviva
+ * "Entra con SPID o CIE" (4.2, in beta): spiega com'è fatto l'accesso, poi apre la pagina del registro
  * (`IdentityLoginActivity`). `onDone` arriva quando l'account è entrato, anche tornando qui più tardi.
  */
 @Composable
-private fun IdentityLoginButton(enabled: Boolean, onDone: () -> Unit) {
+private fun IdentityLoginButton(register: Register, school: String, enabled: Boolean, onDone: () -> Unit) {
     val model = LocalModel.current
     val context = LocalContext.current
     var asks by rememberSaveable { mutableStateOf(false) }
@@ -281,12 +351,17 @@ private fun IdentityLoginButton(enabled: Boolean, onDone: () -> Unit) {
         onDismissRequest = { asks = false },
         title = { Text("Entra con SPID o CIE") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Questa funzione è in beta: potrebbe non riuscire con tutti i gestori SPID.", style = Theme.type.style(14))
                 for ((icon, text) in listOf(
-                    "globe" to "Si apre il sito di Classeviva, che ti manda da SPID o CIE. BCW non vede e non salva i loro codici.",
-                    "users" to "Se hai più figli, ripeti l'accesso per ognuno: sul sito scegli un profilo alla volta.",
-                    "refresh" to "Circa ogni 30 giorni Classeviva può chiederti di rifarlo.",
+                    "globe" to "Si apre il sito di ${register.title}, che ti manda da SPID o CIE. BCW non vede e non salva i loro codici.",
+                    "users" to "Se hai più figli, ripeti l'accesso per ognuno: scegli un profilo alla volta.",
+                    "refresh" to when (register) {
+                        Register.classeviva -> "Circa ogni 30 giorni Classeviva può chiederti di rifarlo."
+                        Register.didup -> "Ogni tanto didUP può chiederti di rifarlo."
+                        Register.nuvola -> "Quando Nuvola chiude la sessione, bisogna rifarlo."
+                        Register.axios -> "Axios chiude presto la sessione: può servire rifarlo spesso, e le notifiche possono non arrivare."
+                    },
                     "cloud" to "L'account resta su questo telefono: per ora non si abbina a un account BCW.",
                 )) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(icon, size = 20.dp, tint = Theme.scheme.primary)
@@ -294,7 +369,7 @@ private fun IdentityLoginButton(enabled: Boolean, onDone: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { asks = false; IdentityLoginActivity.open(context) }) { Text("Continua") } },
+        confirmButton = { TextButton(onClick = { asks = false; IdentityLoginActivity.open(context, register, school) }) { Text("Continua") } },
         dismissButton = { TextButton(onClick = { asks = false }) { Text("Annulla") } },
     )
 }
@@ -345,8 +420,8 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
                 if (!register) Icon("userPlus", size = 18.dp)
                 Text(if (register) "Hai già un account? Accedi" else "Crea un account BCW", modifier = Modifier.padding(start = if (register) 0.dp else 8.dp))
             }
-            if (!model.isCloud && model.accounts.any { it.credentials.identity != null }) {
-                Text("Gli account in cui entri con SPID o CIE non si possono ancora abbinare: li ritrovi su questo telefono uscendo dall'account BCW.",
+            if (!model.isCloud && model.accounts.any { it.credentials.usesIdentity || !it.credentials.register.has(RegisterFeature.cloud) }) {
+                Text("Gli account in cui entri con SPID o CIE e quelli di altri registri non si possono ancora abbinare: li ritrovi su questo telefono uscendo dall'account BCW.",
                     style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
             Text("Con un account BCW entri in tutti i tuoi account Classeviva abbinati e ritrovi impostazioni e orario su ogni dispositivo. Le credenziali di Classeviva sono salvate cifrate sul server di BCW.",

@@ -5,21 +5,25 @@ import java.time.LocalDate
 /** I registri elettronici che BCW sa leggere. Il nome (`name`) finisce negli account salvati: non va cambiato. */
 enum class Register(
     val title: String,
+    /** Chi lo fa, per riconoscerlo nell'elenco. */
+    val owner: String,
     val website: String,
     /** Ciò che il registro ha oltre a voti, agenda, assenze e lezioni: il resto non si mostra. */
     val features: Set<RegisterFeature>,
+    /** Con cosa si entra: il testo del campo. */
+    val usernameLabel: String = "Nome utente",
+    /** Il codice della scuola, nei registri che lo chiedono per entrare con la password. */
+    val schoolLabel: String? = null,
 ) {
-    classeviva("Classeviva", "https://web.spaggiari.eu", RegisterFeature.entries.toSet()),
-    didup("didUP", "https://www.portaleargo.it", setOf(RegisterFeature.notices, RegisterFeature.notes)),
-    nuvola("Nuvola", "https://nuvola.madisoft.it", setOf(RegisterFeature.notices, RegisterFeature.notes)),
-    axios("Axios", "https://registrofamiglie.axioscloud.it", setOf(RegisterFeature.notices, RegisterFeature.notes));
+    classeviva("Classeviva", "Gruppo Spaggiari", "https://web.spaggiari.eu", RegisterFeature.entries.toSet(), "Codice utente o email"),
+    didup("didUP", "Argo Software", "https://www.portaleargo.it", setOf(RegisterFeature.notices, RegisterFeature.notes), schoolLabel = "Codice della scuola"),
+    nuvola("Nuvola", "Madisoft", "https://nuvola.madisoft.it", setOf(RegisterFeature.notices, RegisterFeature.notes)),
+    axios("Axios", "Axios Italia", "https://registrofamiglie.axioscloud.it", setOf(RegisterFeature.notices, RegisterFeature.notes), "Codice utente o email", "Codice fiscale della scuola");
 
     fun has(feature: RegisterFeature) = feature in features
 
     /** Ancora da provare con molti account veri: accanto al nome c'è "beta". */
     val isBeta: Boolean get() = this != classeviva
-    /** Per entrare serve anche il codice della scuola. */
-    val asksSchool: Boolean get() = this == didup
 
     companion object {
         /** `null` con un registro che questa versione di BCW non conosce. */

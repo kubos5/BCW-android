@@ -140,7 +140,7 @@ import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.components.ToggleRow
 import com.bcw.classeviva.ui.components.noRippleClickable
 import com.bcw.classeviva.ui.icons.Icon
-import com.bcw.classeviva.ui.screens.login.ClassevivaForm
+import com.bcw.classeviva.ui.screens.login.RegisterForm
 import com.bcw.classeviva.ui.screens.login.CloudForm
 import com.bcw.classeviva.ui.screens.settings.ColorPickerDialog
 import com.bcw.classeviva.ui.screens.settings.contrastRow
@@ -428,7 +428,7 @@ private fun StepContent(
     when (key) {
         Step.welcome.name -> CenterPage(
             "Ciao! Questa è BCW",
-            "Better ClasseViVa: voti, compiti, orario e comunicazioni di Classeviva, in un'app fatta su misura per te.",
+            "Better ClasseViVa: voti, compiti, orario e comunicazioni del registro elettronico, in un'app fatta su misura per te.",
         ) { _ ->
             NextButton("Inizia", onClick = onNext)
             var skipCenter by remember { mutableStateOf<Offset?>(null) }
@@ -885,7 +885,7 @@ private fun FeaturesPage(onNext: () -> Unit) {
                     if (on) withPermission(apply) else apply()
                 }, icon = "lockClock", subtitle = "Nelle notifiche e nella schermata di blocco", enabled = timetable)
             }
-            item { ToggleRow("Verifiche nell'orario", p.timetableShowsTests, { p.set("timetableShowsTests", it) }, icon = "test", subtitle = "Segna nella lista le verifiche di Classeviva", enabled = timetable) }
+            item { ToggleRow("Verifiche nell'orario", p.timetableShowsTests, { p.set("timetableShowsTests", it) }, icon = "test", subtitle = "Segna nella lista le verifiche del registro", enabled = timetable) }
         }
         ListGroup(header = "Sicurezza") {
             item {
@@ -1009,9 +1009,9 @@ private fun NewsChoicesSheet(onDismiss: () -> Unit) {
 // MARK: - Classeviva
 
 /**
- * L'accesso a Classeviva, spiegato. Chi ha già un account vede "Sei già dentro" (schema dell'utente,
+ * L'accesso al registro, spiegato. Chi ha già un account vede "Sei già dentro" (schema dell'utente,
  * iOS 4.1): un account in una card grande, più account in card una sotto l'altra, e può aggiungerne un
- * altro o uscire. Con più account "Esci da Classeviva…" fa scorrere le card e mostra "Esci" accanto a
+ * altro o uscire. Con più account "Esci da Classeviva…" (o dal loro registro) fa scorrere le card e mostra "Esci" accanto a
  * ognuna, con "Esci da tutti" e "Annulla"; finché si sceglie, "Continua" è spento. Con l'account BCW
  * uscire vuol dire scollegare dall'account BCW, quindi si conferma sempre.
  */
@@ -1027,12 +1027,13 @@ private fun ClassevivaPage(onNext: () -> Unit) {
         return
     }
     StepPage(
-        "Accedi a Classeviva",
-        "Usa le stesse credenziali del registro: codice utente (o email) e password. Vanno soltanto ai server di Classeviva.",
+        "Accedi al registro",
+        if (model.isCloud) "Usa le stesse credenziali di Classeviva: codice utente (o email) e password."
+        else "Usa le stesse credenziali del registro elettronico della tua scuola. Vanno soltanto ai suoi server.",
         actions = { TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Più tardi") } },
     ) {
-        ClassevivaForm(adding = false, onDone = onNext, onDemo = onNext)
-        Text("BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.", style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        RegisterForm(adding = false, onDone = onNext, onDemo = onNext)
+        Text("BCW non è affiliata a Gruppo Spaggiari Parma, Argo Software, Madisoft o Axios Italia.", style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -1055,6 +1056,8 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
     // Con un account solo non si sceglie più niente.
     LaunchedEffect(accounts.size) { if (accounts.size < 2) exiting = false }
     val bcw = model.cloudUser?.username ?: ""
+    // Il registro degli account, se è lo stesso per tutti.
+    val register = accounts.map { it.credentials.register }.distinct().singleOrNull()
 
     /** Toglie account dal dispositivo (senza account BCW). */
     fun remove(removed: List<SavedAccount>) {
@@ -1106,7 +1109,7 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
 
     StepPage(
         "Sei già dentro",
-        if (cloud) "Account Classeviva abbinati all'account BCW" else "Account Classeviva",
+        if (cloud) "Account Classeviva abbinati all'account BCW" else register?.let { "Account ${it.title}" } ?: "I tuoi account",
         actions = { NextButton(enabled = !exiting && !unlinking, onClick = onNext) },
     ) {
         if (accounts.size <= 1) {
@@ -1149,7 +1152,7 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
                 ) {
                     Icon(if (cloud) "minusCircle" else "logout", size = 18.dp)
                     val many = accounts.size > 1
-                    Text(if (cloud) (if (many) "Scollega da BCW…" else "Scollega da BCW") else (if (many) "Esci da Classeviva…" else "Esci da Classeviva"), Modifier.padding(start = 8.dp))
+                    Text(if (cloud) (if (many) "Scollega da BCW…" else "Scollega da BCW") else ((if (register == null) "Esci dagli account" else "Esci da ${register.title}") + if (many) "…" else ""), Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -1353,7 +1356,7 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
     val intro = if (events > 0) "Hai già un orario con ${plural(events, "1 evento", "# eventi")}. Puoi ricavarne un altro" else "BCW può ricavarlo"
     StepPage(
         "Crea il tuo orario",
-        "$intro dalle lezioni già registrate su Classeviva, che però dice solo in quale ora si svolge una lezione: indica quando comincia la prima e quanto dura. Prima di applicarlo vedrai un'anteprima.",
+        "$intro dalle lezioni già registrate su ${model.register.title}, che però dice solo in quale ora si svolge una lezione: indica quando comincia la prima e quanto dura. Prima di applicarlo vedrai un'anteprima.",
         actions = {
             // Build del Play Store senza BCW+: il lucchetto al posto della bacchetta, e il tocco apre la
             // schermata dell'acquisto (dopo il pagamento il pulsante torna quello di sempre, come iOS 4.1).
@@ -1434,7 +1437,7 @@ private fun DonePage(onFinish: (Offset?) -> Unit) {
         // Niente nome con un account genitore: sulla tessera c'è quello dello studente (iOS 4.1).
         if (signedIn && !model.isDemo && !model.isParentAccount && firstName.isNotEmpty()) "Tutto pronto, $firstName!" else "Tutto pronto!",
         if (signedIn) "BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale."
-        else "Manca solo l'accesso a Classeviva: lo trovi nella prossima schermata.",
+        else "Manca solo l'accesso al registro: lo trovi nella prossima schermata.",
     ) { center ->
         NextButton(if (signedIn) "Apri BCW" else "Vai all'accesso") { onFinish(center()) }
     }

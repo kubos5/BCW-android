@@ -114,9 +114,9 @@ fun AgendaEventRow(
                 if (showsDate) add(Fmt.relativeDayName(event.day))
                 if (event.kind != AgendaKind.homework) add(event.timeDescription)
                 if (event.authorName.isNotEmpty() && event.subjectName != null) add(event.authorName)
-                // I file e i link del docente di un compito del modulo Compiti si aprono dal sito di Classeviva.
+                // I file e i link del docente di un compito (es. del modulo Compiti di Classeviva) si aprono dal sito.
                 if (event.attachments > 0) {
-                    add(if (event.attachments == 1) "1 allegato su Classeviva" else "${event.attachments} allegati su Classeviva")
+                    add(if (event.attachments == 1) "1 allegato sul registro" else "${event.attachments} allegati sul registro")
                 }
             }
             if (meta.isNotEmpty()) RowCaption(meta.joinToString(" · "))
@@ -176,8 +176,11 @@ fun LessonRow(lesson: Lesson) {
             Modifier.width(44.dp).height(48.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.16f)),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Text(lesson.hour.toString(), style = Theme.type.numeral(20), color = tint)
-            Text("ORA", style = Theme.type.style(10, 600, tracking = 0.6), color = tint)
+            // Non tutti i registri dicono in quale ora si è svolta la lezione.
+            if (lesson.hour > 0) {
+                Text(lesson.hour.toString(), style = Theme.type.numeral(20), color = tint)
+                Text("ORA", style = Theme.type.style(10, 600, tracking = 0.6), color = tint)
+            } else Icon("bookText", size = 22.dp, tint = tint)
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

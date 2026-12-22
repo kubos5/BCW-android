@@ -47,6 +47,10 @@ class NuvolaClient(web: WebTransport, cacheNamespace: String, saved: Credentials
     companion object {
         const val SITE = "https://nuvola.madisoft.it"
         const val API = "$SITE/api-studente/v1/"
+        /** Dove il sito fa scegliere come entrare con SPID, CIE o gli altri accessi esterni. */
+        const val IDENTITY_LOGIN = "$SITE/connect/authentication-service"
+        /** Le pagine a cui il sito porta una famiglia dopo l'accesso. */
+        fun isHome(path: String) = path.startsWith("/area-tutore") || path.startsWith("/area-studente")
         private val pathDay = DateTimeFormatter.ofPattern("dd-MM-yyyy")
         /** Compiti e lezioni si chiedono un giorno alla volta: poche richieste insieme. */
         private const val PARALLEL = 6
@@ -152,7 +156,7 @@ class NuvolaClient(web: WebTransport, cacheNamespace: String, saved: Credentials
     }
 
     override val subjects = reading("materie", { json ->
-        values(json).mapIndexedNotNull { index, m -> m.str("materia")?.let { Subject(m.int("id") ?: StableID.make("nuvola", it), it.sentenceCased(), index.toLong(), emptyList()) } }
+        values(json).mapIndexedNotNull { index, m -> m.str("materia")?.let { Subject(subjectID(it), it.sentenceCased(), index.toLong(), emptyList()) } }
     }) {
         val all = values(terms.fresh())
         val term = all.firstOrNull(::isWholeYear) ?: all.firstOrNull { it.bool("corrente") } ?: all.lastOrNull()
@@ -167,6 +171,9 @@ class NuvolaClient(web: WebTransport, cacheNamespace: String, saved: Credentials
         student("alunno/{id}/voti")
     }
 
+    /** Compiti e lezioni dicono solo il nome della materia: è quello che unisce le sezioni. */
+    private fun subjectID(name: String) = StableID.make("nuvola", name.trim().uppercase())
+
     private fun grade(v: JsonObject, periods: List<JsonObject>): Grade? {
         val date = v.str("data")?.let(::registerDay) ?: return null
         val subject = (v.str("nomeMateria") ?: v.str("materia") ?: "Materia").sentenceCased()
@@ -175,7 +182,7 @@ class NuvolaClient(web: WebTransport, cacheNamespace: String, saved: Credentials
         val weight = v.str("peso")?.trim()
         return Grade(
             id = v.int("id") ?: StableID.make("nuvola", subject, date.toString(), display, v.str("tipologia") ?: "", v.str("descrizione") ?: ""),
-            subjectId = v.int("idMateria") ?: StableID.make("nuvola", v.str("nomeMateria") ?: subject), subjectName = subject, code = "", date = date,
+            subjectId = subjectID(subject), subjectName = subject, code = "", date = date,
             value = v.dbl("valutazioneMatematica") ?: gradeValue(display), displayValue = display,
             notes = listOf(v.str("descrizione"), v.str("nomeObiettivo")).mapNotNull { it.nilIfEmpty() }.joinToString("\n").nilIfEmpty(),
             color = "", canceled = false, underlined = false, periodPosition = period + 1, periodName = periods.getOrNull(period)?.str("nome").sentenceCased(),
@@ -253,8 +260,9 @@ class NuvolaClient(web: WebTransport, cacheNamespace: String, saved: Credentials
         val files = h["allegati"].arr?.size ?: 0
         if (text.isEmpty() && files == 0) return null
         return AgendaEvent(
-            h.int("id") ?: StableID.make("nuvola", "compito", subject ?: "", due.toString(), text), "AGHW", due.atStartOfDay(), due.atStartOfDay(), isFullDay = true, notes = text,
-            authorName = h.str("docente").nameCased(), classDescription = h.str("classe").nilIfEmpty(), subjectId = null, subjectName = subject, homeworkId = null, kind = AgendaKind.homework, attachments = files,
+            // Compiti ed eventi sono numerati a parte: gli identificativi non devono confondersi.
+            StableID.make("nuvola", "compito", h.str("id") ?: "$subject|$due|$text"), "AGHW", due.atStartOfDay(), due.atStartOfDay(), isFullDay = true, notes = text,
+            authorName = h.str("docente").nameCased(), classDescription = h.str("classe").nilIfEmpty(), subjectId = subject?.let(::subjectID), subjectName = subject, homeworkId = null, kind = AgendaKind.homework, attachments = files,
         )
     }
 
@@ -268,7 +276,7 @@ class NuvolaClient(web: WebTransport, cacheNamespace: String, saved: Credentials
         val text = listOf(e.str("descrizione"), e.str("annotazioni")).mapNotNull { it.nilIfEmpty() }.joinToString("\n")
         val type = e.str("tipo").orEmpty()
         return AgendaEvent(
-            e.int("id") ?: StableID.make("nuvola", "evento", begin.toString(), text), "AGNT", begin, maxOf(begin, end), isFullDay = start == null, notes = text.ifEmpty { name ?: type },
+            StableID.make("nuvola", "evento", e.str("id") ?: "$begin|$text"), "AGNT", begin, maxOf(begin, end), isFullDay = start == null, notes = text.ifEmpty { name ?: type },
             authorName = e.str("docente").nameCased(), classDescription = null, subjectId = null, subjectName = name?.sentenceCased()?.takeIf { text.isNotEmpty() }, homeworkId = null,
             kind = agendaKind("$type $name $text", hasSubject = false), attachments = e["allegati"].arr?.size ?: 0,
         )
@@ -305,7 +313,7 @@ class NuvolaClient(web: WebTransport, cacheNamespace: String, saved: Credentials
                 val subject = t.str("materia").nilIfEmpty()?.sentenceCased() ?: return@list null
                 Lesson(
                     t.int("id") ?: StableID.make("nuvola", day.toString(), number.toString(), subject), day, "", number, 1.0, classDescription = group.str("classe").nilIfEmpty(),
-                    authorName = t.str("docente").nameCased(), subjectId = null, subjectName = subject, type = t.str("tipo").sentenceCased(),
+                    authorName = t.str("docente").nameCased(), subjectId = subjectID(subject), subjectName = subject, type = t.str("tipo").sentenceCased(),
                     topic = listOf(t.str("nomeArgomento"), t.str("descrizioneEstesa"), t.str("annotazioni")).mapNotNull { it.nilIfEmpty() }.joinToString("\n"),
                 )
             }

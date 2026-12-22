@@ -237,8 +237,8 @@ private fun AboutSection() {
     }
     ListGroup(
         header = "Informazioni",
-        footer = if (model.isCloud) "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali sono salvate cifrate nel tuo account BCW e su questo dispositivo."
-        else "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali restano cifrate su questo dispositivo e vanno solo ai server di Classeviva.",
+        footer = if (model.isCloud) "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma, Argo Software, Madisoft o Axios Italia. Le credenziali sono salvate cifrate nel tuo account BCW e su questo dispositivo."
+        else "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma, Argo Software, Madisoft o Axios Italia. Le credenziali restano cifrate su questo dispositivo e vanno solo ai server del registro.",
     ) {
         item { ValueRow("Versione", VERSION, monospaced = true, onClick = if (DebugOverrides.isAvailable) ::versionTapped else null) }
         item { ValueRow("Build", BuildVariant.current.title, monospaced = true) }
@@ -258,7 +258,7 @@ private fun AboutSection() {
                 else Icon("chevronRight", size = 18.dp, tint = Theme.scheme.onSurfaceVariant)
             })
         }
-        item { ListRow("Apri Classeviva sul web", leading = { FormIcon("compass") }, onClick = { ui.openUrl("https://web.spaggiari.eu") }, trailing = { Icon("externalLink", size = 18.dp, tint = Theme.scheme.onSurfaceVariant) }) }
+        item { ListRow("Apri ${model.register.title} sul web", leading = { FormIcon("compass") }, onClick = { ui.openUrl(model.register.website) }, trailing = { Icon("externalLink", size = 18.dp, tint = Theme.scheme.onSurfaceVariant) }) }
     }
 }
 
@@ -528,7 +528,7 @@ fun ColorPickerDialog(initial: String, onDismiss: () -> Unit, title: String = "C
 @Composable
 private fun GradesPane() {
     val p = LocalModel.current.preferences
-    ListGroup(header = "Voti", footer = "I voti blu, annullati o \"non fa media\" sono sempre esclusi. I pesi sono quelli impostati dai docenti su Classeviva.") {
+    ListGroup(header = "Voti", footer = "I voti blu, annullati o \"non fa media\" sono sempre esclusi. I pesi sono quelli impostati dai docenti sul registro.") {
         item { ListRow("Calcolo della media", trailing = { SelectButton(AverageMode.entries.map { it to it.title }, p.averageMode, { p.set("averageMode", it.name) }, Modifier.fillMaxWidth(0.55f), maxLines = 2) }) }
         item { ToggleRow("Usa i pesi dei voti", p.weightedAverage, { p.set("weightedAverage", it) }) }
         item {

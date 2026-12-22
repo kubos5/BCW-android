@@ -372,7 +372,7 @@ fun generationHoursFooter(store: TimetableStore, g: GenerationSettings): String 
     val alignedSettings = g.firstHourStart % 30 == 0 && (g.hourLength == 30 || g.hourLength == 60)
     return if (store.alignment == TTAlignment.automatic && !alignedSettings)
         "Con questi orari BCW tiene gli orari esatti: applicando la bozza l'orario passerà da solo dall'allineamento automatico a quello libero, che si cambia in Modifica orario."
-    else "Classeviva registra solo in quale ora della giornata si svolge una lezione: l'orario si ricava da qui."
+    else "Il registro dice solo in quale ora della giornata si svolge una lezione: l'orario si ricava da qui."
 }
 
 /** Le impostazioni della generazione (ore di lezione e intervalli), nel foglio e nell'introduzione. */

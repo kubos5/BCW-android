@@ -347,7 +347,7 @@ fun RefreshBanner(model: AppModel) {
     val context = LocalContext.current
     StatusBanner(
         message, if (model.isOffline) "wifiOff" else "alertTriangle",
-        action = if (model.identityExpired) "Accedi di nuovo" else null, onAction = { IdentityLoginActivity.open(context) },
+        action = if (model.identityExpired) "Accedi di nuovo" else null, onAction = { model.activeAccount?.credentials?.let { IdentityLoginActivity.open(context, it.register, ident = it.ident) } },
     )
 }
 

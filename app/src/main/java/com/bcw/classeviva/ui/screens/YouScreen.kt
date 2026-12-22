@@ -103,7 +103,7 @@ fun YouScreen() {
         block("profile") { ProfileHero() }
         block("stats") { Stats() }
         block("attention") { Attention() }
-        for ((title, sections) in sectionGroups) {
+        for ((title, sections) in sectionGroups(model.register)) {
             block(title) {
                 ListGroup(header = title) {
                     for (s in sections) item(s) {

@@ -981,7 +981,7 @@ fun RegisterTestRow(store: TimetableStore, test: AgendaEvent, unmatched: Boolean
                 color = if (hidden) Theme.scheme.onSurfaceVariant else Theme.scheme.onSurface,
                 textDecoration = if (hidden) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
             )
-            if (test.authorName.isNotEmpty()) RowCaption("Segnata da ${test.authorName} su Classeviva")
+            if (test.authorName.isNotEmpty()) RowCaption("Segnata da ${test.authorName} sul registro")
             reason?.let { RowCaption(it.description) }
         }
         TextButton(onClick = { store.setTestHidden(!hidden, test, unmatched) }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {

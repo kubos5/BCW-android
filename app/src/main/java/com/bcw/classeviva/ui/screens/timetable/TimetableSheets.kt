@@ -300,9 +300,9 @@ private fun DetailSheet(entryId: String, day: LocalDate, onDismiss: () -> Unit, 
             }
             val footer = buildList {
                 add(when {
-                    visible.isNotEmpty() -> "Le verifiche segnate dai docenti su Classeviva compaiono da sole. Se sono sbagliate puoi nasconderle dall'orario."
-                    hidden.isNotEmpty() -> "Le verifiche di Classeviva di questo giorno sono nascoste (le trovi anche in Verifiche nascoste, nel menu dell'orario)."
-                    else -> "Le verifiche segnate dai docenti su Classeviva compaiono da sole; qui puoi segnarne altre a mano."
+                    visible.isNotEmpty() -> "Le verifiche segnate dai docenti sul registro compaiono da sole. Se sono sbagliate puoi nasconderle dall'orario."
+                    hidden.isNotEmpty() -> "Le verifiche del registro di questo giorno sono nascoste (le trovi anche in Verifiche nascoste, nel menu dell'orario)."
+                    else -> "Le verifiche segnate dai docenti sul registro compaiono da sole; qui puoi segnarne altre a mano."
                 })
                 if (entry.isWeeklyTest && occurrence.isTest == false) add("Solo per questo giorno hai tolto la verifica settimanale.")
             }.joinToString(" ")

@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bcw.classeviva.data.Register
+import com.bcw.classeviva.data.RegisterFeature
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -46,21 +48,28 @@ sealed interface Page {
 }
 
 /** Sezioni di Tu: titolo, icona e colore (come `sections-meta.js`). */
-enum class Section(val title: String, val icon: String, val page: Page) {
-    noticeboard("Bacheca", "megaphone", Page.Noticeboard),
-    notes("Note e annotazioni", "messageAlert", Page.Notes),
-    reports("Scrutini e pagelle", "fileSearch", Page.Reports),
-    previous("Anni precedenti", "history", Page.Previous),
+enum class Section(val title: String, val icon: String, val page: Page, private val feature: RegisterFeature? = null) {
+    noticeboard("Bacheca", "megaphone", Page.Noticeboard, RegisterFeature.notices),
+    notes("Note e annotazioni", "messageAlert", Page.Notes, RegisterFeature.notes),
+    reports("Scrutini e pagelle", "fileSearch", Page.Reports, RegisterFeature.documents),
+    previous("Anni precedenti", "history", Page.Previous, RegisterFeature.archives),
     absences("Assenze e ritardi", "userClock", Page.Absences),
-    didactics("Materiale didattico", "folder", Page.Didactics),
+    didactics("Materiale didattico", "folder", Page.Didactics, RegisterFeature.didactics),
     lessons("Registro delle lezioni", "bookText", Page.Lessons),
     agenda("Agenda completa", "checklist", Page.Agenda),
     subjects("Materie e docenti", "users", Page.Subjects),
-    schoolbooks("Libri di testo", "library", Page.Schoolbooks),
-    calendar("Calendario scolastico", "calendarClock", Page.Calendar),
+    schoolbooks("Libri di testo", "library", Page.Schoolbooks, RegisterFeature.schoolbooks),
+    calendar("Calendario scolastico", "calendarClock", Page.Calendar, RegisterFeature.calendar);
+
+    /** Il registro ha questa sezione. */
+    fun isIn(register: Register) = feature == null || register.has(feature)
 }
 
-val sectionGroups: List<Pair<String, List<Section>>> = listOf(
+/** Le sezioni che il registro dell'account ha, nei loro gruppi. */
+fun sectionGroups(register: Register): List<Pair<String, List<Section>>> =
+    allSectionGroups.map { (title, sections) -> title to sections.filter { it.isIn(register) } }.filter { it.second.isNotEmpty() }
+
+private val allSectionGroups: List<Pair<String, List<Section>>> = listOf(
     "Comunicazioni" to listOf(Section.noticeboard, Section.notes),
     "Valutazioni" to listOf(Section.reports, Section.previous),
     "Frequenza" to listOf(Section.absences),

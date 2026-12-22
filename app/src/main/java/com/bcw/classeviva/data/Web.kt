@@ -174,7 +174,13 @@ class WebSession(private val transport: WebTransport, private val siteName: Stri
         }
     }
 
-    private companion object { const val MAX_REDIRECTS = 20 }
+    companion object {
+        private const val MAX_REDIRECTS = 20
+
+        /** I cookie di un sito aperto in una pagina dell'app (`"a=1; b=2"`), nel formato di [save]. */
+        fun saved(host: String, cookies: String): String = JsonArray(cookies.split(';').map { it.trim() }.filter { it.indexOf('=') > 0 }
+            .map { JsonArray(listOf(host, "1", it.substringBefore('='), it.substringAfter('=')).map(::JsonPrimitive)) }).toString()
+    }
 }
 
 /** Una pagina di un portale, con ciò che serve per andare avanti in un accesso come farebbe un browser. */

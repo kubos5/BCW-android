@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.Notice
 import com.bcw.classeviva.data.NoticeDetail
+import com.bcw.classeviva.data.Register
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.containsText
 import com.bcw.classeviva.ui.components.BCWFilterChip
@@ -88,8 +89,9 @@ fun NoticeboardScreen() {
             IconButton(
                 onClick = {
                     val unread = model.unreadNoticesCount
-                    val message = if (unread == 1) "La comunicazione da leggere verrà segnata come letta, anche su Classeviva. Le adesioni e le firme richieste restano da fare."
-                    else "Le $unread comunicazioni da leggere verranno segnate come lette, anche su Classeviva. Le adesioni e le firme richieste restano da fare."
+                    val place = if (model.register == Register.classeviva) "anche su Classeviva" else "in BCW"
+                    val message = (if (unread == 1) "La comunicazione da leggere verrà segnata come letta, $place." else "Le $unread comunicazioni da leggere verranno segnate come lette, $place.") +
+                        " Le adesioni e le firme richieste restano da fare."
                     ui.ask("Segnare tutto come letto?", message, "Leggi tutto") {
                         scope.launch {
                             readingAll = true

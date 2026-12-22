@@ -28,6 +28,8 @@ import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.BCWLink
 import com.bcw.classeviva.data.BCWServer
 import com.bcw.classeviva.data.CloudSync
+import com.bcw.classeviva.data.RegisterFeature
+import com.bcw.classeviva.data.SavedAccount
 import com.bcw.classeviva.data.SyncCategory
 import com.bcw.classeviva.data.SyncStatus
 import com.bcw.classeviva.data.accountColorID
@@ -94,6 +96,15 @@ fun AccountsContent() {
     }
 }
 
+/** Scuola (o nome utente) e, se non è un accesso con la password a Classeviva, registro e modo di entrare. */
+private fun accountDetail(account: SavedAccount): String {
+    val c = account.credentials
+    val way = listOfNotNull(c.register.title.takeIf { c.register.isBeta }, "SPID o CIE".takeIf { c.usesIdentity }).joinToString(" con ")
+    // Con SPID o CIE sugli altri registri non c'è un nome utente, ma il codice interno dello studente.
+    val name = account.school ?: c.username.takeIf { !c.register.isBeta || !c.usesIdentity }
+    return listOfNotNull(name, way.ifEmpty { null }?.let { "$it (beta)" }).joinToString(" · ")
+}
+
 /** Righe degli account salvati: tocco = passa a quell'account; il cestino lo rimuove. */
 @Composable
 fun AccountsSection(showsHeader: Boolean = true, onSwitched: () -> Unit = {}) {
@@ -103,12 +114,12 @@ fun AccountsSection(showsHeader: Boolean = true, onSwitched: () -> Unit = {}) {
     val cloud = model.isCloud
     val footer = if (cloud) "Gli account Classeviva abbinati all'account BCW ${model.cloudUser?.username ?: ""}: li ritrovi accedendo con l'account BCW su qualsiasi dispositivo.${if (model.accounts.size > 1) " Tocca un account per passare ad esso." else ""}"
     else if (model.accounts.size > 1) "Tocca un account per passare ad esso. Usa il cestino per rimuoverlo."
-    else "Puoi aggiungere altri account Classeviva (ad esempio quelli di fratelli o sorelle) e passare dall'uno all'altro."
+    else "Puoi aggiungere altri account, anche di altri registri (ad esempio quelli di fratelli o sorelle), e passare dall'uno all'altro."
     ListGroup(header = if (showsHeader) (if (cloud) "Account Classeviva abbinati" else "Account") else null, footer = footer) {
         for (a in model.accounts) item(a.id) {
             val active = !model.isDemo && a.id == model.activeAccountID
             ListRow(
-                a.name, subtitle = listOfNotNull(a.school ?: a.credentials.username, "SPID o CIE (beta)".takeIf { a.credentials.identity != null }).joinToString(" · "), selected = active,
+                a.name, subtitle = accountDetail(a), selected = active,
                 onClick = { if (!active) { model.switchAccount(a.id); onSwitched() } },
                 leading = { Avatar(accountInitials(a), 40.dp, color = subjectColor(accountColorID(a)), shape = "cookie9Sided") },
                 trailing = {
@@ -138,7 +149,7 @@ private fun LinksSection() {
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     val activeID = model.activeAccountID
-    if (model.isDemo || model.client == null || activeID == null) return
+    if (model.isDemo || model.client == null || activeID == null || !model.register.has(RegisterFeature.cloud)) return
     var requested by remember(activeID) { mutableStateOf(model.isCloud) }
     var links by remember(activeID) { mutableStateOf<List<BCWLink>?>(null) }
     var error by remember(activeID) { mutableStateOf<String?>(null) }
@@ -210,7 +221,7 @@ fun CloudSection(showsSignOut: Boolean = true) {
         item { ListRow("Server BCW", subtitle = BCWServer.displayName, leading = { FormIcon("server") }, onClick = { dialog = CloudDialog.server }, trailing = { ChevronRight() }) }
     }
     if (!model.isCloud) {
-        ListGroup(header = "Account BCW", footer = "Con un account BCW ritrovi i tuoi account Classeviva, le impostazioni e l'orario su ogni dispositivo e sul web. Dopo l'accesso potrai abbinare gli account di questo dispositivo.") {
+        ListGroup(header = "Account BCW", footer = "Con un account BCW ritrovi i tuoi account Classeviva, le impostazioni e l'orario su ogni dispositivo e sul web. Dopo l'accesso potrai abbinare gli account Classeviva di questo dispositivo.") {
             item { ButtonRow("Accedi con un account BCW", "cloud", { dialog = CloudDialog.login }) }
             item { ButtonRow("Crea un account BCW", "userPlus", { dialog = CloudDialog.register }) }
             serverRow()
