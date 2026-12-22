@@ -569,6 +569,7 @@ private fun DraftHeader(store: TimetableStore) {
                 "${plural(lessons, "1 lezione ricavata", "# lezioni ricavate")} da ${plural(draft.analyzedDays, "1 giorno", "# giorni")} di registro$range",
                 style = Theme.type.style(12, lineHeight = 16.sp), color = c.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp),
             )
+            draft.modelNote?.let { Text(it, style = Theme.type.style(12, lineHeight = 16.sp), color = c.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp)) }
             if (store.draftNeedsFreeAlignment) {
                 Text("Orari esatti: applicando, l'orario passa all'allineamento libero.", style = Theme.type.style(12, 600, lineHeight = 16.sp), color = c, modifier = Modifier.padding(top = 2.dp))
             }
@@ -975,7 +976,10 @@ fun RegisterTestRow(store: TimetableStore, test: AgendaEvent, unmatched: Boolean
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon("test", tint = if (hidden) Theme.scheme.onSurfaceVariant else Theme.scheme.primary, modifier = Modifier.padding(top = 2.dp))
         Column(Modifier.weight(1f)) {
-            Text(test.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(test.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f, fill = false))
+                com.bcw.classeviva.ui.components.SmartMark(test, Modifier.padding(start = 4.dp))
+            }
             Text(
                 test.notes.ifEmpty { "Verifica" }, style = Theme.type.style(14, lineHeight = 20.sp),
                 color = if (hidden) Theme.scheme.onSurfaceVariant else Theme.scheme.onSurface,

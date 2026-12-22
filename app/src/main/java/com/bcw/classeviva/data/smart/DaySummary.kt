@@ -1,11 +1,8 @@
 package com.bcw.classeviva.data.smart
 
-import com.bcw.classeviva.data.Absence
-import com.bcw.classeviva.data.AbsenceKind
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.Grade
-import com.bcw.classeviva.data.isAwaitingApproval
 import com.bcw.classeviva.data.timetable.TimeOfDay
 import com.bcw.classeviva.data.timetable.TimetableEntry
 import com.bcw.classeviva.data.timetable.matchTests
@@ -22,77 +19,94 @@ val AgendaEvent.isActiveTest: Boolean
 class DayFacts(
     val day: LocalDate,
     val now: LocalDateTime,
-    /** L'orario di quel giorno; vuoto se non c'è o se è bloccato. */
+    /** L'orario di quel giorno, solo per dire a che ora è una prova; vuoto se non c'è o se è bloccato. */
     val entries: List<TimetableEntry> = emptyList(),
-    val isHoliday: Boolean = false,
     /** Gli eventi dell'agenda di quel giorno. */
     val events: List<AgendaEvent> = emptyList(),
     val isDone: (AgendaEvent) -> Boolean = { false },
     /** Le prove dei giorni dopo, in ordine. */
     val nextTests: List<AgendaEvent> = emptyList(),
-    val absences: List<Absence> = emptyList(),
-    /** Ore di lezione firmate sul registro (giorni passati). */
-    val registeredHours: Int = 0,
     val grades: List<Grade> = emptyList(),
+    /** Come un modello racconta gli eventi che le regole non conoscono (id → frase già controllata). */
+    val phrases: Map<Long, EventPhrase> = emptyMap(),
 )
 
 /**
- * Il riassunto della giornata: due o tre frasi composte dai dati del registro e dell'orario, mai generate
- * da un modello, quindi non può dire cose che sul registro non ci sono.
+ * Il riassunto della giornata: due o tre frasi su verifiche, compiti, eventi e voti, e nient'altro (niente assenze,
+ * ritardi, numero di lezioni). Le compongono le regole; un modello può solo dire con parole sue un evento che le
+ * regole non conoscono, e solo con le parole che ci sono nell'evento (`EventPhrase.checked`).
  */
 object DaySummary {
     private const val MAX = 3
 
     fun sentences(facts: DayFacts): List<String> {
         val today = facts.now.toLocalDate()
-        return if (facts.day.isBefore(today)) past(facts) else upcoming(facts, today)
-    }
-
-    private fun upcoming(f: DayFacts, today: LocalDate): List<String> {
         val out = mutableListOf<String>()
-        school(f, today)?.let { out += it }
-        val tests = f.events.filter { it.isActiveTest }
-        val times = matchTests(tests, f.entries).matched.flatMap { (id, list) -> list.map { it.id to f.entries.first { e -> e.id == id }.start } }.toMap()
-        when (tests.size) {
-            0 -> Unit
-            1 -> {
-                val t = tests[0]
-                val topic = TestTopic.written(t.notes)?.takeIf { TestTopic.isSearchable(it) && it.length <= 60 }
-                out += "C'è ${noun(t)}${at(times[t.id])}${if (topic != null) ": $topic" else ""}."
-            }
-            else -> out += "Ci sono ${tests.size} verifiche: ${joined(tests.map { SubjectNames.inSentence(it.title) + at(times[it.id]) })}."
+        fun add(sentence: String?) {
+            if (sentence != null && out.size < MAX) out += sentence
         }
-        val homework = f.events.filter { it.kind == AgendaKind.homework }
-        if (homework.isNotEmpty()) {
-            val left = homework.filter { !f.isDone(it) }
-            out += if (left.isEmpty()) (if (homework.size == 1) "Il compito è già fatto." else "I compiti sono già tutti fatti.")
-            else "${if (left.size == 1) "Resta il compito" else "Restano ${left.size} compiti"} di ${joined(left.map { SubjectNames.inSentence(it.title) }.distinct())}."
-        }
-        val reminders = f.events.mapNotNull { it.notice }
-        if (reminders.isNotEmpty() && out.size < MAX) out += "Dalla Bacheca: ${joined(reminders.map { listOfNotNull(it.date.title.replaceFirstChar(Char::lowercase), it.date.amount).joinToString(" ") })}."
-        val event = f.events.firstOrNull { it.kind == AgendaKind.event && it.notice == null && it.smart?.change == null && it.notes.isNotEmpty() }
-        if (event != null && out.size < MAX) {
-            val text = com.bcw.classeviva.data.smart.sentences(event.notes).firstOrNull().orEmpty()
-            if (text.length in 4..70) out += "In agenda c'è anche: $text."
-        }
-        if (out.size < MAX) next(f, today, tests)?.let { out += it }
-        return out.take(MAX)
+        val isPast = facts.day.isBefore(today)
+        // Le verifiche di oggi, finita la scuola, sono già passate.
+        val isOver = isPast || (facts.day == today && facts.entries.any { !it.isBreak } && Dates.minuteOfDay(facts.now) >= facts.entries.filter { !it.isBreak }.maxOf { it.end })
+        // Il giorno si dice una volta sola, nella prima frase.
+        fun day(): String? = dayName(facts.day, today).takeIf { out.isEmpty() }
+        val tests = facts.events.filter { it.isActiveTest }
+        if (!facts.day.isAfter(today)) add(grades(facts, day()))
+        add(tests(facts, tests, day(), isOver))
+        add(events(facts, day(), isOver))
+        add(homework(facts, day(), today))
+        if (!isPast) add(next(facts, today, tests))
+        return out
     }
 
-    private fun school(f: DayFacts, today: LocalDate): String? {
-        val name = dayName(f.day, today)
-        if (f.isHoliday) return "$name è vacanza."
-        val lessons = f.entries.filter { !it.isBreak }
-        if (lessons.isEmpty()) return null
-        val start = lessons.minOf { it.start }
-        val end = lessons.maxOf { it.end }
-        val count = if (lessons.size == 1) "1 lezione" else "${lessons.size} lezioni"
-        if (f.day == today) {
-            val minute = Dates.minuteOfDay(f.now)
-            if (minute >= end) return "Per oggi le lezioni sono finite."
-            if (minute >= start) return "Oggi hai lezione fino ${at(end).trim()}."
+    /** "Domani c'è la verifica" oppure, dopo la prima frase, "C'è anche la verifica". */
+    private fun opening(day: String?, verb: String, also: Boolean = false): String =
+        if (day != null) "$day $verb" else verb.replaceFirstChar(Char::uppercaseChar) + if (also) " anche" else ""
+
+    private fun tests(f: DayFacts, tests: List<AgendaEvent>, day: String?, isOver: Boolean): String? {
+        if (tests.isEmpty()) return null
+        val times = if (isOver) emptyMap() else matchTests(tests, f.entries).matched.flatMap { (id, list) -> list.map { it.id to f.entries.first { e -> e.id == id }.start } }.toMap()
+        if (tests.size > 1) {
+            return "${opening(day, if (isOver) "c'erano" else "ci sono")} ${tests.size} verifiche: ${joined(tests.map { SubjectNames.inSentence(it.title) + at(times[it.id]) })}."
         }
-        return "$name hai $count, ${from(start)} ${at(end).trim()}."
+        val t = tests[0]
+        val topic = TestTopic.written(t.notes)?.takeIf { TestTopic.isSearchable(it) && it.length <= 60 }
+        return "${opening(day, if (isOver) "c'era" else "c'è")} ${noun(t)}${at(times[t.id])}${if (topic != null) ": $topic" else ""}."
+    }
+
+    private fun events(f: DayFacts, day: String?, isOver: Boolean): String? {
+        val told = f.events.filter { it.kind == AgendaKind.event && it.notice == null && it.smart?.change == null }.mapNotNull { e ->
+            (EventPhrase.of(e.notes) ?: f.phrases[e.id])?.of(e.subjectName)?.let { p -> p to (if (e.isFullDay || isOver) null else Dates.minuteOfDay(e.begin).takeIf { it > 0 }) }
+        }.distinctBy { it.first.text }.take(2)
+        if (told.isEmpty()) return null
+        val isPlural = told.size > 1 || told[0].first.isPlural
+        val verb = if (isOver) (if (isPlural) "c'erano" else "c'era") else if (isPlural) "ci sono" else "c'è"
+        return "${opening(day, verb, also = true)} ${joined(told.map { (p, minute) -> p.text + (if (told.size == 1) at(minute) else "") })}."
+    }
+
+    private fun homework(f: DayFacts, day: String?, today: LocalDate): String? {
+        val homework = f.events.filter { it.kind == AgendaKind.homework }
+        val left = homework.filter { !f.isDone(it) }
+        if (homework.isEmpty()) return null
+        // I compiti dimenticati settimane fa non servono più a nessuno.
+        if (f.day.isBefore(today)) return if (left.isEmpty() || !f.day.isAfter(today.minusDays(8))) null else
+            "${if (left.size == 1) "Il compito" else "I compiti"} di ${names(left)} non ${if (left.size == 1) "è segnato come fatto" else "sono segnati come fatti"}."
+        if (left.isEmpty()) return if (homework.size == 1) "Il compito${forDay(day)} è già fatto." else "I compiti${forDay(day)} sono già tutti fatti."
+        val what = if (left.size == 1) "resta il compito" else "restano ${left.size} compiti"
+        return "${if (day != null) "Per ${lower(day)} $what" else what.replaceFirstChar(Char::uppercaseChar)} di ${names(left)}."
+    }
+
+    private fun names(list: List<AgendaEvent>) = joined(list.map { SubjectNames.inSentence(it.title) }.distinct())
+    private fun forDay(day: String?) = if (day == null) "" else " per ${lower(day)}"
+    private fun lower(day: String) = day.replaceFirstChar(Char::lowercaseChar)
+
+    private fun grades(f: DayFacts, day: String?): String? {
+        val grades = f.grades.filter { !it.canceled }
+        return when (grades.size) {
+            0 -> null
+            1 -> "${opening(day, "è arrivato")} un voto: ${grades[0].displayValue} di ${SubjectNames.inSentence(grades[0].subjectName)}."
+            else -> "${opening(day, "sono arrivati")} ${grades.size} voti: ${joined(grades.take(4).map { "${it.displayValue} di ${SubjectNames.inSentence(it.subjectName)}" })}."
+        }
     }
 
     private fun next(f: DayFacts, today: LocalDate, tests: List<AgendaEvent>): String? {
@@ -107,35 +121,8 @@ object DaySummary {
         }
         val soon = next.filter { !it.day.isAfter(f.day.plusDays(7)) }
         if (soon.isEmpty()) return null
-        return if (soon.size == 1) "Poi c'è ${SubjectNames.inSentence(soon[0].title)}, ${inSentence(soon[0].day, today)}."
+        return if (soon.size == 1) "${inSentence(soon[0].day, today).replaceFirstChar(Char::uppercaseChar)} c'è ${noun(soon[0])}."
         else "Nei sette giorni dopo ci sono altre ${soon.size} verifiche."
-    }
-
-    private fun past(f: DayFacts): List<String> {
-        val today = f.now.toLocalDate()
-        val out = mutableListOf<String>()
-        val name = dayName(f.day, today)
-        val full = f.absences.firstOrNull { it.kind == AbsenceKind.absence }
-        if (full != null) out += "$name risulta un'assenza${if (!full.isJustified && !full.isAwaitingApproval) " da giustificare" else ""}."
-        else {
-            if (f.registeredHours > 0) out += "$name hai avuto ${if (f.registeredHours == 1) "1 ora" else "${f.registeredHours} ore"} di lezione."
-            f.absences.firstOrNull()?.let {
-                val what = if (it.kind == AbsenceKind.earlyExit) "un'uscita anticipata" else "un ritardo"
-                out += "Risulta $what${if (!it.isJustified && !it.isAwaitingApproval) " da giustificare" else ""}."
-            }
-        }
-        val grades = f.grades.filter { !it.canceled }
-        if (grades.isNotEmpty()) out += when (grades.size) {
-            1 -> "È arrivato un voto: ${grades[0].displayValue} di ${SubjectNames.inSentence(grades[0].subjectName)}."
-            else -> "Sono arrivati ${grades.size} voti: ${joined(grades.take(4).map { "${it.displayValue} di ${SubjectNames.inSentence(it.subjectName)}" })}."
-        }
-        val tests = f.events.filter { it.isActiveTest }
-        if (tests.isNotEmpty()) out += if (tests.size == 1) "C'era ${noun(tests[0])}." else "C'erano ${tests.size} verifiche: ${joined(tests.map { SubjectNames.inSentence(it.title) })}."
-        val left = f.events.filter { it.kind == AgendaKind.homework && !f.isDone(it) }
-        if (left.isNotEmpty() && out.size < MAX && f.day.isAfter(today.minusDays(8))) {
-            out += "${if (left.size == 1) "Il compito" else "I compiti"} di ${joined(left.map { SubjectNames.inSentence(it.title) }.distinct())} non ${if (left.size == 1) "è segnato come fatto" else "sono segnati come fatti"}."
-        }
-        return out.take(MAX)
     }
 
     // MARK: Pezzi di frase
@@ -150,7 +137,6 @@ object DaySummary {
 
     /** " alle 10:00", " all'1:00" non capita mai a scuola; mezzogiorno si dice in cifre come il resto. */
     private fun at(minute: Int?): String = if (minute == null) "" else " alle ${TimeOfDay.string(minute).removePrefix("0")}"
-    private fun from(minute: Int): String = "dalle ${TimeOfDay.string(minute).removePrefix("0")}"
 
     private fun dayName(day: LocalDate, today: LocalDate): String = when (Dates.daysBetween(today, day)) {
         0L -> "Oggi"

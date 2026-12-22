@@ -133,7 +133,10 @@ private fun HiddenRow(store: TimetableStore, item: HiddenItem, overridden: Boole
         Icon("test", tint = Theme.scheme.primary, modifier = Modifier.padding(top = 2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(Fmt.longDay(test.day), style = Theme.type.style(12, 650), color = Theme.scheme.primary)
-            Text(test.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(test.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f, fill = false))
+                com.bcw.classeviva.ui.components.SmartMark(test, Modifier.padding(start = 4.dp))
+            }
             if (test.notes.isNotEmpty()) Text(test.notes, style = Theme.type.style(14), color = Theme.scheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (test.authorName.isNotEmpty()) RowCaption(test.authorName)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -164,7 +167,7 @@ private fun RulesSheet(onDismiss: () -> Unit) {
     val tests = model.agenda.filter { it.kind == AgendaKind.test }
     val teachers = (tests.map { it.authorName }.filter { it.isNotEmpty() } + rules.teachers).distinct().sortedWith { a, b -> byName(a, b) }
     val subjects = LinkedHashMap<String, String>()
-    for (t in tests) t.subjectName?.let { subjects[normalized(it)] = it }
+    for (t in tests) t.subjectName?.let { subjects[normalized(t.registerSubject ?: it)] = it }
     for (key in rules.subjects) if (key !in subjects) subjects[key] = key.capFirst()
     val subjectList = subjects.entries.sortedWith { a, b -> byName(a.value, b.value) }
 

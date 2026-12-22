@@ -5,6 +5,7 @@ import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.AverageMode
 import com.bcw.classeviva.data.Grade
 import com.bcw.classeviva.data.GradeBook
+import com.bcw.classeviva.data.Subject
 import com.bcw.classeviva.data.timetable.TimetableEntry
 import com.bcw.classeviva.util.Dates
 import org.junit.After
@@ -75,6 +76,59 @@ class StudyToolsTest {
         assertEquals("storia dell'arte", SubjectNames.inSentence("Storia dell'arte"))
         assertEquals("TPSIT", SubjectNames.inSentence("Tecnologie e progettazione di sistemi informatici"))
         assertEquals("topografia", SubjectNames.inSentence("Topografia"))
+        assertEquals("Arte", SubjectNames.short("DISEGNO E STORIA DELL'ARTE"))
+        assertEquals("Arte", SubjectNames.short("Arte"), "Un nome già corto resta com'è")
+        assertEquals("matematica o fisica", SubjectNames.inSentence("Matematica o Fisica"))
+    }
+
+    private fun subject(id: Long, name: String, chosen: String = name) = Subject(id, chosen, id, emptyList(), registerName = name)
+
+    @Test
+    fun subjectProposals() {
+        val list = listOf(
+            subject(1, "Lingua e letteratura italiana"), subject(2, "Matematica"), subject(3, "Scienze motorie e sportive"),
+            subject(4, "Scienze naturali"), subject(5, "Scienze integrate (biologia)"), subject(6, "Disegno e storia dell'arte", "Disegno"), subject(7, "Tecniche di comunicazione e relazione"),
+        )
+        assertEquals(
+            mapOf(1L to "Italiano", 3L to "Educazione fisica", 7L to "Comunicazione"), SubjectNames.proposals(list, mapOf(7L to "Comunicazione")),
+            "Due materie non finiscono con lo stesso nome, e quelle già rinominate restano come sono",
+        )
+        assertEquals(setOf(1L, 3L), SubjectNames.proposals(list, mapOf(7L to "Matematica")).keys, "Nemmeno con quello di un'altra materia")
+    }
+
+    @Test
+    fun chosenNames() {
+        val naming = SubjectNaming(mapOf("lingua e letteratura italiana" to "Italiano"))
+        assertEquals("Italiano", naming.of("LINGUA E LETTERATURA ITALIANA"))
+        assertEquals("Storia", naming.of("Storia"))
+        val s = naming.subjects(listOf(subject(1, "Lingua e letteratura italiana"))).single()
+        assertEquals("Italiano" to "Lingua e letteratura italiana", s.name to s.registerName)
+        val e = naming.agenda(listOf(test(monday, "Lingua e letteratura italiana"), test(monday, "Storia")))
+        assertEquals(listOf("Italiano" to "Lingua e letteratura italiana", "Storia" to null), e.map { it.subjectName to it.registerSubject })
+    }
+
+    @Test
+    fun eventPhrases() {
+        val cases = mapOf(
+            "ASSEMBLEA ISTITUTO" to "un'assemblea di istituto",
+            "Assemblea d'istituto dalle ore 10" to "un'assemblea di istituto",
+            "USCITA DIDATTICA AL MUSEO EGIZIO" to "un'uscita didattica al museo egizio",
+            "Uscita didattica a Torino, ritrovo ore 7:30" to "un'uscita didattica a Torino",
+            "Incontro con la Polizia postale in Aula Magna alle 11" to "un incontro con la Polizia postale in Aula Magna",
+            "Scrutini primo quadrimestre" to "gli scrutini",
+            "Sciopero" to "uno sciopero",
+            "Prova di evacuazione" to "una prova di evacuazione",
+            "Autore in biblioteca" to null,
+        )
+        val wrong = cases.filter { (notes, expected) -> EventPhrase.of(notes)?.text != expected }.map { (notes, expected) -> "$notes → ${EventPhrase.of(notes)?.text} (atteso $expected)" }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
+        assertTrue(EventPhrase("gli scrutini").isPlural)
+        // Le parole di un modello valgono solo se ci sono anche nell'evento.
+        assertEquals("un autore in biblioteca", EventPhrase.checked("un autore in biblioteca", "AUTORE IN BIBLIOTECA")?.text)
+        assertNull(EventPhrase.checked("un incontro con un famoso scrittore", "AUTORE IN BIBLIOTECA"))
+        assertNull(EventPhrase.checked("un autore in biblioteca alle 12", "Autore in biblioteca alle 10"), "Un'ora inventata")
+        assertNull(EventPhrase.checked("0", "Autore in biblioteca"))
+        assertNull(EventPhrase.checked("Domani ci sarà un autore in biblioteca", "Autore in biblioteca"))
     }
 
     @Test
@@ -90,21 +144,37 @@ class StudyToolsTest {
             nextTests = listOf(test(monday.plusDays(3), "Storia")),
         ))
         assertEquals(listOf(
-            "Domani hai 2 lezioni, dalle 8:00 alle 11:00.",
-            "C'è la verifica di matematica alle 10:00: logaritmi.",
+            "Domani c'è la verifica di matematica alle 10:00: logaritmi.",
             "Resta il compito di latino.",
+            "Giovedì c'è la verifica di storia.",
         ), list)
+    }
+
+    /** Solo eventi, verifiche, compiti e voti, con parole di tutti i giorni. */
+    @Test
+    fun summaryOfEvents() {
+        val day = monday.plusDays(1)
+        val now = monday.atTime(16, 0)
+        fun school(notes: String) = event(AgendaKind.event, day, null, notes)
+        fun told(vararg events: AgendaEvent, phrases: Map<Long, EventPhrase> = emptyMap()) = DaySummary.sentences(DayFacts(day, now, events = events.toList(), phrases = phrases))
+        assertEquals(listOf("Domani c'è un'assemblea di istituto alle 8:00."), told(school("ASSEMBLEA ISTITUTO")))
+        assertEquals(listOf("Domani c'è un'assemblea di istituto."), told(school("ASSEMBLEA ISTITUTO").copy(isFullDay = true)))
+        assertEquals(listOf("Domani c'è la verifica di storia.", "C'è anche un'assemblea di classe alle 8:00."), told(test(day, "Storia"), school("Assemblea di classe")))
+        assertEquals(listOf("Domani c'è la correzione della verifica di storia alle 8:00."), told(event(AgendaKind.event, day, "Storia", "Correzione della verifica")))
+        val author = school("AUTORE IN BIBLIOTECA").copy(isFullDay = true)
+        assertTrue(told(author).isEmpty(), "Un evento che non si sa raccontare non si cita alla lettera")
+        assertEquals(listOf("Domani c'è un autore in biblioteca."), told(author, phrases = mapOf(author.id to EventPhrase("un autore in biblioteca"))))
+        assertEquals(listOf("Per domani resta il compito di latino."), told(event(AgendaKind.homework, day, "Lingua e cultura latina", "Versione")))
     }
 
     @Test
     fun summaryOfOtherDays() {
         val free = DaySummary.sentences(DayFacts(monday.plusDays(1), monday.atTime(16, 0), nextTests = listOf(test(monday.plusDays(3), "Storia"))))
         assertEquals(listOf("La prossima verifica è giovedì: storia."), free)
-        val over = DaySummary.sentences(DayFacts(monday, monday.atTime(16, 0), entries = listOf(TimetableEntry(start = 480, end = 540, title = "Storia"))))
-        assertEquals(listOf("Per oggi le lezioni sono finite."), over)
-        assertEquals(listOf("Domani è vacanza."), DaySummary.sentences(DayFacts(monday.plusDays(1), monday.atTime(16, 0), isHoliday = true)))
-        val past = DaySummary.sentences(DayFacts(monday.minusDays(3), monday.atTime(16, 0), registeredHours = 5, grades = listOf(grade(8.0, monday.minusDays(3), "Matematica"))))
-        assertEquals(listOf("Venerdì 8 hai avuto 5 ore di lezione.", "È arrivato un voto: 8 di matematica."), past)
+        val over = DaySummary.sentences(DayFacts(monday, monday.atTime(16, 0), entries = listOf(TimetableEntry(start = 480, end = 540, title = "Storia")), events = listOf(test(monday, "Storia"))))
+        assertEquals(listOf("Oggi c'era la verifica di storia."), over)
+        val past = DaySummary.sentences(DayFacts(monday.minusDays(3), monday.atTime(16, 0), grades = listOf(grade(8.0, monday.minusDays(3), "Matematica"))))
+        assertEquals(listOf("Venerdì 8 è arrivato un voto: 8 di matematica."), past)
         assertTrue(DaySummary.sentences(DayFacts(monday.plusDays(1), monday.atTime(16, 0))).isEmpty())
         // Una prova annullata non si annuncia.
         val cancelled = test(monday.plusDays(1), "Storia").copy(smart = SmartInfo(AgendaKind.test, monday, change = EventChange.Cancelled))

@@ -11,7 +11,7 @@ internal fun ruleText(text: String): String =
     " " + normalized(text).replace('’', '\'').replace('‘', '\'').replace('`', '\'').replace(Regex("\\s+"), " ") + " "
 
 /** Le abbreviazioni con il punto dopo cui la frase continua ("pag. 12", "verif. di storia"). */
-private val abbreviations = Regex("\\b(?:pag|pagg|pg|p|es|ess|eser|eserc|n|nn|num|cap|capp|par|verif|ver|interr|prof|prof\\.ssa|ssa|sig|dott|ecc|ed|sc|st|lab|mat|ita|ing|fil|fis|art|max|min|ca|a|c|s|rec|circ|prot|ss|v|lgs|d)$")
+private val abbreviations = Regex("\\b(?:pag|pagg|pg|pgg|p|pp|es|ess|ex|exx|eser|eserc|n|nn|num|cap|capp|par|parr|verif|ver|interr|prof|prof\\.ssa|ssa|sig|dott|ecc|ed|sc|st|lab|mat|ita|ing|fil|fis|art|max|min|ca|a|c|s|rec|circ|prot|ss|v|lgs|d)$")
 
 /** Le frasi di un testo com'è scritto: divise dagli a capo, dai punti e dai punti e virgola. */
 internal fun sentences(text: String): List<String> {

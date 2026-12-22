@@ -1402,7 +1402,7 @@ private fun TimetablePreviewPage(draft: TimetableDraft, onDraft: (TimetableDraft
     }
     StepPage(
         "Ecco la tua settimana",
-        "${plural(lessons, "1 lezione ricavata", "# lezioni ricavate")} da ${plural(draft.analyzedDays, "1 giorno", "# giorni")} di registro. Controlla che torni: potrai cambiarla quando vuoi nella scheda Orario.",
+        "${plural(lessons, "1 lezione ricavata", "# lezioni ricavate")} da ${plural(draft.analyzedDays, "1 giorno", "# giorni")} di registro. ${draft.modelNote?.let { "$it " }.orEmpty()}Controlla che torni: potrai cambiarla quando vuoi nella scheda Orario.",
         actions = {
             NextButton("Applica l'orario") {
                 if (store.isEmpty) apply(true)

@@ -51,6 +51,13 @@ class SmartUiTest : AppUiHarness() {
         val exam = example(4)
         assertEquals(AgendaKind.test, exam.kind)
         assertEquals("Matematica", exam.subjectName)
+        // Al posto del testo sotto l'evento c'è solo l'icona accanto al titolo.
+        val correction = example(1)
+        openDay(correction.day)
+        scrollTo(correction.notes)
+        waitFor("icona") { rule.onAllNodesWithContentDescription("Riconosciuto da BCW", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        check(rule.onAllNodesWithText("Riconosciuto da BCW", substring = true).fetchSemanticsNodes().isEmpty()) { "C'è ancora il testo sotto l'evento" }
+        shot("smart-00-mark")
         // La correzione non è una verifica.
         assertEquals(AgendaKind.event, example(1).kind)
         // La verifica spostata è nel giorno nuovo.
@@ -152,6 +159,11 @@ class SmartUiTest : AppUiHarness() {
         startDemo()
         waitFor("materie") { model.subjects.isNotEmpty() }
         shot("study-01-dashboard")
+        check(rule.onAllNodesWithText("Piano di studio").fetchSemanticsNodes().isEmpty()) { "Il piano di studio è solo in Tu" }
+        rule.runOnUiThread { model.preferences.set("smartSummary", false) }
+        settle(800)
+        shot("study-01b-no-summary")
+        rule.runOnUiThread { model.preferences.set("smartSummary", true) }
         val exam = example(4)
         openDay(exam.day)
         scrollTo("Cosa studiare")
@@ -238,6 +250,8 @@ class SmartUiTest : AppUiHarness() {
             prompts += prompt
             return when {
                 prompt.startsWith("Leggi gli avvisi") -> Regex("^(\\d+)\\. (.*)$", RegexOption.MULTILINE).findAll(prompt).joinToString("\n") { "${it.groupValues[1]} ${if ("Orale" in it.value) "V" else "E"}" }
+                // La materia che a quell'ora c'è stata più volte.
+                prompt.startsWith("Queste sono le lezioni") -> Regex("^ora (\\d+): (.*)$", RegexOption.MULTILINE).findAll(prompt).joinToString("\n") { "${it.groupValues[1]} ${it.groupValues[2].split(" ").groupingBy { l -> l }.eachCount().maxByOrNull { e -> e.value }!!.key}" }
                 prompt.startsWith("Uno studente cerca") -> "termodinamica, macchine termiche, calore"
                 else -> "0"
             }
@@ -263,10 +277,12 @@ class SmartUiTest : AppUiHarness() {
         rule.runOnUiThread { model.smart.testGenerator = local; model.smart.refresh() }
         waitFor("risposta del modello") { example(5).smart?.source == SmartSource.model }
         assertEquals(AgendaKind.test, example(5).kind)
+        // Dopo l'agenda tocca alle frasi del riassunto e agli argomenti delle prove.
+        settle(1500)
         val asked = local.prompts.size
         rule.runOnUiThread { model.smart.refresh() }
-        settle(800)
-        assertEquals(asked, local.prompts.size, "Ciò che è già stato letto non si chiede di nuovo")
+        settle(1500)
+        assertEquals(asked, local.prompts.size, "Ciò che è già stato letto non si chiede di nuovo: ${local.prompts.drop(asked)}")
 
         fun type(text: String) {
             rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement(text)
@@ -301,6 +317,77 @@ class SmartUiTest : AppUiHarness() {
         rule.runOnUiThread { model.smart.testGenerator = null; model.smart.deleteCloud() }
     }
 
+    /** Tu › Materie e docenti: i nomi corti proposti, quelli scritti a mano e dove si vedono. */
+    @Test
+    fun subjectNames() {
+        startDemo()
+        waitFor("materie") { model.subjects.isNotEmpty() && model.grades.isNotEmpty() }
+        fun lesson(title: String) = com.bcw.classeviva.data.timetable.TimetableEntry(weekday = 1, start = 480, end = 540, title = title, subjectId = 102)
+        rule.runOnUiThread { model.timetable.applyEntries(listOf(lesson("Lingua e cultura latina"), lesson("Il mio latino").copy(weekday = 2)), com.bcw.classeviva.data.timetable.GenerationSettings(), true) }
+        click("Tu")
+        scrollTo("Materie e docenti")
+        click("Materie e docenti")
+        waitForText("Nomi più corti")
+        shot("names-01-card")
+        dark(true)
+        shot("names-01b-card-dark")
+        dark(false)
+        click("Vedi i nomi")
+        waitForText("Nomi delle materie")
+        shot("names-02-sheet")
+        // Il campo di "Fisica" con il nome di un'altra materia: non si salva.
+        val fields = { rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()) }
+        fields()[3].performTextReplacement("Latino")
+        settle(500)
+        waitForText("Un'altra materia si chiama già così.")
+        shot("names-03-duplicate")
+        click("Salva")
+        check(model.preferences.subjectNames.names.isEmpty()) { "Ha salvato due materie con lo stesso nome" }
+        fields()[3].performTextReplacement("Fisica Rossi")
+        settle(500)
+        click("Salva")
+        settle(1500)
+        assertEquals(listOf("Italiano", "Latino", "Matematica", "Fisica Rossi", "Inglese"), model.subjects.sortedBy { it.order }.take(5).map { it.name })
+        check(rule.onAllNodesWithText("Nomi più corti").fetchSemanticsNodes().isEmpty()) { "La proposta resta dopo averla accettata" }
+        shot("names-04-renamed")
+        assertEquals("Latino", model.grades.first { it.subjectId == 102L }.subjectName)
+        assertEquals("Lingua e cultura latina", model.subjects.first { it.id == 102L }.registerName)
+        assertEquals(listOf("Latino", "Il mio latino"), model.timetable.timetable.entries.map { it.title }, "Cambia il nome della materia, non uno scritto a mano")
+        // Dalla pagina di una materia: solo il suo nome.
+        click("Fisica Rossi")
+        clickDescription("Rinomina la materia")
+        waitForText("Sul registro: Fisica")
+        shot("names-05-single")
+        clickDescription("Torna al nome del registro")
+        click("Salva")
+        settle(1500)
+        assertEquals("Fisica", model.subjects.first { it.id == 104L }.name)
+        waitForText("Fisica")
+    }
+
+    /** L'orario ricavato dal modello che scrive, con i nomi corti; senza risposta decide l'algoritmo. */
+    @Test
+    fun modelTimetable() {
+        startDemo()
+        waitFor("materie") { model.subjects.isNotEmpty() && model.lastUpdated != null }
+        val fake = FakeGenerator(false)
+        rule.runOnUiThread { model.smart.testGenerator = fake }
+        click("Orario")
+        clickDescription("Aggiungi o modifica")
+        click("Genera dalle lezioni")
+        waitForText("Come ricavarlo")
+        scrollTo("Ricavalo con il modello")
+        shot("generator-01-model")
+        scrollTo("Crea l'anteprima")
+        click("Crea l'anteprima")
+        waitFor("bozza del modello") { rule.onAllNodesWithText("L'ha ricavato il modello", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("generator-02-draft")
+        check(fake.prompts.count { it.startsWith("Queste sono le lezioni") } in 5..6) { "Una domanda per ogni giorno di scuola" }
+        val titles = model.timetable.draft!!.entries.map { it.title }.toSet()
+        check("Latino" in titles && titles.none { it.startsWith("Lingua") || it.startsWith("Scienze motorie") }) { titles.toString() }
+        rule.runOnUiThread { model.smart.testGenerator = null }
+    }
+
     @Test
     fun engineSettings() {
         startDemo()
@@ -325,6 +412,7 @@ class SmartUiTest : AppUiHarness() {
         assertEquals(EngineKind.cloud, model.smart.effective)
         waitForText("Il tuo servizio")
         shot("engine-14-cloud")
+        check(rule.onAllNodesWithText("Rivedi cosa esce dal telefono").fetchSemanticsNodes().isEmpty()) { "Il consenso c'è già" }
         dark(true)
         shot("engine-15-cloud-dark")
         check(rule.onAllNodesWithText("chiave-segreta", substring = true).fetchSemanticsNodes().isEmpty())

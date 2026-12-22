@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bcw.classeviva.data.smart.EventCorrection
+import com.bcw.classeviva.data.smart.SubjectNaming
 import com.bcw.classeviva.util.parseJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -107,6 +108,13 @@ class Preferences(private val store: SharedPreferences) {
             // tipo, giorno o "com'è sul registro"). Si sincronizzano; web e iOS per ora le conservano e basta.
             "smartEvents" to JsonPrimitive(true),
             "eventCorrections" to JsonObject(emptyMap()),
+            // Nomi scelti per le materie in Tu › Materie e docenti (nome del registro → nome). Si sincronizzano.
+            "subjectNames" to JsonObject(emptyMap()),
+            // Solo su questo dispositivo: la proposta dei nomi corti già vista, e come si ricava l'orario
+            // (con il modello che scrive, se c'è, e con i nomi corti).
+            "subjectProposalsHidden" to JsonPrimitive(false),
+            "timetableUsesModel" to JsonPrimitive(true),
+            "timetableShortNames" to JsonPrimitive(true),
             // Riassunto della giornata, "Cosa studiare" con il piano di studio, e previsione della media.
             "smartSummary" to JsonPrimitive(true),
             "smartStudy" to JsonPrimitive(true),
@@ -324,6 +332,23 @@ class Preferences(private val store: SharedPreferences) {
     /** Le scadenze e gli appuntamenti nelle circolari aperte (4.2). */
     val smartNotices: Boolean get() = bool("smartNotices")
 
+    private var namesCache: Pair<JsonElement?, SubjectNaming>? = null
+
+    /** I nomi scelti dall'utente per le materie (nome del registro, normalizzato → nome). */
+    val subjectNames: SubjectNaming
+        get() {
+            val raw = values["subjectNames"]
+            namesCache?.takeIf { it.first === raw }?.let { return it.second }
+            val names = (raw as? JsonObject)?.mapNotNull { (key, value) -> (value as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.let { key to it.content } }
+            return SubjectNaming(names?.toMap() ?: emptyMap()).also { namesCache = raw to it }
+        }
+
+    /** La proposta dei nomi corti delle materie è già stata accettata o chiusa. */
+    val subjectProposalsHidden: Boolean get() = bool("subjectProposalsHidden")
+    val timetableUsesModel: Boolean get() = bool("timetableUsesModel")
+    val timetableShortNames: Boolean get() = bool("timetableShortNames")
+    fun setSubjectNames(names: Map<String, String>) = set("subjectNames", JsonObject(names.mapValues { JsonPrimitive(it.value) }))
+
     /** I giorni della settimana (1 = lunedì) in cui il piano di studio non mette niente, se può. */
     val studyDaysOff: Set<Int>
         get() = (values["studyDaysOff"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.toIntOrNull() }?.filter { it in 1..7 }?.toSet() ?: emptySet()
@@ -366,6 +391,7 @@ class Preferences(private val store: SharedPreferences) {
                     kind = AgendaKind.entries.firstOrNull { it.name == text("kind") },
                     day = text("day")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() },
                     asIs = (o["asIs"] as? JsonPrimitive)?.booleanOrNull == true,
+                    subjectId = (o["subject"] as? JsonPrimitive)?.longOrNull,
                 )
                 if (correction.isEmpty) null else id to correction
             }?.toMap() ?: emptyMap()
@@ -382,6 +408,7 @@ class Preferences(private val store: SharedPreferences) {
             correction.kind?.let { put("kind", JsonPrimitive(it.name)) }
             correction.day?.let { put("day", JsonPrimitive(it.toString())) }
             if (correction.asIs) put("asIs", JsonPrimitive(true))
+            correction.subjectId?.let { put("subject", JsonPrimitive(it)) }
         })
         // Le più vecchie riguardano eventi passati da mesi.
         while (current.size > MAX_CORRECTIONS) current.remove(current.keys.first())

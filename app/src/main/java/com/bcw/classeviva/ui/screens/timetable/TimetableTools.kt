@@ -394,7 +394,27 @@ fun GenerationFields(g: GenerationSettings, onChange: (GenerationSettings) -> Un
             })
         }
     }
+    GenerationChoices()
     TimetableBreaksGroup(g.breaks, suggestedStart = g.firstHourStart + g.hourLength * 3 - 10) { onChange(g.copy(breaks = it)) }
+}
+
+/** Chi ricava l'orario (il modello, quando ce n'è uno che scrive) e come si chiamano le materie. */
+@Composable
+private fun GenerationChoices() {
+    val model = LocalModel.current
+    val p = model.preferences
+    val canWrite = model.smart.canWrite
+    ListGroup(
+        header = "Come ricavarlo",
+        footer = when {
+            canWrite && p.timetableUsesModel -> "Il modello guarda ora per ora quali materie si ripetono e salta supplenze e scambi. Sceglie solo tra le materie che a quell'ora ci sono state davvero."
+            canWrite -> "BCW tiene le materie che si ripetono alla stessa ora e ignora le supplenze isolate."
+            else -> "BCW tiene le materie che si ripetono alla stessa ora e ignora le supplenze isolate. Può farlo anche un modello che scrive: Gemini Nano o un tuo servizio, in Impostazioni › Funzioni intelligenti."
+        },
+    ) {
+        if (canWrite) item("model") { ToggleRow("Ricavalo con il modello", p.timetableUsesModel, { p.set("timetableUsesModel", it) }, icon = "sparkles") }
+        item("names") { ToggleRow("Nomi corti delle materie", p.timetableShortNames, { p.set("timetableShortNames", it) }, icon = "textStyle", subtitle = "Solo nell'orario, per esempio Italiano o Arte") }
+    }
 }
 
 /**
@@ -442,23 +462,29 @@ fun TimetableBreaksGroup(breaks: List<BreakRule>, suggestedStart: Int, onChange:
 /**
  * Scarica le lezioni registrate e ne ricava una bozza dell'orario, sempre con gli orari esatti
  * delle ore indicate (se non stanno nell'allineamento automatico, applicandola l'orario passa a
- * quello libero). Usata dal foglio e dall'introduzione.
+ * quello libero). Con un modello che scrive le ore le decide lui (`TimetableEvidence`); i nomi lunghi delle materie si
+ * accorciano (`SubjectNames`). Usata dal foglio e dall'introduzione.
  */
 suspend fun makeTimetableDraft(model: AppModel, settings: GenerationSettings): TimetableDraft {
     val (from, to) = generationRange(settings)
-    val lessons = try {
+    val registered = try {
         model.fetchLessons(from, to)
     } catch (e: Exception) {
         throw IllegalStateException("Non riesco a scaricare le lezioni: ${e.message}")
     }
-    val result = generateEntries(lessons, settings)
+    val preferences = model.preferences
+    val names = if (preferences.timetableShortNames) model.shortSubjectNames(registered) else emptyMap()
+    val lessons = if (names.isEmpty()) registered else registered.map { l -> names[l.subjectId]?.let { l.copy(subjectName = it) } ?: l }
+    val usesModel = preferences.timetableUsesModel && model.smart.canWrite && lessons.isNotEmpty()
+    val choices = if (usesModel) model.smart.timetable(lessons) else emptyMap()
+    val result = generateEntries(lessons, settings, choices = choices)
     if (result.entries.isEmpty()) {
         throw IllegalStateException(
             if (lessons.isNotEmpty()) "Le lezioni registrate sono troppo poche o troppo irregolari per ricavare un orario. Prova a esaminare un periodo più lungo."
             else "Non ci sono lezioni registrate nel periodo scelto. Riprova più avanti o esamina un periodo più lungo.",
         )
     }
-    return TimetableDraft(result.entries, settings, result.analyzedDays, from, to)
+    return TimetableDraft(result.entries, settings, result.analyzedDays, from, to, byModel = if (usesModel) choices.isNotEmpty() else null)
 }
 
 @Composable
@@ -494,7 +520,7 @@ fun GeneratorSheet(onDismiss: () -> Unit) {
                 if (generating) LoadingIndicator(Modifier.size(24.dp), color = LocalContentColor.current) else Icon("wand", size = 20.dp)
                 Text("Crea l'anteprima", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
             }
-            ListFooter("BCW guarda in quale ora si è svolta ogni materia, settimana per settimana, e tiene quelle che si ripetono, ignorando supplenze isolate. Vedrai l'anteprima prima di applicarla.")
+            ListFooter("Vedrai l'anteprima prima di applicarla.")
         }
     }
 }

@@ -339,7 +339,13 @@ fun SubjectDetailScreen(subjectId: Long) {
     if (teachers.isEmpty()) teachers = list.mapNotNull { it.teacherName }.distinct().sortedWith { a, b -> byName(a, b) }
     val values = list.filter { it.countsTowardAverage }.mapNotNull { it.value }
 
-    PageScaffold(title = name, onRefresh = { model.loadGrades() }, gap = 20.dp) {
+    val subject = model.subjects.firstOrNull { it.id == subjectId }
+    var renames by remember { mutableStateOf(false) }
+    if (renames && subject != null) SubjectNamesSheet(listOf(subject)) { renames = false }
+    PageScaffold(
+        title = name, onRefresh = { model.loadGrades() }, gap = 20.dp,
+        actions = { if (subject != null) IconButton(onClick = { renames = true }) { Icon("edit", contentDescription = "Rinomina la materia") } },
+    ) {
         block("hero") {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AverageRing(GradeBook.average(list, book.weighted), 156.dp, 12.dp)

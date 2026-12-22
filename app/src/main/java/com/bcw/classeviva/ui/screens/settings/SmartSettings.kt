@@ -15,7 +15,7 @@ internal fun LazyListScope.smartPane() {
         val model = LocalModel.current
         val ui = LocalUi.current
         val p = model.preferences
-        ListGroup(header = "Agenda", footer = "BCW legge il testo degli eventi e li mostra per quello che sono, con una piccola etichetta: verifiche segnate come eventi, correzioni segnate come verifiche, prove spostate o annullate. Sul registro non cambia nulla. Per correggere un evento tienilo premuto.") {
+        ListGroup(header = "Agenda", footer = "BCW legge il testo degli eventi e li mostra per quello che sono, con una piccola icona accanto al titolo. Sul registro non cambia nulla. Per correggerne uno tienilo premuto.") {
             item("events") { ToggleRow("Riconosci verifiche e compiti", p.smartEvents, { p.set("smartEvents", it); model.rescheduleReminders() }, icon = "test") }
             val count = p.eventCorrections.size
             if (count > 0) item("corrections") {
@@ -41,9 +41,10 @@ internal fun LazyListScope.smartPane() {
         }
     }
     block("day") {
-        val p = LocalModel.current.preferences
-        ListGroup(header = "Studio", footer = "Il riassunto è composto dai dati del registro, non da un modello. \"Cosa studiare\" raccoglie lezioni, compiti e materiale dall'ultima verifica della materia; il piano distribuisce lo studio nei giorni prima. La previsione è un calcolo sui voti recenti.") {
-            item("summary") { ToggleRow("Riassunto della giornata", p.smartSummary, { p.set("smartSummary", it) }, icon = "sparkles") }
+        val model = LocalModel.current
+        val p = model.preferences
+        ListGroup(header = "Studio", footer = "Il riassunto racconta verifiche, compiti, eventi e voti del giorno. \"Cosa studiare\" raccoglie lezioni e materiale dall'ultima verifica della materia; il piano, in Tu, distribuisce lo studio nei giorni prima.") {
+            item("summary") { ToggleRow("Riassunto della giornata", p.smartSummary, { p.set("smartSummary", it); model.smart.refresh() }, icon = "sparkles") }
             item("study") { ToggleRow("Cosa studiare e piano di studio", p.smartStudy, { p.set("smartStudy", it) }, icon = "target") }
             item("forecast") { ToggleRow("Previsione della media", p.smartForecast, { p.set("smartForecast", it) }, icon = "trendingUp") }
         }

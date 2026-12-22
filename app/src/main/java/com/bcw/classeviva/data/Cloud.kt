@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bcw.classeviva.data.smart.SubjectNames
 import com.bcw.classeviva.util.parseJson
 import com.bcw.classeviva.util.str
 import kotlinx.coroutines.CoroutineScope
@@ -232,7 +233,7 @@ enum class SyncCategory(val title: String, val subtitle: String, val icon: Strin
 val SYNCED_PREFERENCES = listOf(
     "averageMode", "weightedAverage", "targetAverage", "dashboardMode", "dashboardModeDesktop", "hideCompletedHomework", "showUpcomingDays",
     "completedHomework", "collapsedSections", "timetableMode", "timetableShowsTests", "timetableShowsNowCard",
-    "titleAbbreviation", "showsTimetableTab", "plusAvatarStyle", "absenceLimits", "smartEvents", "eventCorrections",
+    "titleAbbreviation", "showsTimetableTab", "plusAvatarStyle", "absenceLimits", "smartEvents", "eventCorrections", "subjectNames",
     "smartSummary", "smartStudy", "smartForecast", "smartSearch", "smartNotices", "studyDaysOff", "studyLog",
     "appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText",
 )
@@ -268,6 +269,7 @@ private val validators: Map<String, (JsonElement) -> Boolean> = mapOf(
     "studyDaysOff" to { v -> v is JsonArray && v.size <= 7 && v.all { (it as? JsonPrimitive)?.longOrNull in 1L..7L } },
     "studyLog" to { v -> v is JsonObject && v.size <= 1000 && v.values.all { it is JsonArray } },
     "eventCorrections" to { v -> v is JsonObject && v.size <= 1000 && v.values.all { it is JsonObject } },
+    "subjectNames" to { v -> v is JsonObject && v.size <= 200 && v.values.all { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.length in 1..SubjectNames.MAX_LENGTH } },
     "titleAbbreviation" to oneOf("automatic", "always", "never"),
     "appearance" to oneOf("system", "light", "dark"),
     "accentColor" to { v -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.matches(Regex("^#[0-9a-fA-F]{6}$")) == true },

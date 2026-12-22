@@ -48,7 +48,26 @@ class EventReaderTest {
         "Studiare cap. 3 e 4\nVerifica scritta alla terza ora", "Portare la calcolatrice. Verifica", "Verifica di disegno: portare squadra e compasso",
         "Verifica: ripassare tutto il programma", "Recupero verifica di matematica per gli assenti", "Ricordo la verifica di domani, capitoli 1-3".replace("di domani, ", ""),
         "Verifica (recupero assenti)", "Verifica formativa sulle disequazioni",
+        "Tema", "Tema di italiano", "TEMA ARGOMENTATIVO", "Tema su Manzoni", "Compito", "Compito matematica", "Compito sulle disequazioni", "Prova sui verbi irregolari",
+        "Verifica pag. 30-45 ed esercizi", "Interrogazione da pag 20 a pag 30",
     )
+
+    /** Pagine ed esercizi, comunque siano scritti, sono un compito: le prime due un modello le leggeva come verifiche. */
+    @Test
+    fun `pagine ed esercizi sono compiti`() {
+        check(
+            AgendaKind.homework,
+            "Geometria Pag 155 ex 15,16", "Grammatica: subordinate temporali, causali e finali es. 37 p. 645 ess. 42, 43 e 49 pp. 651-653",
+            "Studiare da pag 141 a pag 146\nPag 158 ex 34,37,43,44,47,55", "Esercizi in preparazione alla verifica: dal 24 al 28, 37, dal 44 al 48, 51",
+            "Algebra es 12-15", "Storia cap. 5 e 6", "Unità 3 pagine 40-42", "Letteratura pp.120-125", "Analisi logica: eserc. n. 4 e 5", "Versione n. 12", "Per casa la scheda sui volumi",
+            "Correzione della verifica. Per casa es. 5 pag. 90", "Tema da consegnare pag. 12", "Compito sul libro pag. 30", "Compito pag. 23 n. 4", "Ripasso cap. 3", "Argomenti da studiare: pag. 30",
+        )
+        // Anche se BCW non sa di che materia sono.
+        check(AgendaKind.homework, "Pag 155 ex 15,16", "Es. 37 e 38 p. 645", subject = false)
+        // Una lezione raccontata, un'aula o una classe non sono compiti.
+        check(AgendaKind.event, "Spiegazione cap. 5, pag. 90-95", "Correzione esercizi pag. 30", "Lezione in aula 12", "Assemblea con la ex 5C", "Uscita didattica, ritrovo ore 8 al binario 3")
+        checkAsks("Orale da pag. 20 a pag. 30")
+    }
 
     @Test
     fun `eventi che nominano una verifica senza esserlo`() = check(

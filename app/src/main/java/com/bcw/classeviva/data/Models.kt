@@ -1,5 +1,6 @@
 package com.bcw.classeviva.data
 
+import com.bcw.classeviva.data.smart.SubjectNames
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.StableID
@@ -66,7 +67,8 @@ fun parseCardResponse(c: JsonElement): Card? {
 
 // MARK: - Materie, periodi, calendario
 
-data class Subject(val id: Long, val name: String, val order: Long, val teachers: List<String>)
+/** `name` è quello scelto dall'utente, se l'ha cambiato (`SubjectNaming`); `registerName` quello del registro. */
+data class Subject(val id: Long, val name: String, val order: Long, val teachers: List<String>, val registerName: String = name)
 
 fun parseSubject(c: JsonObject) = Subject(
     id = c.int("id") ?: 0, name = c.str("description").sentenceCased(), order = c.int("order") ?: 0,
@@ -165,10 +167,12 @@ data class AgendaEvent(
     val smart: com.bcw.classeviva.data.smart.SmartInfo? = null,
     /** Un promemoria preso da una circolare della Bacheca: non è un evento del registro. */
     val notice: com.bcw.classeviva.data.smart.NoticeReminder? = null,
+    /** Il nome della materia sul registro, se l'utente l'ha cambiato (`SubjectNaming`). */
+    val registerSubject: String? = null,
 ) {
     val day: LocalDate get() = begin.toLocalDate()
     val isFromHomeworkModule: Boolean get() = code == HOMEWORK_MODULE_CODE
-    val title: String get() = subjectName ?: authorName.ifEmpty { "Evento" }
+    val title: String get() = subjectName ?: smart?.subjectOptions?.takeIf { it.isNotEmpty() }?.let { SubjectNames.either(it) } ?: authorName.ifEmpty { "Evento" }
     val timeDescription: String
         get() = when {
             isFullDay -> "Tutto il giorno"

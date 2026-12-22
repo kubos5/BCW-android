@@ -8,6 +8,9 @@ import com.bcw.classeviva.data.smart.engine.CloudModel
 import com.bcw.classeviva.data.smart.engine.CloudSettings
 import com.bcw.classeviva.data.smart.engine.SmartPrompts
 import com.bcw.classeviva.data.smart.engine.Vectors
+import com.bcw.classeviva.data.timetable.GenerationSettings
+import com.bcw.classeviva.data.timetable.TimetableEvidence
+import com.bcw.classeviva.data.timetable.generateEntries
 import com.bcw.classeviva.util.str
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -34,6 +37,44 @@ class SmartEngineTest {
         assertEquals(listOf("fotosintesi", "clorofilla", "cloroplasti"), SmartPrompts.readRelated("fotosintesi, clorofilla, Cloroplasti, piante", "come mangiano le piante"))
         assertTrue("Una frase non è una parola da cercare", SmartPrompts.readRelated("Ecco le parole che potrebbero comparire nei testi giusti", "piante").isEmpty())
         assertEquals("Mai più di 10", 10, SmartPrompts.readRelated((1..30).joinToString { "parola${'a' + it % 26}${'a' + it / 26}" }, "x").size)
+    }
+
+    @Test
+    fun eventPhrases() {
+        val notes = listOf("AUTORE IN BIBLIOTECA", "Raccolta alimentare Caritas", "Conteggio ore")
+        assertEquals(mapOf(0 to "un autore in biblioteca", 1 to "", 2 to ""), SmartPrompts.readPhrases("1. un autore in biblioteca\n2 una festa di carnevale\n3 0", notes))
+        assertTrue("Tutti gli avvisi, numerati", SmartPrompts.phrases(notes).endsWith("1. AUTORE IN BIBLIOTECA\n2. Raccolta alimentare Caritas\n3. Conteggio ore"))
+    }
+
+    @Test
+    fun shortNames() {
+        val names = listOf("Tecniche di comunicazione e relazione", "Laboratorio di tecnologie musicali", "Teoria, analisi e composizione", "Esecuzione e interpretazione")
+        assertEquals(mapOf(0 to "Comunicazione", 1 to "Tecnologie musicali"), SmartPrompts.readSubjectNames("Ecco i nomi:\n1. comunicazione\n2. **Tecnologie musicali**\n3 Musica\n4 Musica", names))
+        assertTrue("Un nome più lungo non serve", SmartPrompts.readSubjectNames("4 Esecuzione e interpretazione musicale", names).isEmpty())
+    }
+
+    private fun lesson(week: Int, hour: Int, subject: Pair<Long, String>, day: Int = 0) = com.bcw.classeviva.data.Lesson(
+        nextId++, monday.minusWeeks(week.toLong()).plusDays(day.toLong()), "LSF0", hour, 1.0, null, "Rossi Giorgio", subject.first, subject.second, "Lezione", "",
+    )
+
+    /** L'orario con il modello: una lettera per ora, solo tra le materie che a quell'ora ci sono state. */
+    @Test
+    fun timetable() {
+        val math = 1L to "Matematica"
+        val history = 2L to "Storia"
+        val science = 3L to "Scienze"
+        // Prima ora sempre matematica; alla seconda da due settimane scienze al posto di storia; alla terza una supplenza sola.
+        val lessons = (1..6).flatMap { listOf(lesson(it, 1, math), lesson(it, 2, if (it <= 2) science else history)) } + lesson(3, 3, history)
+        val evidence = TimetableEvidence(lessons, monday)
+        val prompt = evidence.prompt(1)
+        assertTrue(prompt, "A = Matematica\nB = Storia\nC = Scienze" in prompt && "ora 1: A A A A A A\nora 2: B B B B C C\nora 3: - - - B - -" in prompt)
+        assertFalse("I docenti non servono", "Rossi" in prompt)
+        val settings = GenerationSettings(480, 60, 6)
+        fun titles(answer: String) = generateEntries(lessons, settings, monday, evidence.choices(1, answer)).entries.map { it.start to it.title }
+        assertEquals(listOf(480 to "Matematica", 540 to "Scienze"), titles("1 A\n2 C\n3 -"))
+        val rules = generateEntries(lessons, settings, monday).entries.map { it.start to it.title }
+        assertEquals("Una materia di tutte le settimane non sparisce, e una mai vista a quell'ora non compare", rules, titles("1 -\n2 A\n3 A"))
+        assertEquals("Una risposta a parole non vale", rules, titles("Il lunedì c'è matematica alla prima ora."))
     }
 
     @Test
@@ -101,8 +142,11 @@ class SmartEngineTest {
         val corrected = SmartContext(monday, subjects, corrections = mapOf(doubt.id to EventCorrection(kind = AgendaKind.event)))
         assertTrue("Ciò che ha deciso l'utente non si chiede", SmartAgenda.uncertain(listOf(doubt), corrected).isEmpty())
         // La risposta del modello vale finché l'utente non dice altro.
-        val read = SmartAgenda.read(listOf(doubt, terse), SmartContext(monday, subjects, guesses = mapOf(doubt.id to AgendaKind.test, terse.id to AgendaKind.test)))
-        assertTrue(read.all { it.kind == AgendaKind.test && it.smart!!.source == SmartSource.model && it.smart!!.question == null })
+        val read = SmartAgenda.read(listOf(doubt, terse), SmartContext(monday, subjects, guesses = mapOf(doubt.id to AgendaKind.test, terse.id to AgendaKind.homework)))
+        assertEquals(listOf(AgendaKind.test, AgendaKind.homework), read.map { it.kind })
+        assertTrue(read.all { it.smart!!.source == SmartSource.model && it.smart!!.question == null })
+        // Dove il testo non parla di una prova, il modello non può inventarla.
+        assertEquals(AgendaKind.event, SmartAgenda.read(listOf(terse), SmartContext(monday, subjects, guesses = mapOf(terse.id to AgendaKind.test)))[0].kind)
     }
 
     private fun grade(id: Long, value: Double, notes: String? = null) = Grade(

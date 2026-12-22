@@ -2,6 +2,7 @@ package com.bcw.classeviva.data.smart
 
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
+import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.Subject
 import com.bcw.classeviva.data.timetable.TimetableEntry
 import com.bcw.classeviva.data.timetable.Weekday
@@ -43,6 +44,8 @@ data class SmartInfo(
     val source: SmartSource = SmartSource.rules,
     /** La materia non c'è sul registro: BCW l'ha ricavata dal testo o dal docente. */
     val subjectInferred: Boolean = false,
+    /** Il docente ha più materie e non si capisce quale: si mostrano queste al posto del suo nome. */
+    val subjectOptions: List<Subject> = emptyList(),
     val hours: LessonHours? = null,
     val change: EventChange? = null,
     val question: SmartQuestion? = null,
@@ -54,8 +57,10 @@ data class EventCorrection(
     val day: LocalDate? = null,
     /** Com'è sul registro, senza nessuna interpretazione. */
     val asIs: Boolean = false,
+    /** La materia, quando il docente ne ha più di una. */
+    val subjectId: Long? = null,
 ) {
-    val isEmpty: Boolean get() = kind == null && day == null && !asIs
+    val isEmpty: Boolean get() = kind == null && day == null && subjectId == null && !asIs
 }
 
 /** Tutto ciò che serve per leggere l'agenda. */
@@ -68,6 +73,8 @@ class SmartContext(
     val corrections: Map<Long, EventCorrection> = emptyMap(),
     /** Il parere del modello sugli eventi su cui le regole non sono sicure. */
     val guesses: Map<Long, AgendaKind> = emptyMap(),
+    /** Le lezioni già lette, per capire di che materia parla un docente che ne ha più di una. */
+    val lessons: () -> List<Lesson> = { emptyList() },
 )
 
 /**
@@ -80,12 +87,13 @@ object SmartAgenda {
     fun read(events: List<AgendaEvent>, context: SmartContext): List<AgendaEvent> {
         if (events.isEmpty()) return events
         val subjects = schoolSubjects(context.subjects)
+        val evidence = SubjectEvidence(events, context)
         val readings = HashMap<Long, TextReading>()
         val list = events.map { event ->
             if (context.corrections[event.id]?.asIs == true) return@map event.copy(smart = SmartInfo(event.kind, event.day, SmartSource.user))
             val reading = EventReader.read(event.notes, event.code, event.day)
             readings[event.id] = reading
-            readKind(event, reading, subjects, context)
+            readKind(event, reading, subjects, context, evidence)
         }.toMutableList()
         applyChanges(list, readings, context)
         for (i in list.indices) list[i] = finish(list[i], readings[list[i].id], list, context)
@@ -105,10 +113,11 @@ object SmartAgenda {
      */
     fun uncertain(events: List<AgendaEvent>, context: SmartContext): List<Pair<AgendaEvent, Boolean>> {
         val subjects = schoolSubjects(context.subjects)
+        val evidence = SubjectEvidence(events, context)
         return events.mapNotNull { event ->
             if (context.corrections[event.id]?.let { it.asIs || it.kind != null } == true) return@mapNotNull null
             val reading = EventReader.read(event.notes, event.code, event.day)
-            val hasSubject = event.subjectName != null || subjects.byTeacher(event.authorName).isNotEmpty()
+            val hasSubject = event.subjectName != null || subjects.byTeacher(event.authorName).ifEmpty { evidence.taughtBy(event.authorName) }.isNotEmpty()
             val verdict = EventReader.verdict(reading, event.code, event.kind, hasSubject)
             when {
                 verdict.question -> event to true
@@ -120,16 +129,18 @@ object SmartAgenda {
 
     // MARK: Tipo e materia
 
-    private fun readKind(event: AgendaEvent, reading: TextReading, subjects: SchoolSubjects, context: SmartContext): AgendaEvent {
-        val inferred = if (event.subjectName == null && event.subjectId == null) inferSubject(event, subjects, context) else null
-        val hasSubject = event.subjectName != null || inferred != null || subjects.byTeacher(event.authorName).isNotEmpty()
+    private fun readKind(event: AgendaEvent, reading: TextReading, subjects: SchoolSubjects, context: SmartContext, evidence: SubjectEvidence): AgendaEvent {
+        val options = if (event.subjectName == null && event.subjectId == null) inferSubject(event, subjects, context, evidence) else emptyList()
+        val inferred = context.corrections[event.id]?.subjectId?.let { id -> context.subjects.firstOrNull { it.id == id } } ?: options.singleOrNull()
+        val hasSubject = event.subjectName != null || inferred != null || options.isNotEmpty()
         val verdict = EventReader.verdict(reading, event.code, event.kind, hasSubject)
         val correction = context.corrections[event.id]
         var kind = verdict.kind
         var question: SmartQuestion? = if (verdict.question) SmartQuestion.IsTest else null
         var source = SmartSource.rules
         val guess = context.guesses[event.id]
-        if (guess != null && (verdict.question || (kind == AgendaKind.event && reading.finding == TestFinding.none && reading.change == null))) {
+        // Una verifica deve essere scritta: dove il testo non ne parla il modello può solo riconoscere un compito.
+        if (guess != null && (verdict.question || (guess == AgendaKind.homework && kind == AgendaKind.event && reading.finding == TestFinding.none && reading.change == null))) {
             kind = guess
             question = null
             source = SmartSource.model
@@ -140,53 +151,102 @@ object SmartAgenda {
             source = SmartSource.user
         }
         // La materia serve solo a compiti e verifiche: un'assemblea resta con il nome del docente.
-        val subject = inferred.takeIf { kind != AgendaKind.event || reading.change != null }
+        val named = kind != AgendaKind.event || reading.change != null
+        val subject = inferred.takeIf { named }
+        val unclear = if (named && inferred == null) options else emptyList()
         val hours = reading.hours.takeIf { kind == AgendaKind.test }
-        if (kind == event.kind && subject == null && hours == null && question == null && source == SmartSource.rules) return event
+        if (kind == event.kind && subject == null && unclear.isEmpty() && hours == null && question == null && source == SmartSource.rules) return event
         return event.copy(
             kind = kind,
-            subjectId = event.subjectId ?: subject?.id, subjectName = event.subjectName ?: subject?.name,
-            smart = SmartInfo(event.kind, event.day, source, subject != null, hours, question = question),
+            subjectId = event.subjectId ?: subject?.id, subjectName = event.subjectName ?: subject?.registerName,
+            smart = SmartInfo(event.kind, event.day, source, subject != null, unclear, hours, question = question),
         )
     }
 
-    /** La materia di un evento che sul registro non ce l'ha: dal testo, dal docente o dalla lezione di quell'ora. */
-    private fun inferSubject(event: AgendaEvent, subjects: SchoolSubjects, context: SmartContext): Subject? {
+    /**
+     * La materia di un evento che sul registro non ce l'ha: dal testo, dal docente, dalla lezione di quell'ora o dagli
+     * argomenti che la classe ha già fatto. Più di una se non si capisce quale; vuoto se non si sa nulla.
+     */
+    private fun inferSubject(event: AgendaEvent, subjects: SchoolSubjects, context: SmartContext, evidence: SubjectEvidence): List<Subject> {
         val mentions = clauses(event.notes).flatMap { subjects.mentions(it) }
-        val taught = subjects.byTeacher(event.authorName)
-        fun narrowed(options: List<Subject>): Subject? {
-            options.singleOrNull()?.let { return it }
-            if (options.isEmpty()) return null
+        val all = subjects.byTeacher(event.authorName).ifEmpty { evidence.taughtBy(event.authorName) }
+        fun narrowed(options: List<Subject>): List<Subject> {
+            if (options.size < 2) return options
             // Un docente con più materie: quella che ha in orario quel giorno (o a quell'ora).
             val lessons = context.entries(event.day).filter { !it.isBreak }
             val there = options.filter { s -> lessons.any { matches(it, s) } }
-            there.singleOrNull()?.let { return it }
+            if (there.size == 1) return there
             val minute = event.begin.hour * 60 + event.begin.minute
-            if (event.isFullDay || minute == 0) return null
-            return there.filter { s -> lessons.any { it.start <= minute && minute < it.end && matches(it, s) } }.singleOrNull()
+            if (!event.isFullDay && minute != 0) there.filter { s -> lessons.any { it.start <= minute && minute < it.end && matches(it, s) } }.takeIf { it.size == 1 }?.let { return it }
+            val left = there.ifEmpty { options }
+            return evidence.closest(event, left)?.let(::listOf) ?: left
         }
         // "Verifica di storia": lo dice il testo, anche se la scrive un altro docente.
         for (mention in mentions) if (mention.direct) {
-            val options = mention.subjects.filter { it in taught }.ifEmpty { mention.subjects }
-            narrowed(options)?.let { return it }
+            val options = mention.subjects.filter { it in all }.ifEmpty { mention.subjects }
+            narrowed(options).takeIf { it.size == 1 }?.let { return it }
         }
-        if (taught.size == 1) return taught[0]
-        if (taught.isNotEmpty()) {
-            val named = mentions.flatMap { it.subjects }.filter { it in taught }.distinct()
-            return named.singleOrNull() ?: narrowed(taught)
+        if (all.isNotEmpty()) {
+            mentions.flatMap { it.subjects }.filter { it in all }.distinct().singleOrNull()?.let { return listOf(it) }
+            return narrowed(subjects.own(all))
         }
-        mentions.flatMap { it.subjects }.distinct().singleOrNull()?.let { return it }
+        mentions.flatMap { it.subjects }.distinct().singleOrNull()?.let { return listOf(it) }
         // Senza le materie del registro, il docente può essere scritto nell'orario.
         val author = normalized(event.authorName)
-        if (author.isEmpty()) return null
+        if (author.isEmpty()) return emptyList()
         val lessons = context.entries(event.day).filter { !it.isBreak && normalized(it.teacher) == author }
-        val entry = lessons.distinctBy { it.matchKey }.singleOrNull() ?: return null
-        return context.subjects.firstOrNull { it.id == entry.subjectId } ?: subjects.named(entry.title)
+        val entry = lessons.distinctBy { it.matchKey }.singleOrNull() ?: return emptyList()
+        return listOfNotNull(context.subjects.firstOrNull { it.id == entry.subjectId } ?: subjects.named(entry.title))
     }
+
+    /** Ciò che agenda e lezioni dicono già di docenti e materie. Si prepara solo se serve. */
+    private class SubjectEvidence(private val events: List<AgendaEvent>, private val context: SmartContext) {
+        private val byId by lazy { context.subjects.associateBy { it.id } }
+        private val lessons by lazy { context.lessons().filter { it.subjectId in byId } }
+
+        private val teachers by lazy {
+            val seen = HashMap<Set<String>, HashMap<Long, Int>>()
+            fun note(author: String, id: Long?) {
+                if (id in byId && author.isNotBlank()) seen.getOrPut(words(author).toSet()) { HashMap() }.merge(id!!, 1, Int::plus)
+            }
+            for (e in events) note(e.authorName, e.subjectId)
+            // Chi sostituisce un collega firma con la materia del collega: una volta sola non basta.
+            for (l in lessons) if (!l.type.contains("supplenza", ignoreCase = true)) note(l.authorName, l.subjectId)
+            seen.mapValues { (_, counts) -> counts.filterValues { it >= 2 }.keys.mapNotNull { byId[it] } }
+        }
+        /** Le materie con cui un docente ha già firmato, se il registro non lo elenca tra quelli delle materie. */
+        fun taughtBy(author: String): List<Subject> = teachers[words(author).toSet()].orEmpty()
+
+        private val vocabulary = HashMap<Long, Set<String>>()
+        private fun words(subject: Subject): Set<String> = vocabulary.getOrPut(subject.id) {
+            buildSet {
+                for (e in events) if (e.subjectId == subject.id) addAll(topicStems(e.notes))
+                for (l in lessons) if (l.subjectId == subject.id) addAll(topicStems(l.topic))
+            }
+        }
+        /** La materia in cui si è già parlato di ciò che dice l'evento, se è una sola ("subordinate temporali": italiano, non latino). */
+        fun closest(event: AgendaEvent, options: List<Subject>): Subject? {
+            val stems = topicStems(event.notes)
+            if (stems.isEmpty()) return null
+            val scores = options.map { s -> s to stems.count { it in words(s) } }.sortedByDescending { it.second }
+            return scores[0].first.takeIf { scores[0].second > 0 && scores[0].second >= 2 * scores[1].second }
+        }
+    }
+
+    /** Le radici delle parole che dicono di cosa si parla: "pagina", "esercizi" e "studiare" ci sono in tutte le materie. */
+    private fun topicStems(text: String): Set<String> = topicWords(text).map(::stem).filterTo(HashSet()) { it.length >= 4 && it !in commonStems }
+
+    private val commonStems: Set<String> = (
+        "pagina pagine esercizio esercizi numero numeri capitolo paragrafo paragrafi scheda schede libro testo quaderno appunti fotocopia compito compiti casa classe studiare studio leggere lettura " +
+            "svolgere svolto fare fatto finire completare terminare ripassare ripasso rivedere imparare tradurre scrivere rispondere domande domanda preparare preparazione portare consegnare consegna verifica verifiche interrogazione " +
+            "interrogazioni prova prove test scritta scritto orale recupero simulazione correzione spiegazione introduzione lezione lezioni teoria esempio esempi unita modulo argomento argomenti programma prima seconda terza primo secondo " +
+            "terzo ultimo ultima nuovo nuova parte generale oggi domani settimana prossima prossimo lunedi martedi mercoledi giovedi venerdi sabato domenica gennaio febbraio marzo aprile maggio giugno settembre ottobre novembre dicembre " +
+            "attivita laboratorio esercitazione analisi conclusione continuazione inizio approfondimento gruppo gruppi alunni studenti assenti video materiale classroom solo tutti anche dopo durante quanto fino questo questa sono"
+        ).split(' ').map(::stem).toSet()
 
     private fun matches(entry: TimetableEntry, subject: Subject): Boolean =
         if (entry.subjectId != null) entry.subjectId == subject.id
-        else normalized(subject.name).let { it == entry.matchKey || (entry.matchKey.length >= 4 && it.contains(entry.matchKey)) }
+        else listOf(subject.registerName, subject.name).any { name -> normalized(name).let { it == entry.matchKey || (entry.matchKey.length >= 4 && it.contains(entry.matchKey)) } }
 
     // MARK: Spostamenti
 

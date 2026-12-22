@@ -93,36 +93,6 @@ fun heavyText(period: HeavyPeriod): Pair<String, String> {
     return "$whenText hai ${period.tests.size} verifiche" to "${DaySummary.joined(days).replaceFirstChar(Char::uppercaseChar)}."
 }
 
-/** Nella Dashboard: cosa studiare oggi, da spuntare, e l'avviso delle settimane pesanti. */
-@Composable
-fun StudyPlanCard() {
-    val model = LocalModel.current
-    val nav = LocalNavigator.current
-    val plan = model.studyPlan
-    val today = plan.on(Dates.today())
-    val next = plan.sessions.firstOrNull { !it.isDone && it.day.isAfter(Dates.today()) }
-    val subtitle = when {
-        today.any { !it.isDone } -> "Oggi"
-        today.isNotEmpty() -> "Per oggi hai finito"
-        next != null -> "Si comincia ${DaySummary.inSentence(next.day, Dates.today())} con ${SubjectNames.inSentence(next.test.title)}"
-        else -> "Sei in pari"
-    }
-    ListGroup {
-        item("header") {
-            ListRow("Piano di studio", subtitle = subtitle, onClick = { nav.push(Page.StudyPlan) },
-                leading = { Shaped("cookie7Sided", Theme.scheme.primaryContainer, 40.dp) { Icon("target", size = 20.dp, tint = Theme.scheme.onPrimaryContainer) } },
-                trailing = { ChevronRight() })
-        }
-        for (s in today) item("${s.test.id}") { StudySessionRow(s) }
-        plan.heavy.firstOrNull()?.let { heavy ->
-            item("heavy") {
-                val (title, text) = heavyText(heavy)
-                ListRow(title, subtitle = text, onClick = { nav.push(Page.StudyPlan) }, leading = { FormIcon("alertTriangle", Theme.colors.fair.color) })
-            }
-        }
-    }
-}
-
 /** Una sessione di studio: il cerchio la segna come fatta, la riga apre "Cosa studiare". */
 @Composable
 fun StudySessionRow(session: StudySession) {

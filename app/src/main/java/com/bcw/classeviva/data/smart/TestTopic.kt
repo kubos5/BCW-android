@@ -1,30 +1,5 @@
 package com.bcw.classeviva.data.smart
 
-import com.bcw.classeviva.util.normalized
-
-/** I nomi delle materie come si dicono a voce: "Inglese", non "Lingua e cultura straniera (inglese)". */
-object SubjectNames {
-    private val rules: List<Pair<Regex, String>> = listOf(
-        "italian.*(?:latin)" to "Italiano e latino", "storia e geografia|geostoria" to "Geostoria",
-        "italian|lettere" to "Italiano", "latin" to "Latino", "grec" to "Greco", "ingles|english" to "Inglese", "frances" to "Francese",
-        "tedesc" to "Tedesco", "spagnol" to "Spagnolo", "cines" to "Cinese", "russ" to "Russo",
-        "disegno.*arte" to "Disegno e arte", "arte" to "Storia dell'arte", "motori|educazione fisica|sportiv" to "Educazione fisica",
-        "scienze umane" to "Scienze umane", "scienze della terra" to "Scienze della terra", "scienze (?:naturali|integrate)" to "Scienze",
-        "matematic" to "Matematica", "progettazione di sistemi|tpsit" to "TPSIT", "gestione (?:del )?progett" to "GPOI",
-        "sistemi e reti" to "Sistemi e reti", "religion" to "Religione", "educazione civica" to "Educazione civica",
-        "economia aziendale" to "Economia aziendale", "diritto.*economia" to "Diritto ed economia",
-    ).map { (pattern, name) -> Regex("\\b(?:$pattern)") to name }
-
-    fun short(name: String): String {
-        val n = normalized(name)
-        rules.firstOrNull { it.first.containsMatchIn(n) }?.let { return it.second }
-        return name.substringBefore('(').trim().ifEmpty { name }
-    }
-
-    /** Il nome dentro a una frase: "la verifica di storia", ma "la verifica di TPSIT". */
-    fun inSentence(name: String): String = short(name).let { if (it.length > 1 && it[1].isUpperCase()) it else it.replaceFirstChar(Char::lowercaseChar) }
-}
-
 /** L'argomento di una prova o di una lezione, tolto tutto ciò che non serve per studiarlo. */
 object TestTopic {
     private val options = setOf(RegexOption.IGNORE_CASE)

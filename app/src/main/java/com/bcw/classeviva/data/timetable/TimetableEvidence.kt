@@ -1,0 +1,73 @@
+package com.bcw.classeviva.data.timetable
+
+import com.bcw.classeviva.data.Lesson
+import com.bcw.classeviva.data.smart.engine.SmartPrompts
+import com.bcw.classeviva.util.Dates
+import java.time.LocalDate
+import kotlin.math.pow
+
+/**
+ * Le lezioni registrate messe in modo che un modello possa ricavarne l'orario: per ogni giorno della settimana e ora, la
+ * materia di ogni settimana. Il modello risponde con una lettera e può scegliere solo tra le materie che a quell'ora ci
+ * sono state davvero; dove non risponde, o dice il contrario di ciò che si vede quasi ogni settimana, decide
+ * l'algoritmo (`generateEntries`).
+ */
+class TimetableEvidence(lessons: List<Lesson>, today: LocalDate = Dates.today()) {
+    private class Slot(val weeks: List<Set<String>>, /** Quanto pesa ogni materia, da 0 a 1; le settimane recenti contano di più. */ val share: Map<String, Double>)
+
+    private val names = HashMap<String, String>()
+    private val slots: Map<Int, Map<Int, Slot>>
+
+    init {
+        val byDay = lessons.filter { it.hour > 0 }.groupBy { it.date }.toSortedMap()
+        slots = byDay.keys.groupBy { Weekday.of(it) }.toSortedMap().mapValues { (_, all) ->
+            val days = all.takeLast(MAX_WEEKS)
+            val taught = days.map { day ->
+                val hours = HashMap<Int, MutableSet<String>>()
+                for (l in byDay.getValue(day)) {
+                    names[lessonKey(l)] = l.subjectName
+                    for (h in l.hour until l.hour + maxOf(1L, Math.round(l.duration)).toInt()) hours.getOrPut(h) { LinkedHashSet() } += lessonKey(l)
+                }
+                hours
+            }
+            val weights = days.map { 0.5.pow(maxOf(0L, Dates.daysBetween(it, today)) / 7.0 / 4.0) }
+            taught.flatMap { it.keys }.toSortedSet().associateWith { hour ->
+                val weeks = taught.map { it[hour].orEmpty() }
+                Slot(weeks, weeks.flatten().distinct().associateWith { key -> weeks.indices.filter { key in weeks[it] }.sumOf { weights[it] } / weights.sum() })
+            }
+        }
+    }
+
+    val weekdays: List<Int> get() = slots.keys.toList()
+
+    /** Le lettere delle materie di un giorno, in ordine di comparsa. */
+    private fun letters(weekday: Int): List<String> = slots.getValue(weekday).values.flatMap { it.weeks.flatten() }.distinct().take(26)
+
+    fun prompt(weekday: Int): String {
+        val keys = letters(weekday)
+        val hours = slots.getValue(weekday).map { (hour, slot) ->
+            hour to slot.weeks.joinToString(" ") { week -> week.mapNotNull { k -> keys.indexOf(k).takeIf { it >= 0 }?.let { 'A' + it } }.joinToString("+").ifEmpty { "-" } }
+        }
+        return SmartPrompts.timetable(Weekday.lower(weekday), keys.mapIndexed { i, k -> 'A' + i to names.getValue(k) }, hours)
+    }
+
+    /** Le ore decise dalla risposta, per `generateEntries`. */
+    fun choices(weekday: Int, answer: String): Map<Pair<Int, Int>, List<String>> {
+        val keys = letters(weekday)
+        return SmartPrompts.readTimetable(answer).mapNotNull { (hour, picked) ->
+            val slot = slots.getValue(weekday)[hour] ?: return@mapNotNull null
+            val chosen = picked.map { keys.getOrNull(it - 'A') ?: return@mapNotNull null }
+            val best = slot.share.values.max()
+            val isPlausible = if (chosen.isEmpty()) best < SURE else chosen.all { (slot.share[it] ?: 0.0) >= if (best >= SURE) best / 2 else RARE }
+            if (isPlausible) (weekday to hour) to chosen else null
+        }.toMap()
+    }
+
+    private companion object {
+        const val MAX_WEEKS = 10
+        /** Una materia che c'è quasi ogni settimana: un modello non può toglierla. */
+        const val SURE = 0.75
+        /** Vista una volta tanto tempo fa: una supplenza. */
+        const val RARE = 0.15
+    }
+}

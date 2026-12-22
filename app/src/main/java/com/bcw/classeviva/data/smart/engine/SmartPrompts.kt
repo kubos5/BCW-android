@@ -1,15 +1,17 @@
 package com.bcw.classeviva.data.smart.engine
 
 import com.bcw.classeviva.data.AgendaKind
+import com.bcw.classeviva.data.smart.EventPhrase
 import com.bcw.classeviva.data.smart.NoticeAction
 import com.bcw.classeviva.data.smart.stopWords
 import com.bcw.classeviva.data.smart.topicWords
 import com.bcw.classeviva.data.smart.words
 
 /**
- * Le domande per i modelli che scrivono e come si leggono le risposte. Le risposte sono sempre lettere, numeri
- * o parole singole: ciò che non è nel formato chiesto si butta via, così un modello non può inventare testi, voti
- * o date che poi BCW mostra.
+ * Le domande per i modelli che scrivono e come si leggono le risposte. Le risposte sono lettere, numeri o parole
+ * singole: ciò che non è nel formato chiesto si butta via, così un modello non può inventare voti o date che poi BCW
+ * mostra. Le due che diventano testo si controllano: come si dice un evento (`EventPhrase.checked`, solo parole che ci
+ * sono già) e i nomi delle materie, che valgono solo dopo che l'utente li ha visti.
  */
 object SmartPrompts {
     /** Quanti avvisi stanno in una domanda. */
@@ -21,8 +23,8 @@ object SmartPrompts {
 
     fun classify(notes: List<String>): String =
         "Leggi gli avvisi di un registro scolastico italiano e scrivi per ognuno una lettera:\n" +
-            "V se quel giorno c'è una verifica, un'interrogazione o un'altra prova valutata;\n" +
-            "C se è un compito da fare a casa;\n" +
+            "V solo se il testo dice chiaramente che quel giorno c'è una verifica, un'interrogazione, un tema o un'altra prova valutata;\n" +
+            "C se è un compito o qualcosa da studiare a casa (pagine, esercizi, argomenti), anche in preparazione a una verifica;\n" +
             "E per tutto il resto (uscite, riunioni, correzioni di verifiche, prove rinviate, moduli, cose da portare).\n" +
             "Rispondi solo con una riga per avviso, numero e lettera, per esempio \"1 V\". Non spiegare.\n\n" + numbered(notes)
 
@@ -71,6 +73,50 @@ object SmartPrompts {
             .filter { t -> t.length in 4..40 && t.count { it == ' ' } <= 2 && t !in asked && t.split(' ').any { it !in stopWords } }
             .distinct().take(10).toList()
     }
+
+    /** Una risposta per riga: "1 testo". */
+    private val textLine = Regex("^\\W*(\\d{1,2})\\s*[.):–-]*\\s+(.+)$", RegexOption.MULTILINE)
+    private fun readLines(answer: String, count: Int): Map<Int, String> =
+        textLine.findAll(answer).map { it.groupValues[1].toInt() - 1 to it.groupValues[2].trim() }.filter { it.first in 0 until count }.groupBy({ it.first }, { it.second })
+            .filterValues { it.size == 1 }.mapValues { it.value[0] }
+
+    fun phrases(notes: List<String>): String =
+        "Questi sono avvisi del registro di una scuola italiana. Per ognuno completa la frase \"Domani c'è …\": scrivi solo la parte che manca, con l'articolo, in minuscolo, al massimo 8 parole.\n" +
+            "Usa solo ciò che c'è scritto nell'avviso, senza aggiungere niente. Scrivi 0 se non si capisce che cosa succede.\n" +
+            "Per esempio \"INCONTRO ESPERTO BULLISMO\" diventa \"un incontro con un esperto sul bullismo\".\n" +
+            "Rispondi con una riga per avviso, numero e testo. Non spiegare.\n\n" + numbered(notes)
+
+    /** Le frasi, per posizione, solo se non dicono niente in più dell'avviso; "" se il modello non sa che dire. */
+    fun readPhrases(answer: String, notes: List<String>): Map<Int, String> =
+        readLines(answer, notes.size).mapValues { (i, text) -> EventPhrase.checked(text, notes[i])?.text.orEmpty() }
+
+    fun subjectNames(names: List<String>): String =
+        "Queste sono le materie di una scuola superiore italiana, con i nomi lunghi del registro. Scrivi per ognuna il nome breve che userebbe uno studente: una o due parole, o la sigla se tutti la chiamano così.\n" +
+            "Per esempio \"Lingua e letteratura italiana\" diventa \"Italiano\" e \"Disegno e storia dell'arte\" diventa \"Arte\".\n" +
+            "Rispondi con una riga per materia, numero e nome. Non spiegare.\n\n" + numbered(names)
+
+    /** I nomi, per posizione: più corti di quelli del registro, di poche parole e senza doppioni. */
+    fun readSubjectNames(answer: String, names: List<String>): Map<Int, String> {
+        val found = readLines(answer, names.size).mapValues { (_, t) -> t.trim(' ', '"', '«', '»', '.', '*').replaceFirstChar(Char::uppercaseChar) }
+            .filter { (i, t) -> t.length in 2..24 && t.length < names[i].length && words(t).size in 1..3 && t.all { it.isLetter() || it == ' ' || it == '\'' || it == '’' || it == '.' } }
+        val times = found.values.groupingBy { it.lowercase() }.eachCount()
+        return found.filterValues { times[it.lowercase()] == 1 }
+    }
+
+    /** Un giorno della settimana per volta: vedi `TimetableEvidence`. */
+    fun timetable(weekday: String, subjects: List<Pair<Char, String>>, hours: List<Pair<Int, String>>): String =
+        "Queste sono le lezioni che una classe italiana ha avuto di $weekday nelle ultime settimane, ora per ora, dalla più vecchia alla più recente. Ogni lettera è una materia, \"-\" vuol dire nessuna lezione:\n" +
+            subjects.joinToString("\n") { "${it.first} = ${clean(it.second)}" } + "\n\n" + hours.joinToString("\n") { "ora ${it.first}: ${it.second}" } +
+            "\n\nScrivi l'orario di $weekday che vale adesso: per ogni ora la materia che si ripete. Ignora supplenze e scambi capitati una volta. Se da qualche settimana la materia è cambiata vale quella nuova. " +
+            "Scrivi due lettere solo se le due materie ci sono insieme quasi sempre, \"-\" se di solito a quell'ora non c'è lezione.\n" +
+            "Rispondi solo con una riga per ora, numero e lettera, per esempio \"1 A\". Non spiegare."
+
+    private val hourLine = Regex("^\\W*(?:ora )?(\\d{1,2})\\W+([A-Z](?:[ ,+/&]*[A-Z])?|-)\\s*$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
+
+    /** Le lettere per ora; vuoto = nessuna lezione. Un'ora con due risposte non vale. */
+    fun readTimetable(answer: String): Map<Int, List<Char>> =
+        hourLine.findAll(answer.replace('–', '-')).map { m -> m.groupValues[1].toInt() to m.groupValues[2].uppercase().filter { it in 'A'..'Z' }.toList().distinct() }
+            .groupBy({ it.first }, { it.second }).filterValues { it.size == 1 }.mapValues { it.value[0] }
 
     fun similar(topic: String, subject: String, past: List<String>): String =
         "La prossima verifica di $subject è su: ${clean(topic)}.\nQuesti sono gli argomenti delle prove già fatte:\n" + numbered(past) +

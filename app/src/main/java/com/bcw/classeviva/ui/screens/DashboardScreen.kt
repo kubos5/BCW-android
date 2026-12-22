@@ -320,10 +320,6 @@ private fun DashboardContent() {
                 }
             }
         }
-        // Il piano riguarda oggi: si vede dove si apre la Dashboard (domani) e su oggi, non sfogliando gli altri giorni.
-        if (prefs.smartStudy && (Dates.isToday(day) || Dates.isTomorrow(day)) && !model.studyPlan.isEmpty) {
-            block("study") { com.bcw.classeviva.ui.components.StudyPlanCard() }
-        }
         if (prefs.showUpcomingDays && mode == DashboardMode.list) {
             block("upcoming") {
                 UpcomingDays(day, collapsedDays, { collapsedDays = it }, expanded, { expanded = it }, onSelect = ::select)

@@ -30,6 +30,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.ArchiveModel
 import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.NoteCategory
+import com.bcw.classeviva.data.smart.SubjectNames
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.GradeFormat
@@ -657,10 +659,28 @@ fun SubjectsScreen() {
     val nav = LocalNavigator.current
     val sorted = model.subjects.sortedBy { it.order }
     val summaries = model.gradeBook.subjects()
-    PageScaffold(title = "Materie", onRefresh = { model.loadGrades() }) {
+    // I nomi proposti: subito quelli delle regole, poi anche quelli del modello, se c'è.
+    val hidden = model.preferences.subjectProposalsHidden
+    var proposals by remember(sorted, hidden) { mutableStateOf(if (hidden) emptyMap() else SubjectNames.proposals(sorted)) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(sorted, hidden, model.smart.canWrite) {
+        if (hidden || !model.smart.canWrite) return@LaunchedEffect
+        val found = model.shortSubjectNames()
+        // Se la card compare solo adesso la pagina resta in cima, senza nasconderla sotto la barra.
+        if (proposals.isEmpty() && !listState.canScrollBackward) listState.requestScrollToItem(0)
+        proposals = found
+    }
+    var renaming by remember { mutableStateOf<Map<Long, String>?>(null) }
+    PageScaffold(
+        title = "Materie", onRefresh = { model.loadGrades() }, listState = listState,
+        actions = { if (sorted.isNotEmpty()) IconButton(onClick = { renaming = emptyMap() }) { Icon("edit", contentDescription = "Rinomina le materie") } },
+    ) {
         if (sorted.isEmpty()) {
             block("empty") { EmptyState("Nessuna materia", "library") }
             return@PageScaffold
+        }
+        if (proposals.isNotEmpty()) block("names") {
+            SubjectNamesCard(sorted.mapNotNull { s -> proposals[s.id]?.let { s to it } }, onHide = { model.preferences.set("subjectProposalsHidden", true) }) { renaming = proposals }
         }
         block("list") {
             ListGroup {
@@ -676,6 +696,7 @@ fun SubjectsScreen() {
             }
         }
     }
+    renaming?.let { SubjectNamesSheet(sorted, it) { renaming = null } }
 }
 
 // MARK: - Libri di testo
@@ -706,7 +727,7 @@ fun SchoolbooksScreen() {
                                         Text(b.title, style = Theme.type.style(16, 600), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f))
                                         b.price?.takeIf { it > 0 }?.let { Text(GradeFormat.euro(it), style = Theme.type.numeral(14, 550), color = Theme.scheme.onSurfaceVariant) }
                                     }
-                                    Text(listOfNotNull(b.subject, b.volume).joinToString(" · "), style = Theme.type.style(13), color = Theme.scheme.primary)
+                                    Text(listOfNotNull(model.preferences.subjectNames.of(b.subject), b.volume).joinToString(" · "), style = Theme.type.style(13), color = Theme.scheme.primary)
                                     val by = listOfNotNull(b.author, b.publisher).joinToString(" · ")
                                     if (by.isNotEmpty()) Text(by, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

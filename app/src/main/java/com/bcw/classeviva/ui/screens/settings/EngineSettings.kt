@@ -55,7 +55,7 @@ internal fun LazyListScope.engineBlocks() {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
             ListGroup(
                 header = "Motore",
-                footer = if (unlocked) "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano e cerca anche per significato. La scelta vale solo per questo telefono."
+                footer = if (unlocked) "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano e cerca per significato; se sa scrivere accorcia i nomi delle materie e ricava l'orario. La scelta vale solo per questo telefono."
                 else "Le regole sono gratis e fanno già tutto da sole. I modelli, che leggono gli avvisi scritti in modo strano e cercano anche per significato, si sbloccano con BCW+.",
             ) {
                 for (kind in EngineKind.entries) item(kind.name) {
@@ -178,10 +178,13 @@ private fun CloudEngine() {
     val scope = rememberCoroutineScope()
     var edits by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
+    var asksConsent by remember { mutableStateOf(false) }
     ListGroup(
         header = "Il tuo servizio",
         footer = smart.lastError ?: "BCW parla direttamente con ${smart.cloud.host}: valgono le sue condizioni, la sua età minima e i suoi prezzi. La chiave resta cifrata su questo telefono.",
     ) {
+        // Il consenso di una versione che mandava meno cose non basta più: finché non lo rivedi lavorano le regole.
+        if (!smart.hasConsent) item("consent") { ButtonRow("Rivedi cosa esce dal telefono", "info", { asksConsent = true }, subtitle = "È cambiato: fino ad allora lavorano le regole") }
         item("edit") { ListRow("Indirizzo, modello e chiave", subtitle = "${smart.cloud.host} · ${smart.cloud.model}", leading = { FormIcon("key") }, onClick = { edits = true }) }
         item("test") {
             ButtonRow(if (testing) "Provo il servizio…" else "Prova il servizio", "send", {
@@ -194,6 +197,7 @@ private fun CloudEngine() {
         item("delete") { ButtonRow("Elimina la chiave", "trash", { smart.deleteCloud(); ui.toast("Chiave eliminata.") }, destructive = true) }
     }
     if (edits) CloudSetup(edits = true) { edits = false }
+    if (asksConsent) CloudSetup(edits = false) { asksConsent = false }
 }
 
 /** Prima i dati del servizio, poi il consenso: cosa gli arriva e cosa no. */
@@ -235,7 +239,7 @@ private fun CloudSetup(edits: Boolean, onDismiss: () -> Unit) {
         title = { Text("Mandare i testi a ${smart.cloud.host}?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Escono dal telefono i testi degli avvisi dell'agenda che le regole non capiscono, il titolo e le frasi con una data delle comunicazioni che apri (anche degli allegati), gli argomenti delle prove e, quando lo chiedi tu, le parole che cerchi. A volte contengono nomi di persone.", style = Theme.type.style(14))
+                Text("Escono dal telefono i testi degli avvisi dell'agenda che le regole non capiscono, il titolo e le frasi con una data delle comunicazioni che apri (anche degli allegati), gli argomenti delle prove, i nomi delle materie e, quando lo chiedi tu, le parole che cerchi e in quali ore si è svolta ogni materia. A volte contengono nomi di persone.", style = Theme.type.style(14))
                 Text("Non escono mai i voti, i file interi e le credenziali di Classeviva.", style = Theme.type.style(14))
                 Text("Quello che il servizio fa dei testi dipende dalle sue condizioni: leggile, soprattutto se è gratuito, e controlla l'età minima.", style = Theme.type.style(14))
             }

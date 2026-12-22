@@ -2,11 +2,11 @@ package com.bcw.classeviva.data
 
 import android.content.SharedPreferences
 import com.bcw.classeviva.data.smart.EventChange
+import com.bcw.classeviva.data.smart.SubjectNames
 import com.bcw.classeviva.data.smart.elided
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.parseJson
-import com.bcw.classeviva.util.sentenceCased
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDateTime
@@ -50,10 +50,10 @@ object News {
 
     fun items(model: AppModel, kind: NewsKind): List<Item> = when (kind) {
         NewsKind.grades -> model.grades.filter { !it.canceled }.map { g ->
-            val subject = g.subjectName.sentenceCased()
+            val subject = g.subjectName
             Item(
                 g.id.toString(), "$subject: ${g.displayValue}", listOfNotNull(g.componentName, g.notes).filter { it.isNotBlank() }.joinToString(" · "),
-                privateTitle = "Nuovo voto di ${subject.lowercase(Dates.italian)}", privateSummary = subject,
+                privateTitle = "Nuovo voto di ${SubjectNames.inSentence(subject)}", privateSummary = subject,
             )
         }
         NewsKind.notices -> model.notices.map { Item(it.id.toString(), it.title, it.category, privateTitle = "Nuova comunicazione") }
@@ -79,12 +79,12 @@ object News {
                 (e.smart?.change as? EventChange.Notice)?.let { c ->
                     val what = if (c.cancelled) "annullata" else c.to?.let { "spostata al ${Fmt.shortDay(it)}".elided() } ?: "rinviata"
                     return@map Item(
-                        e.id.toString(), "Verifica di ${e.title.lowercase(Dates.italian)} $what", e.notes,
+                        e.id.toString(), "Verifica di ${SubjectNames.inSentence(e.title)} $what", e.notes,
                         privateTitle = if (c.cancelled) "Verifica annullata" else "Verifica spostata", privateSummary = Fmt.shortDay(e.day),
                     )
                 }
                 Item(
-                    e.id.toString(), "${if (isTest) "Verifica" else "Compiti"} di ${e.title.lowercase(Dates.italian)} · ${Fmt.shortDay(e.day)}", e.notes,
+                    e.id.toString(), "${if (isTest) "Verifica" else "Compiti"} di ${SubjectNames.inSentence(e.title)} · ${Fmt.shortDay(e.day)}", e.notes,
                     privateTitle = if (isTest) "Nuova verifica" else "Nuovi compiti", privateSummary = Fmt.shortDay(e.day),
                 )
             }

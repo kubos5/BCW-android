@@ -14,13 +14,12 @@ import kotlinx.coroutines.withContext
 /** Le frasi del riassunto di un giorno; vuoto se è spento o se non c'è niente da dire. */
 fun AppModel.daySummary(day: LocalDate): List<String> {
     if (!preferences.smartSummary) return emptyList()
-    val isHoliday = calendarStatus(day)?.isHoliday == true
-    // L'orario conta solo se si usa: con la scheda nascosta o senza BCW+ il riassunto non ne parla.
-    val entries = if (isHoliday || !PlusStore.isUnlocked || !preferences.showsTimetableTab) emptyList() else timetable.entriesOn(day, includingDraft = false)
+    // L'orario dice solo a che ora è una prova: con la scheda nascosta o senza BCW+ non conta.
+    val entries = if (calendarStatus(day)?.isHoliday == true || !PlusStore.isUnlocked || !preferences.showsTimetableTab) emptyList() else timetable.entriesOn(day, includingDraft = false)
     return DaySummary.sentences(DayFacts(
-        day = day, now = Dates.now(), entries = entries, isHoliday = isHoliday, events = events(day), isDone = { preferences.isCompleted(it) },
+        day = day, now = Dates.now(), entries = entries, events = events(day), isDone = { preferences.isCompleted(it) },
         nextTests = agenda.filter { it.isActiveTest && it.day.isAfter(day) && !it.day.isAfter(day.plusDays(21)) }.sortedBy { it.day },
-        absences = absencesOn(day), registeredHours = lessons(day).sumOf { it.duration.toInt() }, grades = grades.filter { it.date == day },
+        grades = grades.filter { it.date == day }, phrases = smart.phrases,
     ))
 }
 

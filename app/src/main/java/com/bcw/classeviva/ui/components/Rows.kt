@@ -105,16 +105,19 @@ fun AgendaEventRow(
         }
         // Il testo prende i tocchi prima della voce: senza la pressione lunga anche qui il menu si apriva solo dai bordi.
         Column(Modifier.weight(1f).combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onLongClick = onMenu, onClick = onExpand).animateContentSize(Theme.motion.defaultSpatialSpec())) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (event.notice == null) SubjectTag(event.title, event.subjectId, Modifier.weight(1f, fill = false))
-                else Text(event.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface)
-                if (event.kind == AgendaKind.test) Pill("Verifica", bold = true)
-                when (event.smart?.change) {
-                    EventChange.Cancelled -> Pill("Annullata", color = Theme.scheme.onSurfaceVariant, bold = true)
-                    EventChange.Postponed -> Pill("Rinviata", color = Theme.scheme.onSurfaceVariant, bold = true)
-                    is EventChange.MovedTo -> Pill("Spostata", color = Theme.scheme.onSurfaceVariant, bold = true)
-                    else -> Unit
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (event.notice == null) SubjectTag(event.title, event.subjectId, Modifier.weight(1f, fill = false))
+                    else Text(event.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface)
+                    if (event.kind == AgendaKind.test) Pill("Verifica", bold = true)
+                    when (event.smart?.change) {
+                        EventChange.Cancelled -> Pill("Annullata", color = Theme.scheme.onSurfaceVariant, bold = true)
+                        EventChange.Postponed -> Pill("Rinviata", color = Theme.scheme.onSurfaceVariant, bold = true)
+                        is EventChange.MovedTo -> Pill("Spostata", color = Theme.scheme.onSurfaceVariant, bold = true)
+                        else -> Unit
+                    }
                 }
+                SmartMark(event)
             }
             Text(
                 event.notes.ifEmpty { "Nessuna descrizione" },
@@ -128,7 +131,7 @@ fun AgendaEventRow(
                     if (event.notice.date.action.isDeadline) add(if (event.isFullDay) "Ultimo giorno" else "Entro le ${event.timeDescription}") else if (!event.isFullDay) add(event.timeDescription)
                     add("Dalla Bacheca")
                 } else if (event.kind != AgendaKind.homework) add(event.timeDescription)
-                if (event.authorName.isNotEmpty() && event.subjectName != null) add(event.authorName)
+                if (event.authorName.isNotEmpty() && event.title != event.authorName) add(event.authorName)
                 // I file e i link del docente di un compito del modulo Compiti si aprono dal sito di Classeviva.
                 if (event.attachments > 0) {
                     add(if (event.attachments == 1) "1 allegato su Classeviva" else "${event.attachments} allegati su Classeviva")

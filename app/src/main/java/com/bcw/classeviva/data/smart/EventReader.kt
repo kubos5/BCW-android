@@ -30,6 +30,12 @@ data class TextReading(
     val finding: TestFinding,
     /** Comincia come un compito ("Studiare…", "Esercizi…"). */
     val isHomework: Boolean,
+    /** Dice quali pagine o esercizi ("Geometria pag. 155", "es. 37 p. 645"), senza essere il racconto di una lezione. */
+    val hasPages: Boolean,
+    /** Tra questi, degli esercizi o qualcosa "per casa": è un compito anche se non si sa di che materia. */
+    val hasExercises: Boolean,
+    /** Racconta solo ciò che si fa o si è fatto in classe. */
+    val isClassWork: Boolean,
     /** Riguarda moduli, quote o autorizzazioni. */
     val isAdministrative: Boolean,
     /** La prova è la prima cosa di cui si parla (serve per i compiti: "Studiare… e verifica" resta un compito). */
@@ -47,6 +53,9 @@ data class TextReading(
 object EventReader {
     private const val ADJECTIVES = "(?:scritt\\w+|oral\\w+|pratic\\w+|struttur\\w+|semi ?-?struttur\\w+|grafic\\w+|comun[ei]|parallel\\w+|espert\\w+|d'ascolto|di ascolto|di comprensione|di laboratorio|di recupero|di competenz\\w+|d'ingresso|di ingresso|in classe|a crocette|a risposta \\w+|valutat\\w+|sommativ\\w+|finale)"
 
+    private const val SUBJECTS = "matematica|italiano|latino|greco|inglese|francese|tedesco|spagnolo|storia|filosofia|fisica|scienze|chimica|biologia|informatica|diritto|economia|arte|disegno|musica|geografia"
+    private const val ABOUT = "(?:sul?|sull[ae']|su[ig]|sugli)"
+
     /** Verifiche, interrogazioni e compiti in classe, nei modi in cui li scrivono i docenti. */
     private val testNoun = Regex(
         "\\b(?:" +
@@ -54,9 +63,11 @@ object EventReader {
             "|verif\\.?(?= )" +
             "|compit[oi] in classe" +
             "|compito (?:scritto )?(?:di |d'|in )(?!(?:realta|casa|gruppo|oggi|domani|ieri|vista|preparazion))" +
+            "|compito (?=(?:$SUBJECTS|$ABOUT(?! (?:libro|quaderno|foglio|classroom|drive|registro)\\b))\\b)|(?<=^ )compito (?=$)" +
             "|(?:tema|versione|dettato|problema|relazione) in classe" +
+            "|(?<=^ )tema (?=$|(?:di |d')(?:$SUBJECTS|attualita)\\b|argomentativ|scritt|storico|$ABOUT\\b)(?!.*\\b(?:per casa|a casa|da (?:consegnare|fare|finire|svolgere|scrivere))\\b)" +
             "|interrogazion[ei]|interroghe?r\\w+|interrogh?[oi]\\b|interrogat[ieoa]\\b|interroga\\b" +
-            "|test\\b|prov[ae] $ADJECTIVES|prov[ae] (?:di |d')(?=(?:matematica|italiano|latino|greco|inglese|francese|tedesco|spagnolo|storia|filosofia|fisica|scienze|chimica|biologia|informatica|diritto|economia|arte|disegno|musica|geografia)\\b)" +
+            "|test\\b|prov[ae] $ADJECTIVES|prov[ae] (?:di |d')(?=(?:$SUBJECTS)\\b)|prov[ae] (?=$ABOUT\\b)" +
             "|simulazion[ei] (?:della |delle |dell'|di |d'|del )?(?:(?:prima|seconda|terza|1|2|i|ii)[°ªa^]? )?(?:prov[ae]\\b|esame|maturita|colloquio|orale)" +
             "|(?:written|oral|reading|listening|speaking|grammar|vocabulary|unit|progress|final|mid-?term|english|class) (?:test|exam|assessment)s?" +
             "|schularbeit|klassenarbeit|klausur|examen (?:escrito|oral)|controle (?:ecrit|oral)" +
@@ -119,6 +130,12 @@ object EventReader {
             "|(?:da )?(?:studiare|leggere|svolgere|fare|completare|finire|terminare|ripassare|rivedere|imparare|tradurre|scrivere|ricopiare|copiare|rispondere|risolvere|preparare|portare|memorizzare|riassumere|guardare|disegnare|consegnare|stampare)\\b" +
             "|studia(?:te)?\\b|leggete\\b|leggi\\b|completa(?:te)?\\b|eserciz\\w+|ess?\\. ?(?:da |n|pag|\\d)|pagg?\\.? ?\\d|pagin[ae] \\d|studio (?:di|del|dei|delle|della|individuale)|capitol[oi] \\d|cap\\.? ?\\d|corregg\\w+|riassunto\\b|consegna (?:di |della |del |delle |dei )?(?:relazion|tem[ai]|elaborat|ricerc|compit|progett|scheda|schede|tavol|lavor|esercizi))",
     )
+
+    /** Pagine, capitoli ed esercizi, comunque li abbrevi il docente: "pag 155", "pp. 651-653", "ess. 42, 43", "ex 15,16". */
+    private val pages = Regex("\\b(?:pagg?|pgg?|pagin[ae]|pp|capp?|capitol[oi]|parr?|paragraf[oi]|sched[ae]|version[ei])\\.? ?(?:n\\w*[.°]? ?)?\\d|\\bp\\. ?\\d|\\bp ?\\d{2,3}\\b|§ ?\\d")
+    private val exercises = Regex("\\b(?:ess?|eserc?|eserciz\\w+)\\.?:? ?(?:(?:da|dal|dall'|pagg?\\.?|n\\w*[.°]?) ?)*\\d|\\bexx?\\.?:? ?(?:n\\w*[.°]? ?)?\\d++(?![a-z])|\\b(?:compiti|esercizi) a casa\\b|\\bper casa\\b")
+    /** Il racconto di una lezione, o qualcosa che si fa in classe: le pagine lì dicono cosa si è fatto. */
+    private val classWork = Regex("^ (?:[-•*>] ?)?(?:oggi |in classe |in aula )?(?:correzion|corrett|spiegazion|spiegat|lezion|svolt|fatt[oi]\\b|letto|letta|lettura in classe|esercitazion|in classe|supplenz|argoment\\w+ (?:svolt|trattat|spiegat|della lezion))")
     private val administrative = Regex(
         "autorizzazion|\\bmodul[oi]\\b|\\bquot[ae]\\b|€|\\beuro\\b|pagament|versament|\\bdocument[oi]\\b|carta d'identita|tagliand|ricevut|\\bsoldi\\b|contribut|liberatori|certificat[oi] medic|\\badesion[ei]\\b|\\bcircolar[ei]\\b|\\blibretto\\b|\\bfirm(?:a|are) (?:dei|di un|del) genitor",
     )
@@ -203,9 +220,13 @@ object EventReader {
             else -> TestFinding.none
         }
         val text = ruleText(notes)
+        val assigned = clauses.filter { !classWork.containsMatchIn(it) && !eventHead.containsMatchIn(it) }
         return TextReading(
             finding = finding,
             isHomework = clauses.firstOrNull()?.let { homeworkHead.containsMatchIn(it) } == true || (clauses.size > 1 && clauses.any { homeworkHead.containsMatchIn(it) } && !clauses.any { eventHead.containsMatchIn(it) }),
+            isClassWork = clauses.isNotEmpty() && assigned.isEmpty(),
+            hasPages = assigned.any { pages.containsMatchIn(it) },
+            hasExercises = assigned.any { exercises.containsMatchIn(it) },
             isAdministrative = administrative.containsMatchIn(text),
             startsWithTest = startsWithTest,
             change = change?.takeIf { code != HOMEWORK_MODULE_CODE },
@@ -271,7 +292,9 @@ object EventReader {
 
     internal fun verdict(reading: TextReading, code: String, base: AgendaKind, hasSubject: Boolean): Verdict {
         val isHomeworkCode = code == "AGHW" || code == HOMEWORK_MODULE_CODE
-        val homework = reading.isHomework && !reading.isAdministrative && hasSubject
+        val starts = reading.isHomework && !reading.isAdministrative && hasSubject
+        // "Geometria pag. 155 es. 15, 16": pagine ed esercizi senza una prova sono un compito anche se il testo non comincia come tale.
+        val homework = starts || (!reading.isAdministrative && (reading.hasExercises || (reading.hasPages && hasSubject)))
         return when {
             isHomeworkCode -> when {
                 reading.finding != TestFinding.sure || reading.change != null -> Verdict(AgendaKind.homework, false)
@@ -283,10 +306,13 @@ object EventReader {
             reading.finding == TestFinding.other -> Verdict(if (homework) AgendaKind.homework else AgendaKind.event, false)
             reading.finding == TestFinding.unsure -> when {
                 base == AgendaKind.test -> Verdict(base, true)
-                homework -> Verdict(AgendaKind.homework, false)
+                // "Orale pag. 20-30" può essere una prova o la pagina da studiare: solo "studiare…" lo dice da sé.
+                starts -> Verdict(AgendaKind.homework, false)
                 else -> Verdict(base, hasSubject)
             }
-            base == AgendaKind.event && homework -> Verdict(AgendaKind.homework, false)
+            homework -> Verdict(AgendaKind.homework, false)
+            // Una verifica solo se è scritto: il testo non ne parla.
+            base == AgendaKind.test || (base == AgendaKind.homework && reading.isClassWork) -> Verdict(AgendaKind.event, false)
             else -> Verdict(base, false)
         }
     }

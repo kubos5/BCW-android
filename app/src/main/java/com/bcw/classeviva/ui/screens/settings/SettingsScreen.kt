@@ -547,7 +547,8 @@ private fun GradesPane() {
 
 @Composable
 private fun DashboardPane() {
-    val p = LocalModel.current.preferences
+    val model = LocalModel.current
+    val p = model.preferences
     val desktop = com.bcw.classeviva.ui.shell.LocalShell.current.wide
     ListGroup(header = "Dashboard", footer = "La vista Lista mostra in alto la settimana, la vista Calendario il mese intero. Il layout mobile è quello degli schermi stretti, con la barra in basso; il layout desktop quello degli schermi larghi, con la barra di lato (tablet, telefono in orizzontale). \"Nei prossimi giorni\" c'è nella vista Lista. Il titolo abbreviato mostra la data in forma breve (es. \"Gio 1 ott\"); in automatico si rimpicciolisce solo se il nome completo non entra.") {
         // Una vista per layout (4.1.2), sincronizzate a parte: "In uso" dice quale si vede ora.
@@ -556,6 +557,7 @@ private fun DashboardPane() {
                 trailing = { SelectButton(DashboardMode.entries.map { it to it.title }, p.dashboardMode(d), { p.set(p.dashboardModeKey(d), it.name) }) })
         }
         item { ToggleRow("Mostra \"Nei prossimi giorni\"", p.showUpcomingDays, { p.set("showUpcomingDays", it) }) }
+        item { ToggleRow("Riassunto della giornata", p.smartSummary, { p.set("smartSummary", it); model.smart.refresh() }, subtitle = "Verifiche, compiti, eventi e voti in poche frasi") }
         item { ListRow("Abbrevia il titolo", trailing = { SelectButton(TitleAbbreviation.entries.map { it to it.title }, p.titleAbbreviation, { p.set("titleAbbreviation", it.name) }) }) }
     }
 }

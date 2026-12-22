@@ -128,6 +128,7 @@ class AppUiTest : AppUiHarness() {
         settle(2000)
         shot("onboarding-12-app")
         check(!model.timetable.isEmpty) { "L'orario dell'introduzione non è stato applicato" }
+        check(model.timetable.timetable.entries.none { it.title.startsWith("Lingua e cultura") }) { "I nomi delle materie sono ancora quelli lunghi" }
     }
 
     /** La schermata di accesso riapre l'introduzione (3.3.1, come la versione web). */

@@ -70,7 +70,7 @@ class SearchIndex(
         val counts = HashMap<String, Int>()
         // "Trent'anni" non insegna la parola "trent": altrimenti "treno" sembrerebbe un errore.
         for (d in docs) for (m in WHOLE_WORD.findAll(d.text)) counts.merge(m.value, 1, Int::plus)
-        for (s in subjects) for (w in words(s.name) + s.teachers.flatMap(::words)) if (w.length >= 4) counts.merge(w, 1, Int::plus)
+        for (s in subjects) for (w in words(s.name) + words(s.registerName) + s.teachers.flatMap(::words)) if (w.length >= 4) counts.merge(w, 1, Int::plus)
         known = counts
     }
 

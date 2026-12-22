@@ -11,9 +11,12 @@ import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.DiskCache
+import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.Notice
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.SecureStore
+import com.bcw.classeviva.data.Subject
+import com.bcw.classeviva.data.smart.EventPhrase
 import com.bcw.classeviva.data.smart.NoticeAction
 import com.bcw.classeviva.data.smart.NoticeDate
 import com.bcw.classeviva.data.smart.SearchDoc
@@ -21,9 +24,11 @@ import com.bcw.classeviva.data.smart.SearchIndex
 import com.bcw.classeviva.data.smart.SmartAgenda
 import com.bcw.classeviva.data.smart.SmartContext
 import com.bcw.classeviva.data.smart.SmartQuery
+import com.bcw.classeviva.data.smart.SubjectNames
 import com.bcw.classeviva.data.smart.TestTopic
 import com.bcw.classeviva.data.smart.isActiveTest
 import com.bcw.classeviva.data.smart.words
+import com.bcw.classeviva.data.timetable.TimetableEvidence
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.parseJson
 import com.bcw.classeviva.util.str
@@ -71,6 +76,10 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     var similarGrades by mutableStateOf<Map<Long, Set<Long>>>(emptyMap())
         private set
 
+    /** Come il modello racconta gli eventi che le regole non conoscono (id → frase), per il riassunto della giornata. */
+    var phrases by mutableStateOf<Map<Long, EventPhrase>>(emptyMap())
+        private set
+
     /** Motori finti per le prove. */
     internal var testGenerator: TextGenerator? by mutableStateOf(null)
     internal var testEmbedder: TextEmbedder? by mutableStateOf(null)
@@ -89,8 +98,9 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     }
     val cloud: CloudSettings get() = cloudState.value
 
-    /** L'utente ha accettato di mandare i testi a questo servizio; cambiando indirizzo si chiede di nuovo. */
-    val hasConsent: Boolean get() = cloud.isComplete && consent == cloud.host
+    /** L'utente ha accettato di mandare i testi a questo servizio; si chiede di nuovo cambiando indirizzo o se BCW comincia a mandare altro (`SENT`). */
+    val hasConsent: Boolean get() = cloud.isComplete && consent == consentKey
+    private val consentKey get() = "${cloud.host} $SENT"
     private var consent by mutableStateOf(defaults.getString(CONSENT, null))
 
     fun saveCloud(settings: CloudSettings) {
@@ -102,7 +112,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     }
 
     fun acceptCloud() {
-        consent = cloud.host
+        consent = consentKey
         defaults.edit().putString(CONSENT, consent).apply()
         choose(EngineKind.cloud)
     }
@@ -132,6 +142,9 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     private fun embedder(): TextEmbedder? = testEmbedder ?: embedding.takeIf { effective == EngineKind.device && nano.state != GeminiNano.State.ready && it.state == EmbeddingModel.State.Ready }
 
+    /** C'è un modello che scrive: può proporre i nomi delle materie e ricavare l'orario. */
+    val canWrite: Boolean get() = generator() != null
+
     val meaningSearch: MeaningSearch
         get() = when {
             !model.preferences.smartSearch -> MeaningSearch.off
@@ -149,6 +162,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
             try {
                 if (effective == EngineKind.device && testGenerator == null && testEmbedder == null) nano.check()
                 readAgenda()
+                describeEvents()
                 findSimilarGrades()
                 lastError = null
             } catch (e: EngineException) {
@@ -162,6 +176,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         job?.cancel()
         model.smartGuesses = emptyMap()
         similarGrades = emptyMap()
+        phrases = emptyMap()
         vectors = null
         related.clear()
     }
@@ -197,19 +212,19 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         }
         val today = Dates.today()
         val events = model.registerAgenda.filter { !it.day.isBefore(today.minusDays(14)) }
-        val context = SmartContext(today, model.subjects, corrections = model.preferences.eventCorrections)
+        val context = SmartContext(today, model.subjects, corrections = model.preferences.eventCorrections, lessons = { model.lessonsByDay.values.flatten() })
         val uncertain = withContext(Dispatchers.Default) { SmartAgenda.uncertain(events, context) }
             // Il modello di significato distingue bene una verifica nominata a metà, non un avviso qualsiasi.
             .filter { (_, doubtful) -> doubtful || generator != null }.sortedBy { it.first.day }.take(MAX_EVENTS)
         fun key(e: AgendaEvent) = "${e.id}:${Vectors.key(e.notes)}"
-        val path = answersPath("events", engine)
+        val path = answersPath("events.2", engine)
         val answers = answers(session.cache, path)
         fun apply() {
             if (model.client !== session) return
             model.smartGuesses = uncertain.mapNotNull { (e, doubtful) ->
                 val kind = AgendaKind.entries.firstOrNull { it.name == answers[key(e)] } ?: return@mapNotNull null
-                // Un avviso che non nomina una prova può solo diventarlo: il resto lo dicono già le regole.
-                if (doubtful || kind == AgendaKind.test) e.id to kind else null
+                // Un avviso che non nomina una prova può essere solo un compito: una verifica deve essere scritta.
+                if (doubtful || kind == AgendaKind.homework) e.id to kind else null
             }.toMap()
         }
         apply()
@@ -224,12 +239,74 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         }
     }
 
+    /** Gli eventi dei prossimi giorni che le regole non sanno raccontare ("Autore in biblioteca, Aula Magna"). */
+    private suspend fun describeEvents() {
+        val session = model.client ?: return
+        val generator = generator().takeIf { model.preferences.smartSummary } ?: run { phrases = emptyMap(); return }
+        val today = Dates.today()
+        val events = model.agenda.filter {
+            it.kind == AgendaKind.event && it.notice == null && it.smart?.change == null && !it.day.isBefore(today) && !it.day.isAfter(today.plusDays(14)) &&
+                it.notes.isNotBlank() && EventPhrase.of(it.notes) == null
+        }.sortedBy { it.day }.take(MAX_PHRASES)
+        fun key(e: AgendaEvent) = "${e.id}:${Vectors.key(e.notes)}"
+        val path = answersPath("phrases", generator.id)
+        val answers = answers(session.cache, path)
+        fun apply() {
+            if (model.client === session) phrases = events.mapNotNull { e -> answers[key(e)]?.let { EventPhrase.checked(it, e.notes) }?.let { e.id to it } }.toMap()
+        }
+        apply()
+        val missing = events.filter { key(it) !in answers }
+        if (missing.isEmpty() || !canWork()) return
+        for (batch in missing.chunked(SmartPrompts.BATCH)) {
+            val said = SmartPrompts.readPhrases(generator.generate(SmartPrompts.phrases(batch.map { it.notes }), 400), batch.map { it.notes })
+            for ((i, e) in batch.withIndex()) answers[key(e)] = said[i].orEmpty()
+            save(session.cache, path, answers)
+            apply()
+        }
+    }
+
     private var examples: Pair<String, List<Pair<AgendaKind, FloatArray>>>? = null
 
     private suspend fun classify(embedder: TextEmbedder, events: List<AgendaEvent>): Map<Int, AgendaKind> {
         val reference = examples?.takeIf { it.first == embedder.id }?.second
             ?: Vectors.examples.map { it.first }.zip(embedder.embed(Vectors.examples.map { EmbeddingTask.classification(it.second) })).also { examples = embedder.id to it }
         return embedder.embed(events.map { EmbeddingTask.classification(it.notes) }).map { Vectors.classify(it, reference) }.withIndex().filter { it.value.second >= Vectors.SURE }.associate { it.index to it.value.first }
+    }
+
+    // MARK: Materie e orario
+
+    /**
+     * Nomi più corti per le materie che le regole non sanno accorciare (id → nome). Li decide l'utente: qui si
+     * propongono soltanto.
+     */
+    suspend fun subjectNames(subjects: List<Subject>): Map<Long, String> {
+        val session = model.client ?: return emptyMap()
+        val generator = generator() ?: return emptyMap()
+        val long = subjects.filter { SubjectNames.short(it.registerName) == it.registerName && it.registerName.length >= LONG_NAME }.take(20)
+        if (long.isEmpty()) return emptyMap()
+        val names = long.map { it.registerName }
+        val path = answersPath("subjects", generator.id)
+        val key = Vectors.key(names.joinToString("\n"))
+        return try {
+            val answers = answers(session.cache, path)
+            val answer = answers[key] ?: generator.generate(SmartPrompts.subjectNames(names), 250).also { answers[key] = it.take(1500); save(session.cache, path, answers) }
+            SmartPrompts.readSubjectNames(answer, names).mapKeys { long[it.key].id }
+        } catch (e: EngineException) {
+            lastError = e.message
+            emptyMap()
+        }
+    }
+
+    /** L'orario ricavato dal modello, un giorno per volta: giorno e ora → materie. Dove non risponde decide l'algoritmo. */
+    suspend fun timetable(lessons: List<Lesson>): Map<Pair<Int, Int>, List<String>> {
+        val generator = generator() ?: return emptyMap()
+        val evidence = withContext(Dispatchers.Default) { TimetableEvidence(lessons) }
+        return try {
+            evidence.weekdays.flatMap { evidence.choices(it, generator.generate(evidence.prompt(it), 120)).entries }.associate { it.key to it.value }
+        } catch (e: EngineException) {
+            lastError = e.message
+            emptyMap()
+        }
     }
 
     // MARK: Circolari
@@ -366,11 +443,16 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         const val ADDRESS = "smartCloudAddress"
         const val MODEL = "smartCloudModel"
         const val CONSENT = "smartCloudConsent"
+        /** Cresce quando cambia l'elenco di ciò che esce dal telefono (`CloudSetup`). 2: materie e orario. */
+        const val SENT = 2
         /** Nel `SecureStore`: non finisce nelle preferenze, nella sincronizzazione né nella diagnostica. */
         const val KEY = "smart.cloudKey"
         const val UNKNOWN = "unknown"
         const val MAX_EVENTS = 40
         const val MAX_TESTS = 6
+        const val MAX_PHRASES = 24
+        /** Da quante lettere il nome di una materia è troppo lungo. */
+        const val LONG_NAME = 16
         const val MAX_RESULTS = 6
     }
 }

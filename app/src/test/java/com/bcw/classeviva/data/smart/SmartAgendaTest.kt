@@ -2,6 +2,7 @@ package com.bcw.classeviva.data.smart
 
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
+import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.Subject
 import com.bcw.classeviva.data.parseAgendaEvent
 import com.bcw.classeviva.data.timetable.TimetableEntry
@@ -64,12 +65,41 @@ class SmartAgendaTest {
         assertEquals(latin.id, list[3]!!.subjectId)
         assertEquals(latin.id, list[4]!!.subjectId)
         assertNull(list[5]!!.subjectName)
+        assertEquals("Italiano o Latino", list[5]!!.title)
         assertEquals(art.id, list[6]!!.subjectId)
         assertEquals(pe.id, list[7]!!.subjectId)
         assertNull(list[8]!!.subjectName)
         assertEquals(latin.id, list[9]!!.subjectId)
         assertEquals(true, list[1]!!.smart!!.subjectInferred)
     }
+
+    @Test
+    fun `mai il nome del docente al posto della materia`() {
+        val civics = Subject(120, "Educazione civica", 9, listOf("Rossi Giorgio", "Bianchi Laura"))
+        val physics = Subject(104, "Fisica", 10, listOf("Rossi Giorgio"))
+        fun title(event: AgendaEvent, subjects: List<Subject>, lessons: List<Lesson> = emptyList(), correction: EventCorrection? = null): String = SmartAgenda.read(
+            listOf(event), SmartContext(today, subjects, corrections = correction?.let { mapOf(event.id to it) } ?: emptyMap(), lessons = { lessons }),
+        )[0].title
+        val pages = event(1, day(13), "Studiare da pag 141 a pag 146\nPag 158 ex 34,37,43", author = "Rossi Giorgio")
+        // Educazione civica ce l'hanno in tanti: conta solo se il testo la nomina.
+        assertEquals("Matematica", title(pages, listOf(math, civics)))
+        assertEquals("Educazione civica", title(event(2, day(13), "Educazione civica: leggere pag. 30", author = "Rossi Giorgio"), listOf(math, civics)))
+        // Con due materie vere e nessun indizio si mostrano tutte e due, finché l'utente non sceglie.
+        assertEquals("Matematica o Fisica", title(pages, listOf(math, physics, civics)))
+        assertEquals("Fisica", title(pages, listOf(math, physics, civics), correction = EventCorrection(subjectId = physics.id)))
+        // "Geometria" è matematica, e ciò di cui si è parlato a lezione dice il resto.
+        assertEquals("Matematica", title(event(3, day(13), "Geometria Pag 155 ex 15,16", author = "Rossi Giorgio"), listOf(math, physics)))
+        val lessons = listOf(lesson(italian, "Subordinate temporali e causali"), lesson(latin, "Il participio"))
+        assertEquals("Italiano", title(event(4, day(13), "Grammatica: subordinate temporali es. 37 p. 645", author = "Bianchi Laura"), listOf(italian, latin), lessons))
+        // Un secondo nome scritto solo da una parte, o un docente che il registro non elenca tra quelli delle materie.
+        assertEquals("Matematica", title(event(5, day(13), "Es. 3 pag. 4", author = "Rossi Giorgio Maria"), listOf(math)))
+        val signed = List(2) { lesson(history, "Napoleone", author = "Neri Piero") }
+        assertEquals("Storia", title(event(6, day(13), "Studiare pag. 90", author = "Neri Piero"), listOf(history), signed))
+    }
+
+    private fun lesson(subject: Subject, topic: String, author: String = subject.teachers[0]) =
+        Lesson(nextLesson++, today.minusDays(3), "LSF0", 1, 1.0, null, author, subject.id, subject.name, "Lezione", topic)
+    private var nextLesson = 1L
 
     @Test
     fun `una verifica senza materia trova la sua lezione`() {

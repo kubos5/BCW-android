@@ -110,10 +110,12 @@ fun timetableLayout(entries: List<TimetableEntry>, splitAtBreaks: Boolean = fals
 fun subjectMatches(entry: TimetableEntry, event: AgendaEvent): Boolean {
     if (entry.subjectId != null && event.subjectId != null) return entry.subjectId == event.subjectId
     val entryName = entry.matchKey
-    val eventName = normalized(event.subjectName ?: "")
-    if (entryName.isEmpty() || eventName.isEmpty()) return false
-    if (entryName == eventName) return true
-    return (entryName.length >= 4 && eventName.contains(entryName)) || (eventName.length >= 4 && entryName.contains(eventName))
+    if (entryName.isEmpty()) return false
+    // Con un nome scelto dall'utente l'evento dell'orario può avere ancora quello del registro, o viceversa.
+    return listOfNotNull(event.subjectName, event.registerSubject).any { name ->
+        val eventName = normalized(name)
+        eventName.isNotEmpty() && (entryName == eventName || (entryName.length >= 4 && eventName.contains(entryName)) || (eventName.length >= 4 && entryName.contains(eventName)))
+    }
 }
 
 data class TestMatch(val matched: Map<String, List<AgendaEvent>>, val unmatched: List<AgendaEvent>)
@@ -157,15 +159,20 @@ fun generationRange(settings: GenerationSettings, today: LocalDate = Dates.today
     return from to today
 }
 
+/** La materia di una lezione per il generatore: l'id del registro o, senza, il nome. */
+internal fun lessonKey(l: Lesson) = if (l.subjectId != null) "id:${l.subjectId}" else "name:${normalized(l.subjectName)}"
+
 /**
  * Bozza dell'orario dalle lezioni registrate: per ogni giorno della settimana e ora tiene le
- * materie che si ripetono (le settimane recenti contano di più).
+ * materie che si ripetono (le settimane recenti contano di più). `choices` sono le ore decise da un modello
+ * (`TimetableEvidence`, dalla 4.2): giorno e ora → materie, vuoto = nessuna lezione.
  */
-fun generateEntries(lessons: List<Lesson>, settings: GenerationSettings, today: LocalDate = Dates.today()): GeneratedDraft {
+fun generateEntries(
+    lessons: List<Lesson>, settings: GenerationSettings, today: LocalDate = Dates.today(), choices: Map<Pair<Int, Int>, List<String>> = emptyMap(),
+): GeneratedDraft {
     val threshold = 0.34
     val parallelThreshold = 0.6
     val halfLifeWeeks = 4.0
-    fun keyOf(l: Lesson) = if (l.subjectId != null) "id:${l.subjectId}" else "name:${normalized(l.subjectName)}"
     val byDay = LinkedHashMap<LocalDate, MutableList<Lesson>>()
     for (lesson in lessons) {
         if (lesson.hour <= 0) continue
@@ -187,7 +194,7 @@ fun generateEntries(lessons: List<Lesson>, settings: GenerationSettings, today: 
         observed[weekday] = (observed[weekday] ?: 0.0) + weight
         val counted = HashSet<String>()
         for (lesson in dayLessons) {
-            val key = keyOf(lesson)
+            val key = lessonKey(lesson)
             keyInfo[key] = lesson.subjectId
             bump(names, key, lesson.subjectName)
             if (lesson.authorName.isNotEmpty()) bump(teachers, key, lesson.authorName)
@@ -223,8 +230,9 @@ fun generateEntries(lessons: List<Lesson>, settings: GenerationSettings, today: 
                 else mostCommon(names[a.key]).compareTo(mostCommon(names[b.key]))
             }
             val best = ranked.firstOrNull() ?: continue
-            if (best.value < threshold * total) continue
-            val chosen = listOf(best.key) + ranked.drop(1).filter { it.value >= parallelThreshold * total }.map { it.key }
+            val chosen = choices[weekday to hour]?.filter { it in candidates }
+                ?: if (best.value < threshold * total) emptyList() else listOf(best.key) + ranked.drop(1).filter { it.value >= parallelThreshold * total }.map { it.key }
+            if (chosen.isEmpty()) continue
             val start = settings.firstHourStart + (hour - 1) * settings.hourLength
             val end = start + settings.hourLength
             if (start < 0 || end > 1440) continue
