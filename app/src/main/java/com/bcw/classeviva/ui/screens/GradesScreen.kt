@@ -1,5 +1,6 @@
 package com.bcw.classeviva.ui.screens
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,7 +64,7 @@ import com.bcw.classeviva.ui.components.MenuItem
 import com.bcw.classeviva.ui.components.SectionHeader
 import com.bcw.classeviva.ui.components.SelectButton
 import com.bcw.classeviva.ui.components.Shaped
-import com.bcw.classeviva.ui.components.StatusBanner
+import com.bcw.classeviva.ui.components.RefreshBanner
 import com.bcw.classeviva.ui.components.StatusChip
 import com.bcw.classeviva.ui.components.StatusLine
 import com.bcw.classeviva.ui.components.Stepper
@@ -80,6 +81,7 @@ import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalNavigator
 import com.bcw.classeviva.ui.shell.PageScaffold
+import com.bcw.classeviva.ui.shell.RevealBanner
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.shell.block
 import com.bcw.classeviva.ui.shell.rememberInSession
@@ -103,8 +105,11 @@ fun GradesScreen() {
     val filtered = period != null || subject != null
     val reduced = Theme.reducedMotion
 
+    val listState = rememberLazyListState()
+    RevealBanner(listState, model.lastError != null)
     PageScaffold(
         title = "Voti",
+        listState = listState,
         actions = {
             Box {
                 IconButton(onClick = { filterMenu = true }) { Icon(if (filtered) "filterFill" else "filter", contentDescription = "Filtri") }
@@ -125,7 +130,7 @@ fun GradesScreen() {
         onReselect = { period = null },
         gap = 24.dp,
     ) {
-        model.lastError?.let { block("banner") { StatusBanner(it, if (model.isOffline) "wifiOff" else "alertTriangle") } }
+        if (model.lastError != null) block("banner") { RefreshBanner(model) }
         if (book.grades.isEmpty()) {
             block("empty") { EmptyState("Nessun voto", "graduationCap", "I voti appariranno qui non appena verranno registrati.") }
             return@PageScaffold

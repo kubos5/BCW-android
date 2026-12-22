@@ -3,6 +3,7 @@ package com.bcw.classeviva.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bcw.classeviva.data.timetable.TimetableStore
@@ -50,6 +51,7 @@ interface PlatformHooks {
 data class ReminderPlanItem(val id: String, val fireAt: LocalDateTime, val title: String, val body: String)
 
 private const val OFFLINE_MESSAGE = "Sei offline: stai vedendo gli ultimi dati salvati."
+private const val IDENTITY_NEEDS_LOCAL = "Gli account con SPID o CIE non si possono ancora abbinare a un account BCW."
 private val gradePaths = listOf("grades", "grades2324", "grades2")
 
 fun accountInitials(account: SavedAccount): String {
@@ -65,6 +67,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val defaults: SharedPreferences = appContext.getSharedPreferences("bcw.state", Context.MODE_PRIVATE)
     private val secure = SecureStore(appContext)
+    /** Le richieste a Classeviva (nelle prove un server finto). */
+    internal var transport: () -> Transport = { HttpTransport(HttpTransport.OFFICIAL) }
 
     val preferences = Preferences(appContext.getSharedPreferences("bcw.prefs", Context.MODE_PRIVATE))
     val timetable = TimetableStore(appContext.filesDir)
@@ -136,6 +140,12 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     var lastUpdated by mutableStateOf<LocalDateTime?>(null)
         private set
     var lastError by mutableStateOf<String?>(null)
+    /** Cresce a ogni accesso riuscito con SPID o CIE, che avviene in un'altra schermata: i moduli aperti si chiudono. */
+    var identitySignIns by mutableIntStateOf(0)
+        private set
+    /** L'accesso con SPID o CIE non si rinnova più: il banner propone di rifarlo. */
+    var identityExpired by mutableStateOf(false)
+        private set
     private var refreshingClient: ClassevivaClient? = null
     /** La cache della sessione è stata letta (o sono arrivati i dati di rete): i promemoria si possono rifare. */
     private var cacheReady = false
@@ -184,6 +194,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         isOffline = false
         lastUpdated = null
         lastError = null
+        identityExpired = false
         refreshingClient = null
         cacheReady = false
         gradeBookCache = null
@@ -278,9 +289,9 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     private fun matches(account: SavedAccount, c: Credentials) =
         account.credentials.username.equals(c.username, ignoreCase = true) && (account.credentials.ident ?: "") == (c.ident ?: "")
 
-    private fun sameProfile(a: SavedAccount, b: SavedAccount): Boolean {
-        val ia = (a.credentials.ident ?: "").uppercase()
-        return ia.isNotEmpty() && ia == (b.credentials.ident ?: "").uppercase()
+    private fun sameProfile(a: Credentials, b: Credentials): Boolean {
+        val ia = (a.ident ?: "").uppercase()
+        return ia.isNotEmpty() && ia == (b.ident ?: "").uppercase()
     }
 
     /**
@@ -289,28 +300,71 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
      */
     suspend fun signIn(username: String, password: String, ident: String? = null) {
         val credentials = Credentials(username.trim(), password, ident)
-        val probe = ClassevivaClient(HttpTransport(HttpTransport.OFFICIAL), "login", credentials)
+        val probe = ClassevivaClient(transport(), "login", credentials)
         val response = probe.login()
         val stored = credentials.copy(ident = ident ?: response.ident)
-        val name = listOfNotNull(response.firstName, response.lastName).joinToString(" ").nameCased()
-
-        val account: SavedAccount
-        if (cloud != null) {
-            // Con un account BCW l'account viene abbinato sul server, che verifica le credenziali.
-            account = upsertCloudAccount(linkOnServer(stored))
-        } else {
-            val existing = accounts.firstOrNull { matches(it, stored) }
-            account = if (existing != null) {
-                val updated = existing.copy(credentials = stored, name = name.ifEmpty { existing.name })
-                accounts = accounts.map { if (it.id == existing.id) updated else it }
-                updated
-            } else {
-                val created = SavedAccount(newUUID(), stored, name.ifEmpty { stored.username }, null)
-                accounts = accounts + created
-                created
-            }
-        }
+        // Con un account BCW l'account viene abbinato sul server, che verifica le credenziali.
+        val account = if (cloud != null) upsertCloudAccount(linkOnServer(stored)) else upsertLocalAccount(stored, response)
         saveAccounts()
+        enter(account, probe)
+    }
+
+    /**
+     * Accede con SPID o CIE: `pa` è il token che la pagina di Classeviva dà alla fine dell'accesso
+     * (`IdentityLoginActivity`). Entra in un solo profilo, quello scelto sul sito. Senza una password
+     * l'account resta solo su questo dispositivo: BCW-api non può verificarlo né usarlo altrove.
+     */
+    suspend fun signInWithIdentity(pa: String) {
+        if (cloud != null) throw APIError.Unavailable(IDENTITY_NEEDS_LOCAL)
+        val probe = ClassevivaClient(transport(), "login", null)
+        val response = probe.loginWithIdentity(pa)
+        val stored = probe.credentials ?: throw APIError.NotAuthenticated
+        if (cloud != null) throw APIError.Unavailable(IDENTITY_NEEDS_LOCAL)
+        val account = upsertLocalAccount(stored, response)
+        saveAccounts()
+        // La pagina dell'accesso si chiude subito: i dati arrivano mentre si torna a BCW.
+        scope.launch { enter(account, probe) }
+        identitySignIns += 1
+    }
+
+    /**
+     * Aggiunge o aggiorna un account del dispositivo. Passando da password a SPID o CIE (o viceversa) lo
+     * stesso profilo resta lo stesso account, con il suo orario.
+     */
+    private fun upsertLocalAccount(stored: Credentials, response: LoginResponse): SavedAccount {
+        val name = listOfNotNull(response.firstName, response.lastName).joinToString(" ").nameCased()
+        val existing = accounts.firstOrNull { matches(it, stored) }
+            ?: accounts.firstOrNull { (it.credentials.identity != null || stored.identity != null) && sameProfile(it.credentials, stored) }
+        if (existing == null) {
+            val created = SavedAccount(newUUID(), stored, name.ifEmpty { stored.username }, null)
+            accounts = accounts + created
+            return created
+        }
+        val updated = existing.copy(credentials = stored, name = name.ifEmpty { existing.name })
+        accounts = accounts.map { if (it.id == existing.id) updated else it }
+        return updated
+    }
+
+    /** Classeviva ha rinnovato un accesso con SPID o CIE: quello vecchio può non valere più, quindi si salva subito. */
+    private fun identityRenewed(id: String, identity: DigitalIdentity, from: ClassevivaClient) {
+        // Con l'account BCW gli account del dispositivo sono da parte, ma il rinnovo può essere partito prima.
+        val list = if (cloud != null) readAccounts(localAccountsKey) else accounts
+        val account = list.firstOrNull { it.id == id } ?: return
+        // Nel frattempo l'utente può aver rifatto l'accesso: vale quello.
+        if (account.credentials.identity?.pa != identity.pa) return
+        val updated = account.copy(credentials = account.credentials.copy(identity = identity))
+        val next = list.map { if (it.id == id) updated else it }
+        if (cloud != null) {
+            writeAccounts(localAccountsKey, next)
+            return
+        }
+        accounts = next
+        saveAccounts()
+        if (client !== from && activeAccountID == id && !isDemo) client?.credentials = updated.credentials
+    }
+
+    /** Passa all'account appena aggiunto (o aggiornato) con la sessione usata per verificarlo. */
+    private suspend fun enter(account: SavedAccount, probe: ClassevivaClient) {
         if (phase == Phase.signedIn) {
             // Account aggiunto ad app aperta: i dati cambiano mentre l'interfaccia è sfumata.
             changeSession {
@@ -384,7 +438,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         activeAccountID = account.id
         saveActiveID(account.id)
         loginName = account.name
-        val c = ClassevivaClient(HttpTransport(HttpTransport.OFFICIAL), "live-${account.id}", account.credentials)
+        val c = ClassevivaClient(transport(), "live-${account.id}", account.credentials)
+        c.onIdentityRenewed = { identity -> scope.launch { identityRenewed(account.id, identity, c) } }
         client = c
         timetable.load(account.id)
         if (cloud != null) sync.pullTimetable(account.id)
@@ -562,7 +617,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val remote = CloudAPI.json("GET", "/accounts", session.token)
         val list = (remote["accounts"] as? JsonArray)?.mapNotNull { accountFromServer(it as? JsonObject) } ?: emptyList()
         val local = if (cloud != null) emptyList() else readAccounts(localAccountsKey)
-        val candidates = local.filter { l -> list.none { sameProfile(it, l) } }
+        // Senza password (SPID o CIE) un account non si può abbinare: resta su questo dispositivo e torna uscendo da BCW.
+        val candidates = local.filter { l -> l.credentials.identity == null && list.none { sameProfile(it.credentials, l.credentials) } }
         cloudNotice = null
         cloudRefreshedAt = System.currentTimeMillis()
         changeSession {
@@ -842,14 +898,16 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         refreshingClient = c
         isRefreshing = true
         lastError = null
+        identityExpired = false
         val job = scope.launch {
             try {
                 try {
-                    if (c.token == null) c.login()
+                    c.ensureToken()
                 } catch (e: APIError) {
                     if (c !== client) return@launch
                     lastError = when {
                         e.isOffline -> { isOffline = true; OFFLINE_MESSAGE }
+                        e is APIError.IdentityExpired -> { identityExpired = true; "L'accesso con SPID o CIE di $displayName è scaduto." }
                         e is APIError.WrongCredentials -> "Le credenziali di $displayName non sono più valide. Accedi di nuovo da Tu › Gestisci account › Aggiungi account."
                         else -> e.message
                     }
@@ -904,6 +962,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         } catch (e: Exception) {
             if (c !== client) return null
             if (global && lastError == null) lastError = e.message
+            if (e is APIError.IdentityExpired) identityExpired = true
             e.message
         }
     }
@@ -1301,6 +1360,11 @@ class ArchiveModel(val startYear: Int, val owner: String) {
 
     suspend fun load(credentials: Credentials?, demo: Boolean) {
         if (state == State.loaded || state == State.loading) return
+        if (credentials?.identity != null) {
+            // Il sito degli anni passati vuole la password; un rinnovo mandato lì brucerebbe quello buono.
+            fail("Per gli anni passati Classeviva chiede la password, che con SPID o CIE non c'è: le pagelle si aprono dal sito.")
+            return
+        }
         state = State.loading
         documentsError = null
         val transport: Transport = if (demo) DemoTransport(startYear - Dates.schoolYear().startYear) else HttpTransport(HttpTransport.archive(startYear))

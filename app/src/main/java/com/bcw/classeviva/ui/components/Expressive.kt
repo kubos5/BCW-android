@@ -43,6 +43,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.WavyProgressIndicatorDefaults
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -71,6 +73,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.bcw.classeviva.data.AppModel
+import com.bcw.classeviva.ui.screens.login.IdentityLoginActivity
 import com.bcw.classeviva.data.Grade
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.GradeFormat
@@ -323,14 +327,28 @@ fun LoadingCard(text: String = "Caricamento…", modifier: Modifier = Modifier) 
 }
 
 @Composable
-fun StatusBanner(message: String, icon: String = "wifiOff", modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.l)).background(Theme.scheme.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, size = 20.dp, tint = Theme.scheme.onSurfaceVariant)
-        Text(message, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
+fun StatusBanner(message: String, icon: String = "wifiOff", modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.l)).background(Theme.scheme.surfaceContainerHigh)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (action == null) 12.dp else 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(icon, size = 20.dp, tint = Theme.scheme.onSurfaceVariant)
+            Text(message, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
+        }
+        if (action != null) TextButton(onClick = onAction, modifier = Modifier.padding(start = 32.dp, bottom = 2.dp)) { Text(action) }
     }
+}
+
+/** L'avviso in cima a Dashboard e Voti sull'ultimo aggiornamento, se qualcosa non è andato. */
+@Composable
+fun RefreshBanner(model: AppModel) {
+    val message = model.lastError ?: return
+    val context = LocalContext.current
+    StatusBanner(
+        message, if (model.isOffline) "wifiOff" else "alertTriangle",
+        action = if (model.identityExpired) "Accedi di nuovo" else null, onAction = { IdentityLoginActivity.open(context) },
+    )
 }
 
 @Composable

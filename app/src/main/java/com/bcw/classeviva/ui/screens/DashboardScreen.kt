@@ -69,7 +69,7 @@ import com.bcw.classeviva.ui.components.MenuItem
 import com.bcw.classeviva.ui.components.SegCell
 import com.bcw.classeviva.ui.components.SegmentedSection
 import com.bcw.classeviva.ui.components.Shaped
-import com.bcw.classeviva.ui.components.StatusBanner
+import com.bcw.classeviva.ui.components.RefreshBanner
 import com.bcw.classeviva.ui.components.StatusChip
 import com.bcw.classeviva.ui.components.Tone
 import com.bcw.classeviva.ui.components.subjectColor
@@ -79,6 +79,7 @@ import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalNavigator
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.PageScaffold
+import com.bcw.classeviva.ui.shell.RevealBanner
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.shell.block
 import com.bcw.classeviva.ui.theme.Theme
@@ -246,6 +247,7 @@ private fun DashboardContent() {
     }
 
     val listState = rememberLazyListState()
+    RevealBanner(listState, model.lastError != null)
     // Un widget (o "Mostra in Dashboard" dell'Orario) ha aperto la Dashboard su un giorno: con la
     // Dashboard già in vista con la transizione, altrimenti senza animazioni e in cima, così la scheda
     // compare già su quel giorno. `wasShown` è quello del disegno precedente: quando l'effetto parte la
@@ -310,7 +312,7 @@ private fun DashboardContent() {
         listModifier = Modifier.daySwipe(swipe) { select(day.plusDays(it.toLong())) },
         gap = 20.dp,
     ) {
-        model.lastError?.let { error -> block("banner") { StatusBanner(error, if (model.isOffline) "wifiOff" else "alertTriangle") } }
+        if (model.lastError != null) block("banner") { RefreshBanner(model) }
         block("day") {
             AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "day") { shown ->
                 Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) {

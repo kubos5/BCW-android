@@ -6,6 +6,7 @@ import com.bcw.classeviva.util.parseJson
 import com.bcw.classeviva.util.str
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -37,6 +38,8 @@ sealed class APIError(message: String) : Exception(message) {
     class WrongCredentials(message: String) : APIError(message)
     class NeedsProfileChoice(val choices: List<LoginChoice>) : APIError("Scegli il profilo a cui accedere.")
     object NotAuthenticated : APIError("Sessione scaduta. Accedi di nuovo.") { private fun readResolve(): Any = NotAuthenticated }
+    /** L'accesso con SPID o CIE non si rinnova più (dura circa 30 giorni): va rifatto. */
+    object IdentityExpired : APIError("L'accesso con SPID o CIE è scaduto. Accedi di nuovo.") { private fun readResolve(): Any = IdentityExpired }
     class Server(val code: Int, message: String) : APIError(message.ifEmpty { "Errore del server ($code)." })
     class Unavailable(message: String) : APIError(message)
     object Decoding : APIError("Risposta inattesa da Classeviva.") { private fun readResolve(): Any = Decoding }
@@ -46,7 +49,11 @@ sealed class APIError(message: String) : Exception(message) {
 
 val Throwable.isOffline: Boolean get() = this is APIError.Offline
 
-data class HttpResult(val status: Int, val contentType: String?, val fileName: String?, val data: ByteArray) {
+/** [headers]: le intestazioni della risposta, con i nomi in minuscolo. */
+data class HttpResult(
+    val status: Int, val contentType: String?, val fileName: String?, val data: ByteArray,
+    val headers: Map<String, String> = emptyMap(),
+) {
     val isJson: Boolean get() = contentType?.contains("json") == true
     val text: String get() = data.toString(Charsets.UTF_8)
 }
@@ -106,6 +113,7 @@ class HttpTransport(private val baseURL: String) : Transport {
                     contentType = response.header("Content-Type"),
                     fileName = fileName(response.header("Content-Disposition")),
                     data = bytes,
+                    headers = response.headers.associate { (name, value) -> name.lowercase(java.util.Locale.ROOT) to value },
                 )
             }
         } catch (e: UnknownHostException) {
@@ -213,7 +221,26 @@ class DiskCache(val namespace: String) {
 
 // MARK: - Client
 
-data class Credentials(val username: String, val password: String, val ident: String?)
+/** Per entrare in Classeviva: nome utente e password, oppure ([identity]) un accesso fatto con SPID o CIE. */
+data class Credentials(val username: String, val password: String, val ident: String?, val identity: DigitalIdentity? = null)
+
+/**
+ * Un accesso con SPID o CIE, che non ha una password: come l'app ufficiale, BCW tiene ciò che Classeviva
+ * dà alla fine dell'accesso sul suo sito e lo usa per rinnovare il token (`auth/spidrf`). SPID, CIE e i
+ * loro codici non passano mai da BCW. Dopo circa 30 giorni l'accesso va rifatto.
+ */
+data class DigitalIdentity(
+    /** Il token della pagina finale dell'accesso: serve anche a ogni rinnovo. */
+    val pa: String,
+    /** La credenziale di rinnovo (`Z-Spid-Rauth`), che il server può cambiare a ogni rinnovo. */
+    val refresh: String?,
+    /** L'ultimo token dell'API: si salva perché subito dopo l'accesso Classeviva non accetta un rinnovo. */
+    val token: String?,
+    val expires: LocalDateTime?,
+) {
+    /** Mai i token nei messaggi di errore o nei log. */
+    override fun toString() = "DigitalIdentity"
+}
 
 data class FetchResult<T>(val value: T, val fromCache: Boolean)
 
@@ -225,26 +252,29 @@ class ClassevivaClient(
 ) {
     val cache = DiskCache(cacheNamespace)
     @Volatile var credentials: Credentials? = credentials
-    @Volatile var token: String? = null
+    @Volatile var token: String? = credentials?.identity?.token
         private set
-    @Volatile var tokenExpiry: LocalDateTime? = null
+    @Volatile var tokenExpiry: LocalDateTime? = credentials?.identity?.expires
         private set
     @Volatile var ident: String? = credentials?.ident
         private set
+    /** L'accesso con SPID o CIE è stato rinnovato: le credenziali nuove vanno salvate, le vecchie possono non valere più. */
+    var onIdentityRenewed: ((DigitalIdentity) -> Unit)? = null
     private val loginMutex = Mutex()
     private var pendingLogin: CompletableDeferred<LoginResponse>? = null
 
-    // Compiti del modulo Compiti: l'API dell'app, il sito con il token o il sito con la sua sessione.
-    private enum class HomeworkRoute { app, siteToken, siteSession }
+    // Compiti del modulo Compiti: l'API dell'app (con due percorsi), il sito con il token o il sito con la sua sessione.
+    private enum class HomeworkRoute { app, appList, siteToken, siteSession }
     @Volatile private var homeworkRoute: HomeworkRoute? = null
 
-    /** Da dove arrivano i compiti del modulo Compiti (`app`, `siteToken`, `siteSession`), per il menu di debug. */
+    /** Da dove arrivano i compiti del modulo Compiti (`app`, `appList`, `siteToken`, `siteSession`), per il menu di debug. */
     val homeworkRouteName: String? get() = homeworkRoute?.name
     private val webSession by lazy { ClassevivaWebSession() }
 
     companion object {
         /** Percorso dei compiti del modulo Compiti (stesso dell'API del sito). */
         const val homeworkPath = "homeworks/index"
+        private const val IDENTITY_REFRESH_HEADER = "z-spid-rauth"
     }
 
     /** ID numerico dello studente: "S1234567X" → "1234567". */
@@ -282,6 +312,8 @@ class ClassevivaClient(
 
     private suspend fun performLogin(): LoginResponse {
         val c = credentials ?: throw APIError.NotAuthenticated
+        // Il rinnovo cambia la credenziale: una volta partito va finito e salvato, anche se chi lo ha chiesto non c'è più.
+        if (c.identity != null) return withContext(NonCancellable) { renewIdentity(c, c.identity) }
         val body = buildJsonObject {
             put("uid", c.username)
             put("pass", c.password)
@@ -302,6 +334,66 @@ class ClassevivaClient(
         this.ident = response.ident ?: c.ident
         return response
     }
+
+    /**
+     * Primo accesso con SPID o CIE: scambia il token della pagina finale di Classeviva ([pa], che dura
+     * circa un minuto) con quello dell'API e con la credenziale per rinnovarlo.
+     */
+    suspend fun loginWithIdentity(pa: String): LoginResponse {
+        val result = transport.send("POST", "/auth/spidlogin", identityBody(pa, null), null)
+        if (result.status !in 200..299) {
+            if (result.isRefusal) throw APIError.Unavailable("Classeviva non ha accettato l'accesso con SPID o CIE. Riprova.")
+            throw APIError.Server(result.status, errorMessage(result) ?: "")
+        }
+        val response = parseLoginResponse(parseJson(result.text) as? JsonObject ?: throw APIError.Decoding)
+        val ident = response.ident?.ifEmpty { null } ?: throw APIError.Decoding
+        adoptIdentity(response, Credentials(ident, "", ident), pa, result.headers[IDENTITY_REFRESH_HEADER])
+        return response
+    }
+
+    /** Rinnova il token di un accesso con SPID o CIE. Il token vecchio non va inviato: Classeviva lo rifiuterebbe. */
+    private suspend fun renewIdentity(c: Credentials, identity: DigitalIdentity): LoginResponse {
+        val refresh = identity.refresh ?: throw APIError.IdentityExpired
+        val result = transport.send("POST", "/auth/spidrf", identityBody(identity.pa, refresh), null)
+        if (result.status !in 200..299) {
+            if (!result.text.contains("PATokenNotYetExpired")) {
+                throw if (result.isRefusal) APIError.IdentityExpired else APIError.Server(result.status, errorMessage(result) ?: "")
+            }
+            // Nel primo minuto dopo l'accesso il rinnovo viene rifiutato, ma il token di prima vale ancora.
+            if (identity.token == null || identity.expires?.isAfter(LocalDateTime.now()) != true) {
+                throw APIError.Unavailable("Accesso appena fatto: riprova tra un minuto.")
+            }
+            token = identity.token
+            tokenExpiry = identity.expires
+            return LoginResponse(c.ident, null, null, identity.token, identity.expires, emptyList())
+        }
+        val response = parseLoginResponse(parseJson(result.text) as? JsonObject ?: throw APIError.Decoding)
+        // Un rinnovo non può cambiare profilo.
+        if (response.ident != null && c.ident != null && !response.ident.equals(c.ident, ignoreCase = true)) throw APIError.IdentityExpired
+        adoptIdentity(response, c, identity.pa, result.headers[IDENTITY_REFRESH_HEADER] ?: refresh)
+        return response
+    }
+
+    private fun adoptIdentity(response: LoginResponse, c: Credentials, pa: String, refresh: String?) {
+        val token = response.token ?: throw APIError.Decoding
+        val identity = DigitalIdentity(pa, refresh?.ifEmpty { null }, token, response.expire ?: LocalDateTime.now().plusHours(1))
+        // Dopo `signOut` le credenziali restano vuote, ma il rinnovo va salvato lo stesso: quello vecchio non vale più.
+        if (credentials != null || c.identity == null) {
+            credentials = c.copy(identity = identity)
+            this.token = token
+            this.tokenExpiry = identity.expires
+            this.ident = c.ident
+        }
+        onIdentityRenewed?.invoke(identity)
+    }
+
+    private fun identityBody(pa: String, refresh: String?) = buildJsonObject {
+        put("pa", pa)
+        if (refresh != null) put("rf", refresh) else put("rf", JsonNull)
+    }.toString()
+
+    /** Classeviva ha detto di no (in JSON): non un guasto né una pagina di errore della rete davanti al server. */
+    private val HttpResult.isRefusal get() = status in setOf(400, 401, 403, 422) && parseJson(text) is JsonObject
 
     /** Riusa la sessione di un altro client (es. quello usato per verificare le credenziali). */
     fun adoptSession(other: ClassevivaClient) {
@@ -423,14 +515,15 @@ class ClassevivaClient(
         val id = studentId ?: throw APIError.NotAuthenticated
         val path = "/students/$id/$homeworkPath"
         val routes = homeworkRoute?.let { listOf(it) }
-            ?: if (usesOfficialServer) listOf(HomeworkRoute.app, HomeworkRoute.siteToken, HomeworkRoute.siteSession)
+            ?: if (usesOfficialServer) listOf(HomeworkRoute.app, HomeworkRoute.appList, HomeworkRoute.siteToken, HomeworkRoute.siteSession)
             else listOf(HomeworkRoute.app)
         var lastError: APIError = APIError.Unavailable("I compiti di Classeviva non sono disponibili.")
         for (route in routes) {
             try {
                 val text: String? = when (route) {
-                    HomeworkRoute.app -> {
-                        val result = transport.send("GET", path, null, token)
+                    HomeworkRoute.app, HomeworkRoute.appList -> {
+                        // `homeworks` è il percorso dell'app ufficiale: vale anche con SPID e CIE.
+                        val result = transport.send("GET", if (route == HomeworkRoute.app) path else "/students/$id/homeworks", null, token)
                         if (result.status == 200) result.text
                         else {
                             lastError = APIError.Server(result.status, errorMessage(result) ?: "")
@@ -438,7 +531,8 @@ class ClassevivaClient(
                         }
                     }
                     HomeworkRoute.siteToken -> webSession.getWithToken(path, token)
-                    HomeworkRoute.siteSession -> credentials?.let { webSession.get(path, it) }
+                    // Senza password (SPID o CIE) nel sito non si può entrare.
+                    HomeworkRoute.siteSession -> credentials?.takeIf { it.identity == null }?.let { webSession.get(path, it) }
                 }
                 if (text != null && isValidHomeworks(parseJson(text))) {
                     if (homeworkRoute != route) homeworkRoute = route

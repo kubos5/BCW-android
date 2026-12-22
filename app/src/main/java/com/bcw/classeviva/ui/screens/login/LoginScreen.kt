@@ -31,11 +31,13 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -61,6 +64,7 @@ import com.bcw.classeviva.data.Phase
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.ErrorBox
+import com.bcw.classeviva.ui.components.Pill
 import com.bcw.classeviva.ui.components.SupportTopic
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.icons.Icon
@@ -221,6 +225,8 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
         Button(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
             if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text("Accedi", style = Theme.type.style(16, 600))
         }
+        // Con un account BCW serve la password: il server verifica le credenziali e le dà agli altri dispositivi.
+        if (!model.isCloud) IdentityLoginButton(enabled = !busy, onDone = onDone)
         if (!adding && !model.isCloud) {
             FilledTonalButton(onClick = { model.startDemo(); onDemo() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Icon("sparkles", size = 18.dp)
@@ -228,7 +234,7 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
             }
         }
         Text(
-            if (model.isCloud) "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW; l'app le invia anche ai server di Classeviva per accedere."
+            if (model.isCloud) "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW; l'app le invia anche ai server di Classeviva per accedere. Gli account con SPID o CIE non si possono ancora abbinare."
             else "Usa le stesse credenziali di Classeviva. Restano cifrate su questo dispositivo e vengono inviate esclusivamente ai server di Classeviva.",
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
@@ -253,6 +259,43 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
             dismissButton = { TextButton(onClick = { choices = emptyList() }) { Text("Annulla") } },
         )
     }
+}
+
+/**
+ * "Entra con SPID o CIE" (4.2, in beta): spiega com'è fatto l'accesso, poi apre la pagina di Classeviva
+ * (`IdentityLoginActivity`). `onDone` arriva quando l'account è entrato, anche tornando qui più tardi.
+ */
+@Composable
+private fun IdentityLoginButton(enabled: Boolean, onDone: () -> Unit) {
+    val model = LocalModel.current
+    val context = LocalContext.current
+    var asks by rememberSaveable { mutableStateOf(false) }
+    val before = remember { model.identitySignIns }
+    LaunchedEffect(model.identitySignIns) { if (model.identitySignIns != before) onDone() }
+    OutlinedButton(onClick = { asks = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        Text("Entra con SPID o CIE", modifier = Modifier.padding(end = 8.dp))
+        Pill("beta", small = true)
+    }
+    if (asks) AlertDialog(
+        onDismissRequest = { asks = false },
+        title = { Text("Entra con SPID o CIE") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Questa funzione è in beta: potrebbe non riuscire con tutti i gestori SPID.", style = Theme.type.style(14))
+                for ((icon, text) in listOf(
+                    "globe" to "Si apre il sito di Classeviva, che ti manda da SPID o CIE. BCW non vede e non salva i loro codici.",
+                    "users" to "Se hai più figli, ripeti l'accesso per ognuno: sul sito scegli un profilo alla volta.",
+                    "refresh" to "Circa ogni 30 giorni Classeviva può chiederti di rifarlo.",
+                    "cloud" to "L'account resta su questo telefono: per ora non si abbina a un account BCW.",
+                )) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(icon, size = 20.dp, tint = Theme.scheme.primary)
+                    Text(text, style = Theme.type.style(14))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { asks = false; IdentityLoginActivity.open(context) }) { Text("Continua") } },
+        dismissButton = { TextButton(onClick = { asks = false }) { Text("Annulla") } },
+    )
 }
 
 @Composable
@@ -300,6 +343,10 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
             FilledTonalButton(onClick = onToggleRegister, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 if (!register) Icon("userPlus", size = 18.dp)
                 Text(if (register) "Hai già un account? Accedi" else "Crea un account BCW", modifier = Modifier.padding(start = if (register) 0.dp else 8.dp))
+            }
+            if (!model.isCloud && model.accounts.any { it.credentials.identity != null }) {
+                Text("Gli account in cui entri con SPID o CIE non si possono ancora abbinare: li ritrovi su questo telefono uscendo dall'account BCW.",
+                    style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
             Text("Con un account BCW entri in tutti i tuoi account Classeviva abbinati e ritrovi impostazioni e orario su ogni dispositivo. Le credenziali di Classeviva sono salvate cifrate sul server di BCW.",
                 style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())

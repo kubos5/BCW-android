@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -236,6 +238,21 @@ fun MenuVeil(visible: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modif
                 .drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), color) }
                 .pointerInput(Unit) { detectTapGestures { dismiss() } },
         )
+    }
+}
+
+/**
+ * Un avviso comparso in cima a una pagina ferma in cima si vede subito: la lista terrebbe fermo il primo
+ * elemento che c'era già e l'avviso resterebbe nascosto sopra.
+ */
+@Composable
+fun RevealBanner(listState: LazyListState, visible: Boolean) {
+    val before = remember { booleanArrayOf(visible) }
+    SideEffect {
+        // Se la lista si è già misurata con l'avviso, la pagina che era in cima parte dal secondo elemento.
+        val atTop = Snapshot.withoutReadObservation { listState.firstVisibleItemIndex <= 1 && listState.firstVisibleItemScrollOffset == 0 }
+        if (visible && !before[0] && atTop) listState.requestScrollToItem(0)
+        before[0] = visible
     }
 }
 
