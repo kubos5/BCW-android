@@ -57,6 +57,9 @@ import com.bcw.classeviva.ui.components.FittingText
 import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.DetailRow
 import com.bcw.classeviva.ui.components.EmptyState
+import com.bcw.classeviva.data.smart.overallForecast
+import com.bcw.classeviva.data.smart.subjectForecast
+import com.bcw.classeviva.ui.components.ForecastCard
 import com.bcw.classeviva.ui.components.GradeBadge
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.MenuItem
@@ -132,6 +135,9 @@ fun GradesScreen() {
         }
         block("hero") { AverageHero(book, period, onPeriod = { period = it }) }
         block("trend") { TrendCard(book, period, subject) }
+        // Con il filtro su una materia la previsione è la sua, come l'andamento qui sopra.
+        val forecast = subject.let { if (it == null) model.overallForecast(period) else model.subjectForecast(it, period) }
+        if (forecast != null) block("forecast") { ForecastCard(forecast, subject?.let { id -> allSubjects(book).firstOrNull { it.first == id }?.second }) }
         block("simulator") { GradeSimulator(book, period, subjectId = null, suggestedSubject = subject, collapsible = true) }
         block("tabs") {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -360,6 +366,7 @@ fun SubjectDetailScreen(subjectId: Long) {
                 TrendChart(book.runningAverage(subjectId, period), height = 170.dp, domain = 2.0..10.0, ticks = listOf(2, 4, 6, 8, 10), color = color, dots = dots, area = false, lastDot = false)
             }
         }
+        model.subjectForecast(subjectId, period)?.let { block("forecast") { ForecastCard(it, name) } }
         block("tools") {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 GoalCalculator(list, book.weighted, collapsible = true, connected = true)

@@ -13,11 +13,12 @@ internal fun ruleText(text: String): String =
 /** Le abbreviazioni con il punto dopo cui la frase continua ("pag. 12", "verif. di storia"). */
 private val abbreviations = Regex("\\b(?:pag|pagg|pg|p|es|ess|eser|eserc|n|nn|num|cap|capp|par|verif|ver|interr|prof|prof\\.ssa|ssa|sig|dott|ecc|ed|sc|st|lab|mat|ita|ing|fil|fis|art|max|min|ca|a|c|s|rec|circ|prot)$")
 
-/** Le frasi di un testo, già pronte per le regole: divise dagli a capo, dai punti e dai punti e virgola. */
-internal fun clauses(text: String): List<String> {
+/** Le frasi di un testo com'è scritto: divise dagli a capo, dai punti e dai punti e virgola. */
+internal fun sentences(text: String): List<String> {
     val out = mutableListOf<String>()
     for (line in text.split('\n', '\r')) {
-        val t = normalized(line)
+        val lower = line.lowercase()
+        val t = if (lower.length == line.length) lower else line
         var start = 0
         var i = 0
         while (i < t.length) {
@@ -30,15 +31,18 @@ internal fun clauses(text: String): List<String> {
                 else -> false
             }
             if (ends) {
-                out += t.substring(start, i)
+                out += line.substring(start, i)
                 start = i + 1
             }
             i += 1
         }
-        out += t.substring(start)
+        out += line.substring(start)
     }
-    return out.map { it.trim() }.filter { it.isNotEmpty() }.map(::ruleText)
+    return out.map { it.trim() }.filter { it.isNotEmpty() }
 }
+
+/** Le frasi di un testo, già pronte per le regole. */
+internal fun clauses(text: String): List<String> = sentences(text).map(::ruleText)
 
 /** Le parole di un testo, senza accenti, maiuscole e punteggiatura. */
 internal fun words(text: String): List<String> = normalized(text).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }

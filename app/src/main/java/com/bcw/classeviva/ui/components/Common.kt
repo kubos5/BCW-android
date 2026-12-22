@@ -26,6 +26,8 @@ import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalModel
+import com.bcw.classeviva.ui.nav.Page
+import com.bcw.classeviva.ui.shell.LocalNavigator
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.UiController
 import com.bcw.classeviva.ui.theme.Theme
@@ -97,6 +99,7 @@ fun addToCalendar(ui: UiController, event: AgendaEvent) {
 fun AgendaCell(event: AgendaEvent, expanded: Set<String>, onExpandedChange: (Set<String>) -> Unit, scope: String = "", showsDate: Boolean = false) {
     val model = LocalModel.current
     val ui = LocalUi.current
+    val nav = LocalNavigator.current
     val prefs = model.preferences
     val done = prefs.isCompleted(event)
     val key = "$scope${event.id}"
@@ -113,10 +116,14 @@ fun AgendaCell(event: AgendaEvent, expanded: Set<String>, onExpandedChange: (Set
                 onExpand = { onExpandedChange(if (key in expanded) expanded - key else expanded + key) },
                 showsDate = showsDate,
                 onMenu = { menu = true },
-                extra = { SmartEventNote(event) },
+                extra = {
+                    SmartEventNote(event)
+                    if (!done && canStudy(prefs, event)) StudyLink { nav.push(Page.Study(event.id)) }
+                },
             )
         }
         val actions = buildList<MenuItem?> {
+            if (canStudy(prefs, event)) add(MenuItem("Cosa studiare", "book") { nav.push(Page.Study(event.id)) })
             if (event.kind != AgendaKind.event) add(MenuItem(if (done) "Segna come da fare" else "Segna come fatto", if (done) "arrowUturn" else "checkCircle") {
                 prefs.toggleCompleted(event)
                 model.rescheduleReminders()

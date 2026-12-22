@@ -13,7 +13,9 @@ import kotlin.test.assertNull
 
 /** Le funzioni intelligenti della 4.2 con la demo (che ha qualche evento segnato male apposta). */
 class SmartUiTest : AppUiHarness() {
-    private fun example(n: Int) = model.agenda.first { it.id >= 910_000_000L && it.id % 10 == n.toLong() }
+    private fun example(n: Int) = waitFor("esempio $n") { model.agenda.any { it.id >= 910_000_000L && it.id % 10 == n.toLong() } }.let { find(n) }
+
+    private fun find(n: Int) = model.agenda.first { it.id >= 910_000_000L && it.id % 10 == n.toLong() }
 
     private fun openDay(day: java.time.LocalDate) {
         rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://dashboard?giorno=$day")) }
@@ -82,5 +84,50 @@ class SmartUiTest : AppUiHarness() {
         click("Togli le tue correzioni")
         assertEquals(0, model.preferences.eventCorrections.size)
         check(rule.onAllNodesWithText("Togli le tue correzioni").fetchSemanticsNodes().isEmpty())
+    }
+
+    /** Riassunto, "Cosa studiare" e piano di studio. */
+    @Test
+    fun studyTools() {
+        startDemo()
+        waitFor("materie") { model.subjects.isNotEmpty() }
+        shot("study-01-dashboard")
+        val exam = example(4)
+        openDay(exam.day)
+        scrollTo("Cosa studiare")
+        shot("study-02-link")
+        click("Cosa studiare")
+        waitForText("Argomenti a lezione")
+        shot("study-03-guide")
+        scrollTo("Cerca su YouTube")
+        shot("study-04-guide-bottom")
+        dark(true)
+        shot("study-04b-guide-dark")
+        dark(false)
+        back()
+        click("Tu")
+        scrollTo("Piano di studio")
+        click("Piano di studio")
+        waitForText("Verifiche in arrivo")
+        shot("study-05-plan")
+        scrollTo("Giorni liberi")
+        shot("study-06-plan-bottom")
+        click("Dom")
+        assertEquals(setOf(7), model.preferences.studyDaysOff)
+        check(model.studyPlan.sessions.none { it.day.dayOfWeek.value == 7 && model.studyPlan.sessions.count { s -> s.test.id == it.test.id } > 1 })
+    }
+
+    @Test
+    fun forecast() {
+        startDemo()
+        click("Voti")
+        scrollTo("Previsione")
+        shot("forecast-01")
+        dark(true)
+        shot("forecast-02-dark")
+        dark(false)
+        rule.runOnUiThread { model.preferences.set("smartForecast", false) }
+        settle()
+        check(rule.onAllNodesWithText("Previsione").fetchSemanticsNodes().isEmpty())
     }
 }

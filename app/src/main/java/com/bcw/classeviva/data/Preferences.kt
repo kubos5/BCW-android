@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import java.time.LocalDate
 
 enum class DashboardMode(val title: String, val icon: String) {
     list("Lista", "viewAgenda"),
@@ -106,6 +107,14 @@ class Preferences(private val store: SharedPreferences) {
             // tipo, giorno o "com'è sul registro"). Si sincronizzano; web e iOS per ora le conservano e basta.
             "smartEvents" to JsonPrimitive(true),
             "eventCorrections" to JsonObject(emptyMap()),
+            // Riassunto della giornata, "Cosa studiare" con il piano di studio, e previsione della media.
+            "smartSummary" to JsonPrimitive(true),
+            "smartStudy" to JsonPrimitive(true),
+            "smartForecast" to JsonPrimitive(true),
+            // Piano di studio: i giorni della settimana senza studio (1 = lunedì) e le sessioni segnate come
+            // fatte (id della verifica → giorni).
+            "studyDaysOff" to JsonArray(emptyList()),
+            "studyLog" to JsonObject(emptyMap()),
         )
         val appearanceKeys = listOf("accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText")
         /** Chiavi solo di Android che non servono più (Impostazioni › Smartwatch, tolta con l'app Wear OS). */
@@ -304,6 +313,36 @@ class Preferences(private val store: SharedPreferences) {
     // MARK: Funzioni intelligenti
 
     val smartEvents: Boolean get() = bool("smartEvents")
+    val smartSummary: Boolean get() = bool("smartSummary")
+    val smartStudy: Boolean get() = bool("smartStudy")
+    val smartForecast: Boolean get() = bool("smartForecast")
+
+    /** I giorni della settimana (1 = lunedì) in cui il piano di studio non mette niente, se può. */
+    val studyDaysOff: Set<Int>
+        get() = (values["studyDaysOff"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.toIntOrNull() }?.filter { it in 1..7 }?.toSet() ?: emptySet()
+
+    fun toggleStudyDayOff(weekday: Int) {
+        val days = studyDaysOff.let { if (weekday in it) it - weekday else it + weekday }
+        // Senza nemmeno un giorno per studiare non ci sarebbe un piano.
+        if (days.size < 7) set("studyDaysOff", JsonArray(days.sorted().map { JsonPrimitive(it) }))
+    }
+
+    /** Le sessioni di studio fatte: id della verifica → giorni. */
+    val studyLog: Map<Long, Set<LocalDate>>
+        get() = (values["studyLog"] as? JsonObject)?.entries?.mapNotNull { (key, value) ->
+            val id = key.toLongOrNull() ?: return@mapNotNull null
+            val days = (value as? JsonArray)?.mapNotNull { d -> runCatching { LocalDate.parse((d as JsonPrimitive).content) }.getOrNull() }.orEmpty()
+            Pair(id, days.toSet())
+        }?.toMap() ?: emptyMap()
+
+    fun toggleStudySession(test: Long, day: LocalDate) {
+        val log = LinkedHashMap((values["studyLog"] as? JsonObject) ?: emptyMap())
+        val days = studyLog[test].orEmpty().let { if (day in it) it - day else it + day }
+        log.remove(test.toString())
+        if (days.isNotEmpty()) log[test.toString()] = JsonArray(days.sorted().map { JsonPrimitive(it.toString()) })
+        while (log.size > MAX_CORRECTIONS) log.remove(log.keys.first())
+        set("studyLog", JsonObject(log))
+    }
 
     private var correctionsCache: Pair<JsonElement?, Map<Long, EventCorrection>>? = null
 

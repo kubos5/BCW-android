@@ -26,4 +26,12 @@ internal fun LazyListScope.smartPane() {
             }
         }
     }
+    block("day") {
+        val p = LocalModel.current.preferences
+        ListGroup(header = "Studio", footer = "Il riassunto è composto dai dati del registro, non da un modello. \"Cosa studiare\" raccoglie lezioni, compiti e materiale dall'ultima verifica della materia; il piano distribuisce lo studio nei giorni prima. La previsione è un calcolo sui voti recenti.") {
+            item("summary") { ToggleRow("Riassunto della giornata", p.smartSummary, { p.set("smartSummary", it) }, icon = "sparkles") }
+            item("study") { ToggleRow("Cosa studiare e piano di studio", p.smartStudy, { p.set("smartStudy", it) }, icon = "target") }
+            item("forecast") { ToggleRow("Previsione della media", p.smartForecast, { p.set("smartForecast", it) }, icon = "trendingUp") }
+        }
+    }
 }

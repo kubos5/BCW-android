@@ -41,6 +41,9 @@ sealed interface Page {
     data object LiveUpdates : Page
     data object Account : Page
     data object HiddenTests : Page
+    /** "Cosa studiare" per una verifica (id dell'evento) e il piano di studio (4.2). */
+    data class Study(val event: Long) : Page
+    data object StudyPlan : Page
     /** Impostazioni › Debug › Galleria dei widget (come la galleria di prova di iOS). */
     data object WidgetGallery : Page
 }
@@ -55,6 +58,7 @@ enum class Section(val title: String, val icon: String, val page: Page) {
     didactics("Materiale didattico", "folder", Page.Didactics),
     lessons("Registro delle lezioni", "bookText", Page.Lessons),
     agenda("Agenda completa", "checklist", Page.Agenda),
+    studyPlan("Piano di studio", "target", Page.StudyPlan),
     subjects("Materie e docenti", "users", Page.Subjects),
     schoolbooks("Libri di testo", "library", Page.Schoolbooks),
     calendar("Calendario scolastico", "calendarClock", Page.Calendar),
@@ -64,7 +68,7 @@ val sectionGroups: List<Pair<String, List<Section>>> = listOf(
     "Comunicazioni" to listOf(Section.noticeboard, Section.notes),
     "Valutazioni" to listOf(Section.reports, Section.previous),
     "Frequenza" to listOf(Section.absences),
-    "Didattica" to listOf(Section.didactics, Section.lessons, Section.agenda, Section.subjects, Section.schoolbooks, Section.calendar),
+    "Didattica" to listOf(Section.didactics, Section.lessons, Section.agenda, Section.studyPlan, Section.subjects, Section.schoolbooks, Section.calendar),
 )
 
 /**

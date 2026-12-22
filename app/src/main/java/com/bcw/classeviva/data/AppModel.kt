@@ -10,6 +10,8 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import com.bcw.classeviva.data.smart.EventCorrection
 import com.bcw.classeviva.data.smart.SmartAgenda
 import com.bcw.classeviva.data.smart.SmartContext
+import com.bcw.classeviva.data.smart.StudyPlan
+import com.bcw.classeviva.data.smart.StudyPlanner
 import com.bcw.classeviva.data.timetable.TimetableStore
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.StableID
@@ -121,11 +123,24 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
      */
     val agenda: List<AgendaEvent> by derivedStateOf(structuralEqualityPolicy()) {
         val list = registerAgenda
+        // Anche a dati uguali un aggiornamento la rifà: "oggi" può essere cambiato.
+        lastUpdated
         if (!preferences.smartEvents) list
         else SmartAgenda.read(list, SmartContext(
             today = Dates.today(), subjects = subjects, entries = { timetable.entriesOn(it, includingDraft = false) },
             isHoliday = { calendarStatus(it)?.isHoliday == true }, corrections = preferences.eventCorrections, guesses = smartGuesses,
         ))
+    }
+    /** Il piano di studio per le prove delle prossime settimane, da oggi in avanti (`StudyPlanner`). */
+    val studyPlan: StudyPlan by derivedStateOf {
+        lastUpdated
+        val today = Dates.today()
+        StudyPlanner.plan(
+            agenda, today, done = preferences.studyLog, daysOff = preferences.studyDaysOff,
+            homework = { day -> events(day).count { it.kind == AgendaKind.homework && !preferences.isCompleted(it) } },
+            // La sera tardi non si comincia a studiare: il piano parte da domani.
+            startsTomorrow = Dates.now().hour >= 21,
+        )
     }
     /** Il parere del modello scelto nelle Impostazioni sugli eventi incerti (per id). */
     var smartGuesses by mutableStateOf<Map<Long, AgendaKind>>(emptyMap())

@@ -233,6 +233,7 @@ val SYNCED_PREFERENCES = listOf(
     "averageMode", "weightedAverage", "targetAverage", "dashboardMode", "dashboardModeDesktop", "hideCompletedHomework", "showUpcomingDays",
     "completedHomework", "collapsedSections", "timetableMode", "timetableShowsTests", "timetableShowsNowCard",
     "titleAbbreviation", "showsTimetableTab", "plusAvatarStyle", "absenceLimits", "smartEvents", "eventCorrections",
+    "smartSummary", "smartStudy", "smartForecast", "studyDaysOff", "studyLog",
     "appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText",
 )
 
@@ -259,6 +260,11 @@ private val validators: Map<String, (JsonElement) -> Boolean> = mapOf(
         v is JsonObject && v.values.all { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.longOrNull?.let { n -> n in 0..366 } == true }
     },
     "smartEvents" to isBool,
+    "smartSummary" to isBool,
+    "smartStudy" to isBool,
+    "smartForecast" to isBool,
+    "studyDaysOff" to { v -> v is JsonArray && v.size <= 7 && v.all { (it as? JsonPrimitive)?.longOrNull in 1L..7L } },
+    "studyLog" to { v -> v is JsonObject && v.size <= 1000 && v.values.all { it is JsonArray } },
     "eventCorrections" to { v -> v is JsonObject && v.size <= 1000 && v.values.all { it is JsonObject } },
     "titleAbbreviation" to oneOf("automatic", "always", "never"),
     "appearance" to oneOf("system", "light", "dark"),

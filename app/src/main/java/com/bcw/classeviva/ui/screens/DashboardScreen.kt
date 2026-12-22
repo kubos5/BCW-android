@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AgendaKind
+import com.bcw.classeviva.data.smart.daySummary
 import com.bcw.classeviva.data.DashboardMode
 import com.bcw.classeviva.data.TitleAbbreviation
 import com.bcw.classeviva.data.accountColorID
@@ -319,6 +320,10 @@ private fun DashboardContent() {
                 }
             }
         }
+        // Il piano riguarda oggi: si vede dove si apre la Dashboard (domani) e su oggi, non sfogliando gli altri giorni.
+        if (prefs.smartStudy && (Dates.isToday(day) || Dates.isTomorrow(day)) && !model.studyPlan.isEmpty) {
+            block("study") { com.bcw.classeviva.ui.components.StudyPlanCard() }
+        }
         if (prefs.showUpcomingDays && mode == DashboardMode.list) {
             block("upcoming") {
                 UpcomingDays(day, collapsedDays, { collapsedDays = it }, expanded, { expanded = it }, onSelect = ::select)
@@ -404,6 +409,7 @@ fun DayDetail(day: LocalDate, jump: DayJump?, expanded: Set<String>, onExpandedC
 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         DayHero(day, jump, chips, abbreviate = abbreviation == TitleAbbreviation.always)
+        com.bcw.classeviva.ui.components.DaySummaryCard(model.daySummary(day))
         if (showEmpty) EmptyDay(Dates.isWeekend(day))
         if (testsAndEvents.isNotEmpty()) {
             SegmentedSection("Verifiche ed eventi", "test", prefs.isCollapsed("testsAndEvents"), { prefs.toggleCollapsed("testsAndEvents") },

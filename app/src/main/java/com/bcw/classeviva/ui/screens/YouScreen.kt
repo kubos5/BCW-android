@@ -60,6 +60,7 @@ fun sectionTint(section: Section) = when (section) {
     Section.didactics -> Theme.colors.subject(3).color
     Section.lessons -> Theme.colors.subject(1).color
     Section.agenda -> Theme.colors.subject(5).color
+    Section.studyPlan -> Theme.colors.subject(9).color
     Section.subjects -> Theme.colors.subject(2).color
     Section.schoolbooks -> Theme.colors.subject(4).color
     Section.calendar -> Theme.colors.subject(7).color
@@ -74,6 +75,7 @@ fun sectionSubtitle(model: AppModel, section: Section): String = when (section) 
     Section.didactics -> "File condivisi dai docenti"
     Section.lessons -> "Argomenti svolti in classe"
     Section.agenda -> "Tutti i compiti e le verifiche"
+    Section.studyPlan -> model.studyPlan.tests.size.let { if (it == 0) "Nessuna verifica in arrivo" else if (it == 1) "1 verifica in arrivo" else "$it verifiche in arrivo" }
     Section.subjects -> "${model.subjects.size} materie"
     Section.schoolbooks -> "Adozioni dell'anno in corso"
     Section.calendar -> "Vacanze e giorni di lezione"
@@ -106,7 +108,7 @@ fun YouScreen() {
         for ((title, sections) in sectionGroups) {
             block(title) {
                 ListGroup(header = title) {
-                    for (s in sections) item(s) {
+                    for (s in sections) if (s != Section.studyPlan || model.preferences.smartStudy) item(s) {
                         NavigationRow(s.title, { nav.push(s.page) }, subtitle = sectionSubtitle(model, s), leading = { IconBadge(s.icon, sectionTint(s)) }, badge = sectionBadge(model, s))
                     }
                 }
