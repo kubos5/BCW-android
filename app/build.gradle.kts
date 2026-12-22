@@ -26,8 +26,8 @@ android {
         applicationId = "com.bcw.classeviva"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40102
-        versionName = "4.1.2"
+        versionCode = 40200
+        versionName = "4.2"
         vectorDrawables { useSupportLibrary = true }
     }
 
