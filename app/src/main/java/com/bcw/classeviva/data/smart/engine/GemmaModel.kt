@@ -255,8 +255,8 @@ internal class ModelFile(private val folder: File) {
         /** Quanto occupa in più dopo il primo avvio (`cache`). */
         const val CACHE_BYTES = 710_000_000L
         private const val SHA256 = "11d3b6aa8e52044b48dec4c38951f6ade78c6fa25d46cefa9d0c61a36ba34bc9"
-        /** Una pre-release di BCW-android, che l'avviso degli aggiornamenti salta. Un file nuovo vuole un `ID` e una release nuovi. */
-        private const val URL = "https://github.com/kubos5/BCW-android/releases/download/modello-1/$ID.litertlm"
+        /** Una versione precisa del file, non "l'ultima". Un file nuovo vuole anche un `ID` nuovo, così quello vecchio si cancella. */
+        private const val URL = "https://huggingface.co/kubos5/bcw-gemma-4/resolve/2bc4a61a71f15220d855e5b24dadebcaea3cb2b6/$ID.litertlm"
     }
 }
 
