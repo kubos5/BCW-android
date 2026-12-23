@@ -26,6 +26,8 @@ env:
 
 jobs:
   apk:
+    # Le release dei modelli (`modello-1`…) non hanno APK.
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - name: Controlla il tag

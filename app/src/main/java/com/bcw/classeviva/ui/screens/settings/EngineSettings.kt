@@ -92,7 +92,7 @@ internal fun LazyListScope.engineBlocks() {
     }
 }
 
-private fun gigabytes(bytes: Long) = String.format(java.util.Locale.ITALIAN, "%.1f GB", bytes / 1_000_000_000.0)
+private fun size(bytes: Long) = if (bytes < 1_000_000_000) "${bytes / 1_000_000} MB" else String.format(java.util.Locale.ITALIAN, "%.1f GB", bytes / 1_000_000_000.0)
 
 /** I modelli che il telefono può usare: se ci sono Gemini Nano e Gemma si sceglie, altrimenti c'è solo il suo. */
 @Composable
@@ -103,7 +103,7 @@ private fun DeviceEngine() {
     val models = smart.deviceModels
     if (models.isEmpty()) {
         ListGroup(header = "Sul telefono") {
-            item("unsupported") { ListRow("Questo telefono non può usare un modello", subtitle = "Non ha Gemini Nano, e per Gemma 4 servono 6 GB di memoria e un processore a 64 bit. BCW continua con le regole.", multiline = true, leading = { FormIcon("info") }) }
+            item("unsupported") { ListRow("Questo telefono non può usare un modello", subtitle = "Non ha Gemini Nano, e per Gemma 4 servono 4 GB di memoria e un processore a 64 bit. BCW continua con le regole.", multiline = true, leading = { FormIcon("info") }) }
         }
         return
     }
@@ -113,7 +113,7 @@ private fun DeviceEngine() {
                 choice.title,
                 subtitle = when (choice) {
                     DeviceModel.nano -> "Fa parte di Android, che lo tiene aggiornato"
-                    DeviceModel.gemma -> if (smart.gemma.state == GemmaModel.State.Ready) "Scaricato sul telefono" else "Da scaricare, ${gigabytes(ModelFile.BYTES)}"
+                    DeviceModel.gemma -> if (smart.gemma.state == GemmaModel.State.Ready) "Scaricato sul telefono" else "Da scaricare, ${size(ModelFile.BYTES)}"
                 },
                 leading = { FormIcon(if (choice == DeviceModel.nano) "android" else "download") },
                 trailing = { RadioButton(smart.deviceModel == choice, onClick = null) },
@@ -130,20 +130,19 @@ private fun DeviceEngine() {
 @Composable
 private fun NanoEngine() {
     val smart = LocalModel.current.smart
-    val ui = LocalUi.current
-    val scope = rememberCoroutineScope()
     ListGroup(header = "Gemini Nano", footer = smart.errorOf(smart.nano) ?: "Lavora senza connessione, solo mentre BCW è aperta.") {
         when (smart.nano.state) {
             GeminiNano.State.downloadable -> item("download") {
-                ButtonRow("Scarica Gemini Nano", "download", {
-                    scope.launch {
-                        try { smart.nano.download(); smart.refresh() } catch (e: EngineException) { ui.toast(e.message.orEmpty()) }
-                    }
-                }, subtitle = "Lo scarica Android, una volta sola")
+                val failure = smart.nano.failure
+                ButtonRow(if (failure != null) "Riprova" else "Scarica Gemini Nano", "download", { smart.nano.download() }, subtitle = failure ?: "Lo scarica Android, una volta sola")
             }
             GeminiNano.State.downloading -> item("progress") {
-                val (total, done) = smart.nano.downloaded ?: (0L to 0L)
-                DownloadRow("Android sta scaricando Gemini Nano…", if (total > 0) done.toFloat() / total else 0f, null)
+                val progress = smart.nano.progress
+                DownloadRow("Android scarica Gemini Nano…", progress.fraction, when {
+                    progress.fraction != null -> "${size(progress.done)} di ${size(progress.total)}. Intanto puoi usare BCW."
+                    progress.done > 0 -> "${size(progress.done)} finora: Android non dice quanto manca. Intanto puoi usare BCW."
+                    else -> "Android non dice ancora a che punto è. Intanto puoi usare BCW."
+                })
             }
             else -> item("ready") { ListRow("Gemini Nano è pronto", leading = { FormIcon("checkCircle", Theme.scheme.primary) }) }
         }
@@ -159,18 +158,18 @@ private fun GemmaEngine() {
     val model = smart.gemma
     var asksMetered by remember { mutableStateOf(false) }
     val note = smart.errorOf(model) ?: when {
-        model.state == GemmaModel.State.Ready -> "Lavora senza connessione, solo mentre BCW è aperta. Al lavoro usa fino a 1,8 GB di memoria."
-        smart.nano.state == GeminiNano.State.ready -> "Un modello libero di Google, da Hugging Face. Finché non è pronto lavora Gemini Nano."
-        else -> "Un modello libero di Google, che si scarica da Hugging Face e poi lavora senza connessione."
+        model.state == GemmaModel.State.Ready -> "Lavora senza connessione, solo mentre BCW è aperta. Al lavoro usa circa 1,2 GB di memoria."
+        smart.nano.state == GeminiNano.State.ready -> "Un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Finché non è pronto lavora Gemini Nano."
+        else -> "Un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Scaricato una volta, lavora senza connessione."
     }
     ListGroup(header = "Gemma 4", footer = note) {
-        fun amount(progress: Float) = "${gigabytes((progress * ModelFile.BYTES).toLong())} di ${gigabytes(ModelFile.BYTES)}"
+        fun amount(progress: Float) = "${size((progress * ModelFile.BYTES).toLong())} di ${size(ModelFile.BYTES)}"
         when (val state = model.state) {
             is GemmaModel.State.Downloading -> item("progress") { DownloadRow("Scarico Gemma 4…", state.progress, "${amount(state.progress)}. Puoi uscire da BCW: il download continua.") }
             is GemmaModel.State.Waiting -> item("progress") { DownloadRow(if (state.needsWifi && isMetered(context)) "In attesa del Wi-Fi…" else "Riparte appena può…", state.progress, amount(state.progress)) }
             GemmaModel.State.Checking -> item("progress") { DownloadRow("Controllo il file…", 1f, "Ci vuole meno di un minuto.") }
             GemmaModel.State.Ready -> {
-                item("ready") { ListRow("Gemma 4 è pronto", subtitle = "${gigabytes(ModelFile.BYTES + ModelFile.CACHE_BYTES)} sul telefono", leading = { FormIcon("checkCircle", Theme.scheme.primary) }) }
+                item("ready") { ListRow("Gemma 4 è pronto", subtitle = "${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)} sul telefono", leading = { FormIcon("checkCircle", Theme.scheme.primary) }) }
                 item("delete") { DeleteGemma() }
             }
             else -> item("download") {
@@ -178,7 +177,7 @@ private fun GemmaEngine() {
                 ButtonRow(
                     if (failure != null) "Riprova" else if (model.partialBytes > 0) "Riprendi il download" else "Scarica Gemma 4", "download",
                     { if (isMetered(context)) asksMetered = true else model.startDownload(wifiOnly = true) },
-                    subtitle = failure ?: "${gigabytes(ModelFile.BYTES - model.partialBytes)} con il Wi-Fi, poi ne occupa ${gigabytes(ModelFile.BYTES + ModelFile.CACHE_BYTES)}",
+                    subtitle = failure ?: "${size(ModelFile.BYTES - model.partialBytes)} con il Wi-Fi, poi ne occupa ${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)}",
                 )
             }
         }
@@ -187,7 +186,7 @@ private fun GemmaEngine() {
     if (asksMetered) AlertDialog(
         onDismissRequest = { asksMetered = false },
         title = { Text("Scaricare con la rete mobile?") },
-        text = { Text("Gemma 4 pesa ${gigabytes(ModelFile.BYTES)} e questa connessione ha un limite di dati. Se aspetti, il download parte da solo con il Wi-Fi.") },
+        text = { Text("Gemma 4 pesa ${size(ModelFile.BYTES)} e questa connessione ha un limite di dati. Se aspetti, il download parte da solo con il Wi-Fi.") },
         confirmButton = { Button(onClick = { asksMetered = false; model.startDownload(wifiOnly = true) }) { Text("Aspetta il Wi-Fi") } },
         dismissButton = { TextButton(onClick = { asksMetered = false; model.startDownload(wifiOnly = false) }) { Text("Scarica ora") } },
     )
@@ -197,16 +196,16 @@ private fun GemmaEngine() {
 private fun DeleteGemma() {
     val smart = LocalModel.current.smart
     val ui = LocalUi.current
-    ButtonRow("Elimina Gemma 4", "trash", { smart.gemma.delete(); ui.toast("Gemma 4 eliminato.") }, destructive = true, subtitle = "Libera ${gigabytes(ModelFile.BYTES + ModelFile.CACHE_BYTES)}")
+    ButtonRow("Elimina Gemma 4", "trash", { smart.gemma.delete(); ui.toast("Gemma 4 eliminato.") }, destructive = true, subtitle = "Libera ${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)}")
 }
 
 @Composable
-private fun DownloadRow(title: String, progress: Float, detail: String?) {
+private fun DownloadRow(title: String, progress: Float?, detail: String) {
     Cell {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = Theme.type.style(16, 500))
             WavyProgress(progress, Modifier.fillMaxWidth())
-            if (detail != null) Text(detail, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
+            Text(detail, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
         }
     }
 }

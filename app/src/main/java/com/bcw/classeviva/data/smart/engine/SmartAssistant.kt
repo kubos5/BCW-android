@@ -58,7 +58,7 @@ enum class MeaningSearch {
 class SmartAssistant(context: Context, private val model: AppModel, private val defaults: SharedPreferences, private val secure: SecureStore) {
     private val context = context.applicationContext
 
-    val nano by lazy { GeminiNano(this.context) }
+    val nano by lazy { GeminiNano(this.context, model.scope, onReady = ::refresh) }
     val gemma by lazy { GemmaModel(this.context, onReady = ::refresh) }
 
     /** La scelta nelle Impostazioni; quella che vale davvero è `effective`. */

@@ -38,9 +38,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Gemma 4 E2B, il modello libero di Google da scaricare (Apache 2.0, 2,5 GB). Scrive come Gemini Nano, di cui è la
- * versione aperta, e lavora tutto sul telefono. Scelto provando otto modelli con le domande di BCW: quelli più
- * piccoli in italiano sbagliano troppo (AGENTS.md, sezione 3.7).
+ * Gemma 4 E2B, il modello libero di Google (Apache 2.0), alleggerito per BCW: gli stessi pesi, ma solo con le parole
+ * che servono in italiano, quindi 960 MB invece di 2,5 GB. Scrive come Gemini Nano, di cui è la versione aperta, e
+ * lavora tutto sul telefono. I modelli già pronti così leggeri in italiano sbagliano troppo (AGENTS.md, sezione 3.7;
+ * il file si rifà con `tools/gemma`).
  */
 class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenerator {
     sealed interface State {
@@ -148,7 +149,7 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
                 answer.invokeOnCancellation { synchronized(this) { if (answering === answer) bridge?.cancel() } }
             }
         } finally {
-            // Occupa più di un gigabyte di memoria: dopo un minuto senza domande si libera.
+            // Occupa circa un gigabyte di memoria: dopo un minuto senza domande si libera.
             idle = scope.launch { delay(60_000); unloadSoon() }
         }
     }
@@ -175,12 +176,12 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
     companion object {
         private const val WORK = "bcw.gemma"
         /** Memoria libera che serve per partire: i pesi del modello, che si leggono dal file, Android li può togliere. */
-        private const val FREE_MEMORY = 1_200_000_000L
+        private const val FREE_MEMORY = 800_000_000L
 
         private fun memory(context: Context) = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
 
-        /** La libreria c'è solo per i processori a 64 bit. I telefoni da 6 GB ne dichiarano un po' meno. */
-        fun isSupported(context: Context): Boolean = "arm64-v8a" in Build.SUPPORTED_ABIS && memory(context).totalMem >= 5_200_000_000L
+        /** La libreria c'è solo per i processori a 64 bit. I telefoni da 4 GB ne dichiarano un po' meno. */
+        fun isSupported(context: Context): Boolean = "arm64-v8a" in Build.SUPPORTED_ABIS && memory(context).totalMem >= 3_500_000_000L
     }
 }
 
@@ -202,13 +203,13 @@ internal class ModelFile(private val folder: File) {
 
     fun deleteAll() { folder.deleteRecursively() }
 
-    /** I modelli delle versioni di prima (EmbeddingGemma nelle prove della 4.2). */
+    /** I modelli delle versioni di prima (EmbeddingGemma e Gemma 4 intero nelle prove della 4.2). */
     fun deleteOthers() { folder.listFiles()?.filterNot { it.name.startsWith("$ID.") }?.forEach { it.deleteRecursively() } }
 
     /** Riparte da dove era arrivato. Un errore di rete è una `IOException`, da riprovare; gli altri sono per l'utente. */
     suspend fun download(client: OkHttpClient, url: String = URL, bytes: Long = BYTES, sha256: String = SHA256, spare: Long = CACHE_BYTES + 200_000_000, onProgress: suspend (Long) -> Unit) {
         folder.mkdirs()
-        if (folder.usableSpace < bytes - part.length() + spare) throw EngineException("Non c'è abbastanza spazio: servono circa 3,5 GB liberi.")
+        if (folder.usableSpace < bytes - part.length() + spare) throw EngineException("Non c'è abbastanza spazio: servono circa 1,9 GB liberi.")
         if (part.length() < bytes) {
             val done = part.length()
             val request = Request.Builder().url(url).apply { if (done > 0) header("Range", "bytes=$done-") }.build()
@@ -249,13 +250,13 @@ internal class ModelFile(private val folder: File) {
 
     companion object {
         /** Distingue anche le risposte salvate: cambiando modello si chiede di nuovo. */
-        const val ID = "gemma-4-e2b-1"
-        const val BYTES = 2_481_831_936L
+        const val ID = "gemma-4-bcw-1"
+        const val BYTES = 960_315_392L
         /** Quanto occupa in più dopo il primo avvio (`cache`). */
-        const val CACHE_BYTES = 790_000_000L
-        private const val SHA256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415"
-        /** Una versione precisa del file, non "l'ultima": quella nuova andrebbe provata prima. */
-        private const val URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm"
+        const val CACHE_BYTES = 710_000_000L
+        private const val SHA256 = "11d3b6aa8e52044b48dec4c38951f6ade78c6fa25d46cefa9d0c61a36ba34bc9"
+        /** Una pre-release di BCW-android, che l'avviso degli aggiornamenti salta. Un file nuovo vuole un `ID` e una release nuovi. */
+        private const val URL = "https://github.com/kubos5/BCW-android/releases/download/modello-1/$ID.litertlm"
     }
 }
 

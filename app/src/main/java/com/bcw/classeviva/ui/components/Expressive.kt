@@ -418,10 +418,15 @@ object WaveRamp {
 
 /**
  * Barra di avanzamento lineare e ondulata di M3 Expressive: dritta finché la parte piena è corta
- * ([WaveRamp]), ondulata anche piena (come su iOS; quella di M3 si appiattiva sopra il 95%).
+ * ([WaveRamp]), ondulata anche piena (come su iOS; quella di M3 si appiattiva sopra il 95%). Con `null` non si
+ * sa a che punto si è: l'onda attraversa la barra (indeterminata).
  */
 @Composable
-fun WavyProgress(value: Float, modifier: Modifier = Modifier, color: Color = Theme.scheme.primary, trackColor: Color = Theme.scheme.secondaryContainer) {
+fun WavyProgress(value: Float?, modifier: Modifier = Modifier, color: Color = Theme.scheme.primary, trackColor: Color = Theme.scheme.secondaryContainer) {
+    if (value == null) {
+        LinearWavyProgressIndicator(modifier, color = color, trackColor = trackColor, wavelength = 20.dp)
+        return
+    }
     val p = value.coerceIn(0f, 1f)
     val animated by animateFloatAsState(p, Theme.motion.defaultSpatialSpec(), label = "progress")
     // 20 dp come su iOS (e come l'onda indeterminata di M3): con i 40 dp di serie le barre corte

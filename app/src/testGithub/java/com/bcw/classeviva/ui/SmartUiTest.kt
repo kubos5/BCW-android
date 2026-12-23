@@ -534,9 +534,19 @@ class SmartUiTest : AppUiHarness() {
             .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem = 7_600_000_000; availMem = 3_000_000_000 })
         startDemo()
         val smart = model.smart
-        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.ready }
+        // Android dice a che punto è il download, ma non sempre: senza un totale niente percentuali inventate.
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.downloading }
         openSmartSettings()
         click("Sul telefono")
+        scrollTo("Android scarica Gemini Nano…")
+        waitForText("Android non dice ancora a che punto è. Intanto puoi usare BCW.")
+        rule.runOnUiThread { smart.nano.progress = GeminiNano.Progress(done = 640_000_000) }
+        waitForText("640 MB finora: Android non dice quanto manca. Intanto puoi usare BCW.")
+        shot("engine-18-nano-unknown")
+        rule.runOnUiThread { smart.nano.progress = GeminiNano.Progress(done = 640_000_000, total = 1_900_000_000) }
+        waitForText("640 MB di 1,9 GB. Intanto puoi usare BCW.")
+        shot("engine-19-nano-downloading")
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.ready }
         scrollTo("Modello sul telefono")
         waitForText("Gemini Nano è pronto")
         assertEquals(listOf(DeviceModel.nano, DeviceModel.gemma), smart.deviceModels)
@@ -550,7 +560,7 @@ class SmartUiTest : AppUiHarness() {
         scrollTo("Scarica Gemma 4")
         // Qui Gemini Nano non c'è davvero, quindi le domande falliscono: l'errore sta solo sotto di lui.
         waitFor("errore di Gemini Nano") { smart.errorOf(smart.nano) != null }
-        waitForText("Un modello libero di Google, da Hugging Face. Finché non è pronto lavora Gemini Nano.")
+        waitForText("Un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Finché non è pronto lavora Gemini Nano.")
         shot("engine-21-gemma")
         // Senza Wi-Fi si chiede prima.
         val network = org.robolectric.Shadows.shadowOf(rule.activity.getSystemService(android.net.ConnectivityManager::class.java))
@@ -563,7 +573,7 @@ class SmartUiTest : AppUiHarness() {
             click("Aspetta il Wi-Fi")
         }
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0.42f) }
-        waitForText("1,0 GB di 2,5 GB. Puoi uscire da BCW: il download continua.")
+        waitForText("403 MB di 960 MB. Puoi uscire da BCW: il download continua.")
         scrollTo("Ferma")
         dark(true)
         shot("engine-23-downloading-dark")
