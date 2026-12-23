@@ -90,7 +90,7 @@ fun LazyListScope.debugPane() {
 private fun PlusSection() {
     ListGroup(
         header = "BCW+",
-        footer = "Come la build del Play Store: senza BCW+ orario, widget e lezione in corso nelle notifiche sono bloccati, con BCW+ ci sono l'emblema in Tu e il grazie. L'acquisto è finto e riesce dopo un secondo. La scelta resta anche riaprendo BCW.",
+        footer = "Come la build del Play Store: senza BCW+ orario, funzioni intelligenti, widget e lezione in corso sono bloccati, con BCW+ ci sono l'emblema in Tu e il grazie. L'acquisto è finto e riesce dopo un secondo. La scelta resta anche riaprendo BCW.",
     ) {
         item {
             ListRow("Build", leading = { FormIcon("workspacePremium") }, trailing = {
