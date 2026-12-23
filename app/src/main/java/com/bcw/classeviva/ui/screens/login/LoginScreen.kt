@@ -280,7 +280,7 @@ private fun IdentityLoginButton(enabled: Boolean, onDone: () -> Unit) {
         onDismissRequest = { asks = false },
         title = { Text("Entra con SPID o CIE") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Questa funzione è in beta: potrebbe non riuscire con tutti i gestori SPID.", style = Theme.type.style(14))
                 for ((icon, text) in listOf(
                     "globe" to "Si apre il sito di Classeviva, che ti manda da SPID o CIE. BCW non vede e non salva i loro codici.",

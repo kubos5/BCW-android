@@ -36,6 +36,8 @@ class IdentityLoginUiTest : AppUiHarness() {
                     """{"ident":"S1234567X","firstName":"PROVA","lastName":"STUDENTE","token":"token-$exchanges","expire":"2099-01-01T00:00:00+01:00"}""".toByteArray(),
                     mapOf("z-spid-rauth" to "rinnovo-$exchanges"))
             }
+            // Una sezione che dà un altro errore non copre l'avviso dell'accesso scaduto.
+            expired && path.endsWith("/periods") -> HttpResult(400, "application/json", null, """{"error":"","message":"Anno Scolastico non valido: 0"}""".toByteArray())
             path == "/auth/spidrf" -> HttpResult(422, "application/json", null, """{"error":"RFTokenNotValid"}""".toByteArray())
             expired -> HttpResult(401, "application/json", null, "{}".toByteArray())
             else -> demo.send(method, path, body, token)
@@ -151,6 +153,7 @@ class IdentityLoginUiTest : AppUiHarness() {
         server.expired = true
         run { model.refreshAll() }
         waitFor("l'avviso") { model.identityExpired && !model.isRefreshing }
+        assertTrue("${model.lastError}", model.lastError.orEmpty().startsWith("L'accesso con SPID o CIE di "))
         waitForText("Accedi di nuovo")
         shot("identity-login-expired")
         while (shadowOf(rule.activity).nextStartedActivity != null) Unit

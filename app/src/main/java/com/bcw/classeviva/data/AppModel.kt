@@ -905,12 +905,10 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
                     c.ensureToken()
                 } catch (e: APIError) {
                     if (c !== client) return@launch
-                    lastError = when {
-                        e.isOffline -> { isOffline = true; OFFLINE_MESSAGE }
-                        e is APIError.IdentityExpired -> { identityExpired = true; "L'accesso con SPID o CIE di $displayName è scaduto." }
-                        e is APIError.WrongCredentials -> "Le credenziali di $displayName non sono più valide. Accedi di nuovo da Tu › Gestisci account › Aggiungi account."
-                        else -> e.message
-                    }
+                    if (e.isOffline) {
+                        isOffline = true
+                        lastError = OFFLINE_MESSAGE
+                    } else if (!accessLost(e)) lastError = e.message
                     return@launch
                 } catch (e: Exception) {
                     if (c !== client) return@launch
@@ -941,6 +939,17 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         job.join()
     }
 
+    /** Classeviva non fa più entrare con questo accesso: l'avviso dice come rifarlo. `false` per gli altri errori. */
+    private fun accessLost(e: Throwable): Boolean {
+        lastError = when (e) {
+            is APIError.IdentityExpired -> "L'accesso con SPID o CIE di $displayName è scaduto."
+            is APIError.WrongCredentials -> "Le credenziali di $displayName non sono più valide. Accedi di nuovo da Tu › Gestisci account › Aggiungi account."
+            else -> return false
+        }
+        identityExpired = e is APIError.IdentityExpired
+        return true
+    }
+
     /**
      * Scarica un endpoint e applica il risultato. Gli errori delle sezioni principali finiscono nel
      * banner globale; quelli delle sezioni secondarie (`global = false`) vengono solo restituiti.
@@ -961,8 +970,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             null
         } catch (e: Exception) {
             if (c !== client) return null
-            if (global && lastError == null) lastError = e.message
-            if (e is APIError.IdentityExpired) identityExpired = true
+            if (global && !accessLost(e) && lastError == null) lastError = e.message
             e.message
         }
     }
@@ -991,7 +999,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             if (result.fromCache) isOffline = true
         } catch (e: Exception) {
             if (c !== client) return
-            if (lastError == null) lastError = e.message
+            if (!accessLost(e) && lastError == null) lastError = e.message
         }
         gradeBookCache = null
     }

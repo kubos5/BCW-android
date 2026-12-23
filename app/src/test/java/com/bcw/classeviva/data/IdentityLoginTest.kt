@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDateTime
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Accesso a Classeviva con SPID o CIE: scambio e rinnovo del token, account salvati, navigazione della pagina. */
 @RunWith(RobolectricTestRunner::class)
@@ -29,7 +30,7 @@ import java.time.LocalDateTime
 class IdentityLoginTest {
     /** Server finto con i token di prova: come Classeviva, a ogni rinnovo cambia la credenziale e la vecchia non vale più. */
     private class FakeServer : Transport {
-        val requests = mutableListOf<Triple<String, String?, String?>>()
+        val requests = CopyOnWriteArrayList<Triple<String, String?, String?>>()
         var logins = 0
         var refresh = ""
         val valid = mutableSetOf<String>()

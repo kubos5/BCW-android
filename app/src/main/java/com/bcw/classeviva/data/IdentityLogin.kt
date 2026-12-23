@@ -38,7 +38,9 @@ object IdentityLogin {
         /** L'app di un gestore SPID (es. `intent://…`). */
         data class External(val url: String) : Step
         /** Accesso finito: il token da scambiare subito. */
-        data class Finished(val pa: String) : Step
+        data class Finished(val pa: String) : Step {
+            override fun toString() = "Finished"
+        }
         data object Block : Step
     }
 
