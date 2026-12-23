@@ -1,5 +1,7 @@
 package com.bcw.classeviva.data.smart.engine
 
+import java.security.MessageDigest
+
 /** Chi aiuta le regole di BCW (Impostazioni › Funzioni intelligenti › Motore). Vale solo per questo telefono. */
 enum class EngineKind(val title: String) {
     rules("Solo regole"), device("Sul telefono"), cloud("Servizio con la tua chiave");
@@ -9,7 +11,16 @@ enum class EngineKind(val title: String) {
     }
 }
 
-/** Un modello che scrive: Gemini Nano o il servizio dell'utente. */
+/** I modelli che lavorano sul telefono. Dove ci sono tutti e due sceglie l'utente (richiesta sua). */
+enum class DeviceModel(val title: String) {
+    nano("Gemini Nano"), gemma("Gemma 4");
+
+    companion object {
+        fun of(name: String?): DeviceModel = entries.firstOrNull { it.name == name } ?: nano
+    }
+}
+
+/** Un modello che scrive: Gemini Nano, Gemma o il servizio dell'utente. */
 interface TextGenerator {
     /** Distingue le risposte salvate di un modello da quelle di un altro. */
     val id: String
@@ -18,19 +29,8 @@ interface TextGenerator {
     suspend fun generate(prompt: String, maxTokens: Int): String
 }
 
-/** Un modello che trasforma i testi in numeri: due testi che parlano della stessa cosa hanno numeri vicini. */
-interface TextEmbedder {
-    val id: String
-    /** Un vettore di lunghezza 1 per ogni testo, già preparato con `EmbeddingTask`. */
-    suspend fun embed(texts: List<String>): List<FloatArray>
-}
-
 /** Il modello non ha risposto; il messaggio è per l'utente. */
 class EngineException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-/** Come EmbeddingGemma vuole i testi, secondo a cosa servono. */
-object EmbeddingTask {
-    fun query(text: String) = "task: search result | query: $text"
-    fun document(text: String) = "title: none | text: $text"
-    fun classification(text: String) = "task: classification | query: $text"
-}
+/** Il nome breve di un testo, per ritrovare ciò che un modello ne ha già detto. */
+internal fun fingerprint(text: String): String = MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).take(9).joinToString("") { "%02x".format(it) }

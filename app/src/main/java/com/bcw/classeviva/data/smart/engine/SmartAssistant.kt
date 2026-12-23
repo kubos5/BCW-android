@@ -3,7 +3,6 @@ package com.bcw.classeviva.data.smart.engine
 import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -35,8 +34,6 @@ import com.bcw.classeviva.util.str
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -62,16 +59,19 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     private val context = context.applicationContext
 
     val nano by lazy { GeminiNano(this.context) }
-    val embedding by lazy { EmbeddingModel(this.context, onReady = ::refresh) }
+    val gemma by lazy { GemmaModel(this.context, onReady = ::refresh) }
 
     /** La scelta nelle Impostazioni; quella che vale davvero è `effective`. */
     var chosen by mutableStateOf(EngineKind.of(defaults.getString(KIND, null)))
         private set
     val effective: EngineKind get() = if (PlusStore.isUnlocked) chosen else EngineKind.rules
 
-    /** Perché il motore non ha risposto l'ultima volta, per le Impostazioni. */
-    var lastError by mutableStateOf<String?>(null)
-        private set
+    /** Quale motore non ha risposto l'ultima volta e perché. */
+    private var failure by mutableStateOf<Pair<String, String>?>(null)
+    /** L'errore di un motore, per le Impostazioni: mentre Gemma si scarica può essere quello di Gemini Nano. */
+    fun errorOf(engine: TextGenerator): String? = failure?.takeIf { it.first == engine.id }?.second
+    private fun failed(e: EngineException) { failure = generator()?.let { it.id to e.message.orEmpty() } }
+
     /** Voti su argomenti simili a quelli di una prova (id della prova → id dei voti), secondo il modello. */
     var similarGrades by mutableStateOf<Map<Long, Set<Long>>>(emptyMap())
         private set
@@ -80,14 +80,26 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     var phrases by mutableStateOf<Map<Long, EventPhrase>>(emptyMap())
         private set
 
-    /** Motori finti per le prove. */
+    /** Un motore finto per le prove. */
     internal var testGenerator: TextGenerator? by mutableStateOf(null)
-    internal var testEmbedder: TextEmbedder? by mutableStateOf(null)
+
+    /** Il modello scelto dove il telefono ne ha più di uno. */
+    private var preferredModel by mutableStateOf(DeviceModel.of(defaults.getString(DEVICE_MODEL, null)))
+    /** I modelli che questo telefono può usare. */
+    val deviceModels: List<DeviceModel> get() = listOfNotNull(DeviceModel.nano.takeIf { nano.isSupported }, DeviceModel.gemma.takeIf { gemma.isSupported })
+    val deviceModel: DeviceModel? get() = preferredModel.takeIf { it in deviceModels } ?: deviceModels.firstOrNull()
+
+    fun choose(model: DeviceModel) {
+        preferredModel = model
+        defaults.edit().putString(DEVICE_MODEL, model.name).apply()
+        choose(EngineKind.device)
+    }
 
     fun choose(kind: EngineKind) {
+        if (kind == EngineKind.device) gemma.forgetFailures()
         chosen = kind
         defaults.edit().putString(KIND, kind.name).apply()
-        lastError = null
+        failure = null
         refresh()
     }
 
@@ -108,7 +120,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         secure.put(KEY, clean.key.ifEmpty { null })
         defaults.edit().putString(ADDRESS, clean.address).putString(MODEL, clean.model).apply()
         cloudState.value = clean
-        lastError = null
+        failure = null
     }
 
     fun acceptCloud() {
@@ -129,18 +141,22 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     suspend fun testCloud() {
         val answer = CloudModel(cloud).generate(SmartPrompts.classify(listOf("Verifica di storia sul Risorgimento")), 200)
         if (SmartPrompts.readClasses(answer, 1).isEmpty()) throw EngineException("Il servizio risponde, ma questo modello non segue le istruzioni: provane un altro.")
-        lastError = null
+        failure = null
     }
 
     // MARK: Motore al lavoro
 
-    private fun generator(): TextGenerator? = testGenerator ?: when (effective) {
+    internal fun generator(): TextGenerator? = testGenerator ?: when (effective) {
         EngineKind.rules -> null
-        EngineKind.device -> nano.takeIf { it.state == GeminiNano.State.ready }
+        // Finché quello scelto non è pronto può lavorare l'altro: anche lui è sul telefono.
+        EngineKind.device -> deviceModels.sortedBy { it != deviceModel }.firstNotNullOfOrNull {
+            when (it) {
+                DeviceModel.nano -> nano.takeIf { n -> n.state == GeminiNano.State.ready }
+                DeviceModel.gemma -> gemma.takeIf { g -> g.state == GemmaModel.State.Ready }
+            }
+        }
         EngineKind.cloud -> cloud.takeIf { hasConsent }?.let(::CloudModel)
     }
-
-    private fun embedder(): TextEmbedder? = testEmbedder ?: embedding.takeIf { effective == EngineKind.device && nano.state != GeminiNano.State.ready && it.state == EmbeddingModel.State.Ready }
 
     /** C'è un modello che scrive: può proporre i nomi delle materie e ricavare l'orario. */
     val canWrite: Boolean get() = generator() != null
@@ -149,7 +165,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         get() = when {
             !model.preferences.smartSearch -> MeaningSearch.off
             generator()?.isRemote == true -> MeaningSearch.onRequest
-            generator() != null || embedder() != null -> MeaningSearch.automatic
+            generator() != null -> MeaningSearch.automatic
             else -> MeaningSearch.off
         }
 
@@ -160,13 +176,13 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         job?.cancel()
         job = model.scope.launch {
             try {
-                if (effective == EngineKind.device && testGenerator == null && testEmbedder == null) nano.check()
+                if (effective == EngineKind.device && testGenerator == null) nano.check()
                 readAgenda()
                 describeEvents()
                 findSimilarGrades()
-                lastError = null
+                failure = null
             } catch (e: EngineException) {
-                lastError = e.message
+                failed(e)
             }
         }
     }
@@ -177,13 +193,12 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         model.smartGuesses = emptyMap()
         similarGrades = emptyMap()
         phrases = emptyMap()
-        vectors = null
         related.clear()
     }
 
-    /** Android non lascia lavorare Gemini Nano in secondo piano, e il modello scaricato consumerebbe batteria senza che nessuno guardi. */
+    /** Android non lascia lavorare Gemini Nano in secondo piano, e Gemma consumerebbe batteria e memoria senza che nessuno guardi. */
     private fun canWork(): Boolean {
-        if (testGenerator != null || testEmbedder != null) return true
+        if (testGenerator != null) return true
         val state = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
         return state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
     }
@@ -203,21 +218,14 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     private suspend fun readAgenda() {
         val session = model.client ?: return
-        val generator = generator()
-        val embedder = if (generator == null) embedder() else null
-        val engine = generator?.id ?: embedder?.id
-        if (engine == null || !model.preferences.smartEvents) {
-            model.smartGuesses = emptyMap()
-            return
-        }
+        val generator = generator().takeIf { model.preferences.smartEvents } ?: run { model.smartGuesses = emptyMap(); return }
         val today = Dates.today()
         val events = model.registerAgenda.filter { !it.day.isBefore(today.minusDays(14)) }
         val context = SmartContext(today, model.subjects, corrections = model.preferences.eventCorrections, lessons = { model.lessonsByDay.values.flatten() })
         val uncertain = withContext(Dispatchers.Default) { SmartAgenda.uncertain(events, context) }
-            // Il modello di significato distingue bene una verifica nominata a metà, non un avviso qualsiasi.
-            .filter { (_, doubtful) -> doubtful || generator != null }.sortedBy { it.first.day }.take(MAX_EVENTS)
-        fun key(e: AgendaEvent) = "${e.id}:${Vectors.key(e.notes)}"
-        val path = answersPath("events.2", engine)
+            .sortedBy { it.first.day }.take(MAX_EVENTS)
+        fun key(e: AgendaEvent) = "${e.id}:${fingerprint(e.notes)}"
+        val path = answersPath("events.3", generator.id)
         val answers = answers(session.cache, path)
         fun apply() {
             if (model.client !== session) return
@@ -231,7 +239,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         val missing = uncertain.map { it.first }.filter { key(it) !in answers }
         if (missing.isEmpty() || !canWork()) return
         for (batch in missing.chunked(SmartPrompts.BATCH)) {
-            val kinds = generator?.let { SmartPrompts.readClasses(it.generate(SmartPrompts.classify(batch.map(AgendaEvent::notes)), 400), batch.size) } ?: classify(embedder!!, batch)
+            val kinds = SmartPrompts.readClasses(generator.generate(SmartPrompts.classify(batch.map(AgendaEvent::notes)), 400), batch.size)
             // Anche "non lo so" si ricorda, altrimenti si chiederebbe a ogni aggiornamento.
             for ((i, e) in batch.withIndex()) answers[key(e)] = kinds[i]?.name ?: UNKNOWN
             save(session.cache, path, answers)
@@ -248,8 +256,8 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
             it.kind == AgendaKind.event && it.notice == null && it.smart?.change == null && !it.day.isBefore(today) && !it.day.isAfter(today.plusDays(14)) &&
                 it.notes.isNotBlank() && EventPhrase.of(it.notes) == null
         }.sortedBy { it.day }.take(MAX_PHRASES)
-        fun key(e: AgendaEvent) = "${e.id}:${Vectors.key(e.notes)}"
-        val path = answersPath("phrases", generator.id)
+        fun key(e: AgendaEvent) = "${e.id}:${fingerprint(e.notes)}"
+        val path = answersPath("phrases.2", generator.id)
         val answers = answers(session.cache, path)
         fun apply() {
             if (model.client === session) phrases = events.mapNotNull { e -> answers[key(e)]?.let { EventPhrase.checked(it, e.notes) }?.let { e.id to it } }.toMap()
@@ -265,14 +273,6 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         }
     }
 
-    private var examples: Pair<String, List<Pair<AgendaKind, FloatArray>>>? = null
-
-    private suspend fun classify(embedder: TextEmbedder, events: List<AgendaEvent>): Map<Int, AgendaKind> {
-        val reference = examples?.takeIf { it.first == embedder.id }?.second
-            ?: Vectors.examples.map { it.first }.zip(embedder.embed(Vectors.examples.map { EmbeddingTask.classification(it.second) })).also { examples = embedder.id to it }
-        return embedder.embed(events.map { EmbeddingTask.classification(it.notes) }).map { Vectors.classify(it, reference) }.withIndex().filter { it.value.second >= Vectors.SURE }.associate { it.index to it.value.first }
-    }
-
     // MARK: Materie e orario
 
     /**
@@ -285,14 +285,14 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         val long = subjects.filter { SubjectNames.short(it.registerName) == it.registerName && it.registerName.length >= LONG_NAME }.take(20)
         if (long.isEmpty()) return emptyMap()
         val names = long.map { it.registerName }
-        val path = answersPath("subjects", generator.id)
-        val key = Vectors.key(names.joinToString("\n"))
+        val path = answersPath("subjects.2", generator.id)
+        val key = fingerprint(names.joinToString("\n"))
         return try {
             val answers = answers(session.cache, path)
             val answer = answers[key] ?: generator.generate(SmartPrompts.subjectNames(names), 250).also { answers[key] = it.take(1500); save(session.cache, path, answers) }
             SmartPrompts.readSubjectNames(answer, names).mapKeys { long[it.key].id }
         } catch (e: EngineException) {
-            lastError = e.message
+            failed(e)
             emptyMap()
         }
     }
@@ -304,7 +304,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         return try {
             evidence.weekdays.flatMap { evidence.choices(it, generator.generate(evidence.prompt(it), 120)).entries }.associate { it.key to it.value }
         } catch (e: EngineException) {
-            lastError = e.message
+            failed(e)
             emptyMap()
         }
     }
@@ -318,14 +318,14 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     suspend fun readNoticeDates(notice: Notice, doubts: List<NoticeDate>): Map<Int, NoticeAction> {
         val session = model.client ?: return emptyMap()
         val generator = generator() ?: return emptyMap()
-        val path = answersPath("notices", generator.id)
-        val key = "${notice.id}:${Vectors.key(doubts.joinToString("\n") { it.quote })}"
+        val path = answersPath("notices.2", generator.id)
+        val key = "${notice.id}:${fingerprint(doubts.joinToString("\n") { it.quote })}"
         return try {
             val answers = answers(session.cache, path)
             val answer = answers[key] ?: generator.generate(SmartPrompts.noticeDates(notice.title, doubts.map { it.quote }), 200).also { answers[key] = it.take(200); save(session.cache, path, answers) }
             SmartPrompts.readNoticeDates(answer, doubts.size)
         } catch (e: EngineException) {
-            lastError = e.message
+            failed(e)
             emptyMap()
         }
     }
@@ -333,15 +333,14 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     // MARK: Voti su argomenti simili
 
     /**
-     * Quali voti già presi riguardano argomenti vicini alle prossime prove. Solo con un modello che scrive: quello di
-     * significato su argomenti di due parole sbaglia una volta su tre. Al modello vanno gli argomenti, mai i voti.
+     * Quali voti già presi riguardano argomenti vicini alle prossime prove. Al modello vanno gli argomenti, mai i voti.
      */
     private suspend fun findSimilarGrades() {
         val session = model.client ?: return
         val generator = generator() ?: run { similarGrades = emptyMap(); return }
         val today = Dates.today()
         val tests = model.agenda.filter { it.isActiveTest && !it.day.isBefore(today) && !it.day.isAfter(today.plusDays(21)) && it.subjectId != null }.sortedBy { it.day }.take(MAX_TESTS)
-        val path = answersPath("similar", generator.id)
+        val path = answersPath("similar.2", generator.id)
         val answers = answers(session.cache, path)
         val found = HashMap<Long, Set<Long>>()
         for (test in tests) {
@@ -349,7 +348,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
             val past = model.grades.filter { it.subjectId == test.subjectId && !it.canceled && it.value != null && it.date.isBefore(test.day) }
                 .mapNotNull { g -> (g.notes ?: g.skillDescription)?.takeIf { TestTopic.isSearchable(it) }?.let { g.id to it } }.take(20)
             if (past.size < 2) continue
-            val key = "${test.id}:${Vectors.key(topic + past.joinToString { "${it.first} ${it.second}" })}"
+            val key = "${test.id}:${fingerprint(topic + past.joinToString { "${it.first} ${it.second}" })}"
             val saved = answers[key]
             val ids = if (saved != null) saved.split(' ').mapNotNull { it.toLongOrNull() }.toSet() else {
                 if (!canWork()) continue
@@ -364,82 +363,27 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     // MARK: Ricerca
 
-    /** Quanto manca alla preparazione del registro per la ricerca per significato (da 0 a 1), solo la prima volta. */
-    var indexing by mutableStateOf<Float?>(null)
-        private set
-
-    /** I vettori già calcolati per l'account aperto (nome del testo → vettore). */
-    private var vectors: Pair<DiskCache, HashMap<String, FloatArray>>? = null
     /** Le parole suggerite per le ultime ricerche. */
     private val related = HashMap<String, List<String>>()
 
     /**
-     * Le cose che parlano di ciò che si cerca, anche con altre parole. Va insieme alla ricerca per parole, non al suo
-     * posto. Con il modello scaricato la prima volta l'anno si legge a pezzi e i risultati migliorano man mano.
+     * Le cose che parlano di ciò che si cerca, anche con altre parole: le suggerisce il modello. Va insieme alla ricerca
+     * per parole, non al suo posto.
      */
     fun related(query: SmartQuery, index: SearchIndex): Flow<List<SearchDoc>> = flow {
         val text = query.meaning
         if (text.isEmpty() || query.phrase != null) return@flow emit(emptyList())
-        generator()?.let { generator ->
-            val words = related[text] ?: SmartPrompts.readRelated(generator.generate(SmartPrompts.related(text), 120), text).also { related[text] = it }
-            return@flow emit(withContext(Dispatchers.Default) { distinct(index.byAnyWord(query, words, MAX_RESULTS * 4)) })
-        }
-        val embedder = embedder() ?: return@flow emit(emptyList())
-        val session = model.client ?: return@flow
-        val docs = index.meaningful(query).sortedByDescending { it.day }
-        val known = vectors(session.cache, embedder.id)
-        val question = embedder.embed(listOf(EmbeddingTask.query(text)))[0]
-        suspend fun ranked(): List<SearchDoc> = withContext(Dispatchers.Default) {
-            val ready = docs.mapNotNull { d -> known[d.vectorKey]?.let { d to it } }
-            distinct(Vectors.relevant(FloatArray(ready.size) { Vectors.dot(question, ready[it].second) }, MAX_RESULTS * 4).map { ready[it].first })
-        }
-        val missing = docs.distinctBy { it.vectorKey }.filter { it.vectorKey !in known }
-        if (missing.size < docs.size) emit(ranked())
-        if (missing.isEmpty()) return@flow
-        try {
-            var done = 0
-            for (batch in missing.chunked(16)) {
-                indexing = done.toFloat() / missing.size
-                currentCoroutineContext().ensureActive()
-                for ((d, v) in batch.zip(embedder.embed(batch.map { EmbeddingTask.document(it.content) }))) known[d.vectorKey] = v
-                done += batch.size
-                if (done % 160 == 0) emit(ranked())
-            }
-        } finally {
-            indexing = null
-            // Anche a metà: se si cambia ricerca il lavoro fatto resta.
-            model.scope.launch { saveVectors(session.cache, embedder.id, HashMap(known)) }
-        }
-        emit(ranked())
+        val generator = generator() ?: return@flow emit(emptyList())
+        val words = related[text] ?: SmartPrompts.readRelated(generator.generate(SmartPrompts.related(text), 120), text).also { related[text] = it }
+        emit(withContext(Dispatchers.Default) { distinct(index.byAnyWord(query, words, MAX_RESULTS * 4)) })
     }
 
     /** Lo stesso argomento scritto in dieci lezioni vale un risultato: il primo. */
     private fun distinct(docs: List<SearchDoc>) = docs.distinctBy { it.kind to words(it.content) }.take(MAX_RESULTS)
 
-    private val SearchDoc.vectorKey: String get() = Vectors.key(content)
-
-    private suspend fun vectors(cache: DiskCache, engine: String): HashMap<String, FloatArray> {
-        vectors?.takeIf { it.first.namespace == cache.namespace }?.let { return it.second }
-        val saved = cache.load("smart/vectors/$engine")
-        val map = withContext(Dispatchers.Default) {
-            HashMap<String, FloatArray>().apply {
-                saved?.lineSequence()?.forEach { line ->
-                    val at = line.indexOf(' ')
-                    if (at > 0) runCatching { put(line.substring(0, at), Vectors.unpacked(Base64.decode(line.substring(at + 1), Base64.NO_WRAP))) }
-                }
-            }
-        }
-        vectors = cache to map
-        return map
-    }
-
-    private suspend fun saveVectors(cache: DiskCache, engine: String, map: Map<String, FloatArray>) {
-        val text = withContext(Dispatchers.Default) { map.entries.joinToString("\n") { "${it.key} ${Base64.encodeToString(Vectors.packed(it.value), Base64.NO_WRAP)}" } }
-        cache.store(text, "smart/vectors/$engine")
-    }
-
     private companion object {
         const val KIND = "smartEngine"
+        const val DEVICE_MODEL = "smartDeviceModel"
         const val ADDRESS = "smartCloudAddress"
         const val MODEL = "smartCloudModel"
         const val CONSENT = "smartCloudConsent"

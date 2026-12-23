@@ -133,7 +133,7 @@ fun SearchScreen(onClose: () -> Unit) {
         if (related?.query != q) related = RelatedState(q)
         // Le lezioni che stanno arrivando cambierebbero tutto: si aspettano, tranne quando non ne servono.
         if (loadingLessons) return@LaunchedEffect
-        if (mode == MeaningSearch.automatic) delay(700)
+        if (mode == MeaningSearch.automatic) delay(900)
         try {
             model.smart.related(search, register).collect { related = RelatedState(q, it, isWorking = true) }
             related = related?.copy(isWorking = false)
@@ -234,8 +234,7 @@ fun SearchScreen(onClose: () -> Unit) {
             when {
                 state?.error != null -> block("relatedError") { StatusBanner(state.error, "info") }
                 state?.isWorking == true -> block("relatedWorking") {
-                    val done = model.smart.indexing
-                    LoadingCard(if (done == null) "Cerco anche per significato…" else "Leggo il registro per la ricerca per significato: ${(done * 100).toInt()}%. Serve solo la prima volta.")
+                    LoadingCard("Cerco anche per significato…")
                 }
                 state != null && mode == MeaningSearch.onRequest && others.isEmpty() -> block("relatedNone") { StatusBanner("Per significato non c'è altro.", "search") }
                 state == null && mode == MeaningSearch.onRequest && meaning.length >= 3 -> block("relatedAsk") {

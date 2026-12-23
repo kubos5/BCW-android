@@ -22,10 +22,10 @@ object SmartPrompts {
     private fun numbered(items: List<String>) = items.withIndex().joinToString("\n") { (i, t) -> "${i + 1}. ${clean(t)}" }
 
     fun classify(notes: List<String>): String =
-        "Leggi gli avvisi di un registro scolastico italiano e scrivi per ognuno una lettera:\n" +
-            "V solo se il testo dice chiaramente che quel giorno c'è una verifica, un'interrogazione, un tema o un'altra prova valutata;\n" +
-            "C se è un compito o qualcosa da studiare a casa (pagine, esercizi, argomenti), anche in preparazione a una verifica;\n" +
-            "E per tutto il resto (uscite, riunioni, correzioni di verifiche, prove rinviate, moduli, cose da portare).\n" +
+        "Leggi gli avvisi di un registro scolastico italiano. Per ognuno scegli che cosa succede quel giorno e scrivi una lettera:\n" +
+            "V = quel giorno gli studenti vengono valutati: verifica, compito in classe, interrogazione (anche \"volontari\" o \"sentirò chi manca\"), prova scritta o orale, recupero, simulazione;\n" +
+            "C = per quel giorno c'è un lavoro da fare a casa: esercizi, pagine da leggere o studiare, video da guardare, file o schede da completare, relazioni da finire, anche se serve a preparare una verifica;\n" +
+            "E = tutto il resto: uscite, incontri, riunioni, verifiche già fatte che vengono corrette o riconsegnate, prove rinviate, moduli da riportare, cose da portare.\n" +
             "Rispondi solo con una riga per avviso, numero e lettera, per esempio \"1 V\". Non spiegare.\n\n" + numbered(notes)
 
     private val answerLine = Regex("^\\W*(\\d{1,2})\\W+([VCE])\\b", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
@@ -42,12 +42,12 @@ object SmartPrompts {
     }
 
     fun noticeDates(title: String, sentences: List<String>): String =
-        "Queste frasi vengono dalla circolare di una scuola italiana intitolata \"${clean(title).replace('"', '\'')}\". Ognuna contiene una data. Scrivi per ognuna una lettera:\n" +
-            "P se entro quel giorno bisogna pagare;\n" +
-            "C se entro quel giorno bisogna consegnare o firmare qualcosa;\n" +
-            "I se entro quel giorno bisogna iscriversi, aderire o rispondere;\n" +
-            "E se quel giorno succede qualcosa che riguarda studenti o famiglie;\n" +
-            "N in tutti gli altri casi, anche se la data è solo un riferimento.\n" +
+        "Queste frasi vengono dalla circolare di una scuola italiana intitolata \"${clean(title).replace('"', '\'')}\". Ognuna contiene una data. Scrivi per ognuna che cosa bisogna fare o che cosa succede quel giorno, con una lettera:\n" +
+            "P = scadenza per pagare;\n" +
+            "C = scadenza per consegnare o firmare qualcosa;\n" +
+            "I = scadenza per iscriversi, aderire o rispondere;\n" +
+            "E = quel giorno c'è un evento: uno spettacolo, un'uscita, un ritrovo, una riunione, un cambio d'orario;\n" +
+            "N = la data è solo un riferimento a un altro documento o a qualcosa di già successo (una delibera, una circolare precedente).\n" +
             "Rispondi solo con una riga per frase, numero e lettera, per esempio \"1 E\". Non spiegare.\n\n" + numbered(sentences)
 
     private val noticeLine = Regex("^\\W*(\\d{1,2})\\W+([PCIEN])\\b", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
@@ -60,8 +60,8 @@ object SmartPrompts {
             }.toMap()
 
     fun related(query: String): String =
-        "Uno studente cerca \"${clean(query).replace('"', '\'')}\" nel suo registro scolastico (argomenti delle lezioni, verifiche, compiti, circolari).\n" +
-            "Scrivi fino a 10 parole che potrebbero comparire nei testi giusti al posto di quelle cercate: argomenti della stessa materia, persone, sinonimi.\n" +
+        "Uno studente cerca \"${clean(query).replace('"', '\'')}\" nel suo registro scolastico, dove i professori scrivono gli argomenti delle lezioni, le verifiche e i compiti.\n" +
+            "Scrivi 10 parole o nomi propri che un professore scriverebbe parlando proprio di questo: argomenti vicini, persone, luoghi, termini tecnici, sinonimi. Niente parole generiche come \"lezione\" o \"analisi\".\n" +
             "Rispondi solo con le parole, in italiano, separate da virgole."
 
     /** Le parole da cercare insieme a quelle dell'utente. */
@@ -74,16 +74,16 @@ object SmartPrompts {
             .distinct().take(10).toList()
     }
 
-    /** Una risposta per riga: "1 testo". */
-    private val textLine = Regex("^\\W*(\\d{1,2})\\s*[.):–-]*\\s+(.+)$", RegexOption.MULTILINE)
+    /** Una risposta per riga: "1 testo", anche con il numero ripetuto ("1. 1. testo"). */
+    private val textLine = Regex("^\\W*(\\d{1,2})\\s*[.):–-]*\\s+(?:\\1\\s*[.):–-]*\\s+)?(.+)$", RegexOption.MULTILINE)
     private fun readLines(answer: String, count: Int): Map<Int, String> =
         textLine.findAll(answer).map { it.groupValues[1].toInt() - 1 to it.groupValues[2].trim() }.filter { it.first in 0 until count }.groupBy({ it.first }, { it.second })
             .filterValues { it.size == 1 }.mapValues { it.value[0] }
 
     fun phrases(notes: List<String>): String =
-        "Questi sono avvisi del registro di una scuola italiana. Per ognuno completa la frase \"Domani c'è …\": scrivi solo la parte che manca, con l'articolo, in minuscolo, al massimo 8 parole.\n" +
-            "Usa solo ciò che c'è scritto nell'avviso, senza aggiungere niente. Scrivi 0 se non si capisce che cosa succede.\n" +
-            "Per esempio \"INCONTRO ESPERTO BULLISMO\" diventa \"un incontro con un esperto sul bullismo\".\n" +
+        "Questi sono avvisi del registro di una scuola italiana. Riscrivi ognuno come una cosa che succede, con l'articolo davanti, con le maiuscole solo per nomi propri e sigle, al massimo 8 parole.\n" +
+            "Usa solo le parole dell'avviso, senza aggiungere niente. Scrivi 0 se non si capisce che cosa succede.\n" +
+            "Esempi: \"INCONTRO ESPERTO DROGHE\" diventa \"un incontro con un esperto sulle droghe\"; \"Foto annuario palestra\" diventa \"le foto per l'annuario in palestra\".\n" +
             "Rispondi con una riga per avviso, numero e testo. Non spiegare.\n\n" + numbered(notes)
 
     /** Le frasi, per posizione, solo se non dicono niente in più dell'avviso; "" se il modello non sa che dire. */
@@ -92,32 +92,37 @@ object SmartPrompts {
 
     fun subjectNames(names: List<String>): String =
         "Queste sono le materie di una scuola superiore italiana, con i nomi lunghi del registro. Scrivi per ognuna il nome breve che userebbe uno studente: una o due parole, o la sigla se tutti la chiamano così.\n" +
-            "Per esempio \"Lingua e letteratura italiana\" diventa \"Italiano\" e \"Disegno e storia dell'arte\" diventa \"Arte\".\n" +
-            "Rispondi con una riga per materia, numero e nome. Non spiegare.\n\n" + numbered(names)
+            "Esempi: \"Lingua e letteratura italiana\" diventa \"Italiano\", \"Disegno e storia dell'arte\" diventa \"Arte\", \"Lingua e cultura straniera (Francese)\" diventa \"Francese\".\n" +
+            "Rispondi con una riga per materia: il numero e solo il nome breve, senza ripetere quello lungo. Per esempio \"1 Italiano\".\n\n" + numbered(names)
 
     /** I nomi, per posizione: più corti di quelli del registro, di poche parole e senza doppioni. */
     fun readSubjectNames(answer: String, names: List<String>): Map<Int, String> {
-        val found = readLines(answer, names.size).mapValues { (_, t) -> t.trim(' ', '"', '«', '»', '.', '*').replaceFirstChar(Char::uppercaseChar) }
+        // A volte il modello ripete il nome lungo: "Lingua inglese - Inglese".
+        val found = readLines(answer, names.size).mapValues { (_, t) -> t.split(" - ", " – ", "->", "→", " diventa ", ": ").last().trim(' ', '"', '«', '»', '.', '*').replaceFirstChar(Char::uppercaseChar) }
             .filter { (i, t) -> t.length in 2..24 && t.length < names[i].length && words(t).size in 1..3 && t.all { it.isLetter() || it == ' ' || it == '\'' || it == '’' || it == '.' } }
         val times = found.values.groupingBy { it.lowercase() }.eachCount()
         return found.filterValues { times[it.lowercase()] == 1 }
     }
 
-    /** Una materia con la sua lettera e il numero (non il nome) del docente che la insegna. */
-    class TaughtSubject(val letter: Char, val name: String, val teacher: Int?)
+    /** Una materia con la sua lettera e il numero (non il nome) del docente che la insegna. `isShared`: si fa nelle ore di tutti. */
+    class TaughtSubject(val letter: Char, val name: String, val teacher: Int?, val isShared: Boolean)
 
-    /** Un giorno della settimana per volta: vedi `TimetableEvidence`. */
-    fun timetable(weekday: String, subjects: List<TaughtSubject>, hours: List<Pair<Int, String>>): String =
-        "Queste sono le lezioni che una classe italiana ha avuto di $weekday nelle ultime settimane, ora per ora, dalla più vecchia alla più recente. Ogni lettera è una materia, \"-\" vuol dire nessuna lezione:\n" +
-            subjects.joinToString("\n") { s -> "${s.letter} = ${clean(s.name)}" + s.teacher?.let { " (docente $it)" }.orEmpty() } + "\n\n" + hours.joinToString("\n") { "ora ${it.first}: ${it.second}" } +
-            "\n\nScrivi l'orario di $weekday che vale adesso: per ogni ora la materia che il docente di quell'ora insegna di solito. " +
-            "Prima capisci di chi è l'ora: il docente che c'è quasi ogni settimana. Se qualche volta c'è un altro docente è una supplenza o uno scambio: non conta. " +
-            "Attività che si fanno nelle ore di qualsiasi docente, come educazione civica, orientamento, sostegno, assemblee o progetti, non sono la materia dell'ora: scegli quella del docente. " +
-            "Se da qualche settimana docente e materia sono cambiati vale la materia nuova. " +
-            "Scrivi due lettere solo se le due materie ci sono insieme quasi sempre, \"-\" se di solito a quell'ora non c'è lezione.\n" +
-            "Rispondi solo con una riga per ora, numero e lettera, per esempio \"1 A\". Non spiegare."
+    /**
+     * Un giorno della settimana per volta: vedi `TimetableEvidence`. Le settimane vanno già contate: i modelli del telefono
+     * contando le lettere di una riga sbagliano.
+     */
+    fun timetable(weekday: String, subjects: List<TaughtSubject>, hours: List<Pair<Int, List<String>>>): String =
+        "Queste sono le materie che una classe italiana ha avuto di $weekday. Ogni lettera è una materia:\n" +
+            subjects.joinToString("\n") { s -> "${s.letter} = ${clean(s.name)}" + s.teacher?.let { " (docente $it)" }.orEmpty() + if (s.isShared) ": attività, non è la materia dell'ora" else "" } +
+            "\n\nQuante volte c'è stata ogni materia, ora per ora:\n" + hours.joinToString("\n") { (hour, weeks) ->
+                "ora $hour: " + weeks.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.joinToString { (l, n) -> "${if (l == "-") "nessuna lezione" else l} $n su ${weeks.size}" } +
+                    "; ultime 3 settimane: ${weeks.takeLast(3).joinToString(" ")}"
+            } +
+            "\n\nScrivi l'orario di $weekday che vale adesso: per ogni ora la materia più frequente, o quella nuova se nelle ultime 3 settimane c'è sempre lei. Una materia che c'è una volta sola è una supplenza e non conta. " +
+            "Se la più frequente è un'attività che si fa nelle ore di altre materie (educazione civica, orientamento, sostegno, assemblee, progetti), scrivi la seconda più frequente.\n" +
+            "Rispondi con una riga per ora: numero, spazio e lettera (\"A+B\" se sono due insieme, \"-\" se di solito non c'è lezione), per esempio \"1 A\". Non spiegare."
 
-    private val hourLine = Regex("^\\W*(?:ora )?(\\d{1,2})\\W+([A-Z](?:[ ,+/&]*[A-Z])?|-)\\s*$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
+    private val hourLine = Regex("^\\W*(?:ora )?(\\d{1,2})[^\\w-]*([A-Z](?:[ ,+/&]*[A-Z])?|-)\\s*$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
     /** Le lettere per ora; vuoto = nessuna lezione. Un'ora con due risposte non vale. */
     fun readTimetable(answer: String): Map<Int, List<Char>> =
@@ -126,7 +131,8 @@ object SmartPrompts {
 
     fun similar(topic: String, subject: String, past: List<String>): String =
         "La prossima verifica di $subject è su: ${clean(topic)}.\nQuesti sono gli argomenti delle prove già fatte:\n" + numbered(past) +
-            "\nQuali richiedono le stesse conoscenze della prossima? Rispondi solo con i numeri separati da virgole, oppure 0 se nessuna."
+            "\nSe uno studente è andato male in una di queste prove, quali argomenti deve ripassare per la prossima, perché ne sono la base o ne fanno parte? " +
+            "Scegli al massimo i tre più vicini. Rispondi solo con i numeri separati da virgole, oppure 0 se nessuno."
 
     fun readNumbers(answer: String, count: Int): Set<Int> {
         // Una risposta che non comincia con un numero è una spiegazione: meglio non fidarsi.

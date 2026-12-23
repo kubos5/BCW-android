@@ -127,6 +127,7 @@ class StudyToolsTest {
         assertEquals("un autore in biblioteca", EventPhrase.checked("un autore in biblioteca", "AUTORE IN BIBLIOTECA")?.text)
         assertNull(EventPhrase.checked("un incontro con un famoso scrittore", "AUTORE IN BIBLIOTECA"))
         assertNull(EventPhrase.checked("un autore in biblioteca alle 12", "Autore in biblioteca alle 10"), "Un'ora inventata")
+        assertEquals("un autore in biblioteca", EventPhrase.checked("Domani c'è un autore in biblioteca alle ore 10", "Autore in biblioteca ore 10")?.text, "L'inizio e l'ora li aggiunge BCW")
         assertNull(EventPhrase.checked("0", "Autore in biblioteca"))
         assertNull(EventPhrase.checked("Domani ci sarà un autore in biblioteca", "Autore in biblioteca"))
     }

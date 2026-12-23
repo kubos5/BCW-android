@@ -27,8 +27,12 @@ class GeminiNano(private val context: Context) : TextGenerator {
     override val id = "gemini-nano"
     override val isRemote = false
 
-    var state by mutableStateOf(State.unknown)
-        private set
+    private var current by mutableStateOf(State.unknown)
+    /** Stato finto per le prove. */
+    internal var testState: State? by mutableStateOf(null)
+    val state: State get() = testState ?: current
+    /** Il telefono ce l'ha, anche se va ancora scaricato. */
+    val isSupported: Boolean get() = state != State.unknown && state != State.unavailable
     /** Byte da scaricare e già scaricati, quando Android lo dice. */
     var downloaded by mutableStateOf<Pair<Long, Long>?>(null)
         private set
@@ -43,8 +47,8 @@ class GeminiNano(private val context: Context) : TextGenerator {
 
     /** Chiede ad Android se il telefono ha Gemini Nano. */
     suspend fun check() {
-        if (state == State.downloading) return
-        state = try {
+        if (testState != null || current == State.downloading) return
+        current = try {
             when (client().checkStatus()) {
                 FeatureStatus.AVAILABLE -> State.ready
                 FeatureStatus.DOWNLOADABLE -> State.downloadable
@@ -60,7 +64,7 @@ class GeminiNano(private val context: Context) : TextGenerator {
 
     /** Lo scarica Android, non BCW: serve una volta sola e vale per tutte le app. */
     suspend fun download() {
-        state = State.downloading
+        current = State.downloading
         var total = 0L
         try {
             client().download().collect { status ->
@@ -71,12 +75,12 @@ class GeminiNano(private val context: Context) : TextGenerator {
                     else -> {}
                 }
             }
-            state = State.unknown
+            current = State.unknown
             check()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            state = State.downloadable
+            current = State.downloadable
             throw EngineException(message(e), e)
         } finally {
             downloaded = null

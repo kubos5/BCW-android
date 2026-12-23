@@ -17,10 +17,11 @@ import com.bcw.classeviva.data.smart.EventChange
 import com.bcw.classeviva.data.smart.SmartQuestion
 import com.bcw.classeviva.data.smart.SmartSource
 import com.bcw.classeviva.data.smart.engine.CloudSettings
+import com.bcw.classeviva.data.smart.engine.DeviceModel
 import com.bcw.classeviva.data.smart.engine.EngineKind
-import com.bcw.classeviva.data.smart.engine.TextEmbedder
+import com.bcw.classeviva.data.smart.engine.GeminiNano
+import com.bcw.classeviva.data.smart.engine.GemmaModel
 import com.bcw.classeviva.data.smart.engine.TextGenerator
-import com.bcw.classeviva.data.smart.engine.Vectors
 import com.bcw.classeviva.data.smart.forecastReport
 import com.bcw.classeviva.data.smart.hasAllLessons
 import org.junit.Test
@@ -290,20 +291,13 @@ class SmartUiTest : AppUiHarness() {
             return when {
                 prompt.startsWith("Leggi gli avvisi") -> Regex("^(\\d+)\\. (.*)$", RegexOption.MULTILINE).findAll(prompt).joinToString("\n") { "${it.groupValues[1]} ${if ("Orale" in it.value) "V" else "E"}" }
                 // La materia che a quell'ora c'è stata più volte.
-                prompt.startsWith("Queste sono le lezioni") -> Regex("^ora (\\d+): (.*)$", RegexOption.MULTILINE).findAll(prompt).joinToString("\n") { "${it.groupValues[1]} ${it.groupValues[2].split(" ").groupingBy { l -> l }.eachCount().maxByOrNull { e -> e.value }!!.key}" }
+                prompt.startsWith(TIMETABLE) -> Regex("^ora (\\d+): ([A-Z+]+|nessuna lezione) ", RegexOption.MULTILINE).findAll(prompt).joinToString("\n") { "${it.groupValues[1]} ${it.groupValues[2].replace("nessuna lezione", "-")}" }
                 prompt.startsWith("Uno studente cerca") -> "termodinamica, macchine termiche, calore"
                 else -> "0"
             }
         }
-    }
 
-    /** Il modello di significato, finto: due argomenti ("vapore", "termiche") stanno vicini, il resto no. */
-    private object FakeEmbedder : TextEmbedder {
-        override val id = "fake-embedder"
-        override suspend fun embed(texts: List<String>) = texts.map { t ->
-            val heat = listOf("vapore", "termodinamica", "termiche").any { it in t.lowercase() }
-            Vectors.shortened(FloatArray(Vectors.SIZE) { i -> if (i == 0) 1f else if (i == 1 && heat) 2f else if (i == 2 + (t.hashCode() and 63)) 0.4f else 0f })
-        }
+        companion object { const val TIMETABLE = "Queste sono le materie che una classe" }
     }
 
     @Test
@@ -328,7 +322,6 @@ class SmartUiTest : AppUiHarness() {
             settle(1500)
         }
         // Con un modello sul telefono la ricerca per significato parte da sola…
-        rule.runOnUiThread { model.smart.testGenerator = null; model.smart.testEmbedder = FakeEmbedder }
         click("Cerca nel registro")
         type("treno a vapore")
         waitFor("lezioni") { model.hasAllLessons() }
@@ -340,7 +333,6 @@ class SmartUiTest : AppUiHarness() {
         val remote = FakeGenerator(true)
         rule.runOnUiThread {
             model.smart.saveCloud(CloudSettings("https://api.esempio.com/v1", "modello", "chiave"))
-            model.smart.testEmbedder = null
             model.smart.testGenerator = remote
         }
         type("motore a scoppio")
@@ -493,7 +485,7 @@ class SmartUiTest : AppUiHarness() {
         click("Crea l'anteprima")
         waitFor("bozza del modello") { rule.onAllNodesWithText("L'ha ricavato il modello", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("generator-02-draft")
-        check(fake.prompts.count { it.startsWith("Queste sono le lezioni") } in 5..6) { "Una domanda per ogni giorno di scuola" }
+        check(fake.prompts.count { it.startsWith(FakeGenerator.TIMETABLE) } in 5..6) { "Una domanda per ogni giorno di scuola" }
         val titles = model.timetable.draft!!.entries.map { it.title }.toSet()
         check("Latino" in titles && titles.none { it.startsWith("Lingua") || it.startsWith("Scienze motorie") }) { titles.toString() }
         rule.runOnUiThread { model.smart.testGenerator = null }
@@ -504,7 +496,7 @@ class SmartUiTest : AppUiHarness() {
         startDemo()
         openSmartSettings()
         shot("engine-10-settings")
-        // Robolectric non ha Gemini Nano né un processore a 64 bit dei telefoni.
+        // Robolectric non ha Gemini Nano né il processore di un telefono.
         click("Sul telefono")
         waitForText("Questo telefono non può usare un modello")
         shot("engine-11-unsupported")
@@ -532,5 +524,69 @@ class SmartUiTest : AppUiHarness() {
         settle(800)
         assertEquals(EngineKind.rules, model.smart.effective)
         check(!model.smart.cloud.isComplete)
+    }
+
+    /** Un telefono con Gemini Nano e abbastanza memoria per Gemma: si sceglie quale usare, e si scarica Gemma. */
+    @Test
+    fun deviceModels() {
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SUPPORTED_ABIS", arrayOf("arm64-v8a", "armeabi-v7a"))
+        org.robolectric.Shadows.shadowOf(rule.activity.getSystemService(android.app.ActivityManager::class.java))
+            .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem = 7_600_000_000; availMem = 3_000_000_000 })
+        startDemo()
+        val smart = model.smart
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.ready }
+        openSmartSettings()
+        click("Sul telefono")
+        scrollTo("Modello sul telefono")
+        waitForText("Gemini Nano è pronto")
+        assertEquals(listOf(DeviceModel.nano, DeviceModel.gemma), smart.deviceModels)
+        assertEquals(DeviceModel.nano, smart.deviceModel, "Dove c'è Gemini Nano non serve scaricare niente")
+        shot("engine-20-nano")
+
+        click("Gemma 4")
+        waitForText("Scarica Gemma 4")
+        assertEquals(DeviceModel.gemma, smart.deviceModel)
+        check(smart.generator() === smart.nano) { "Finché Gemma non è pronto lavora Gemini Nano" }
+        scrollTo("Scarica Gemma 4")
+        // Qui Gemini Nano non c'è davvero, quindi le domande falliscono: l'errore sta solo sotto di lui.
+        waitFor("errore di Gemini Nano") { smart.errorOf(smart.nano) != null }
+        waitForText("Un modello libero di Google, da Hugging Face. Finché non è pronto lavora Gemini Nano.")
+        shot("engine-21-gemma")
+        // Senza Wi-Fi si chiede prima.
+        val network = org.robolectric.Shadows.shadowOf(rule.activity.getSystemService(android.net.ConnectivityManager::class.java))
+        network.setDefaultNetworkActive(true)
+        click("Scarica Gemma 4")
+        settle(600)
+        if (com.bcw.classeviva.util.isMetered(rule.activity)) {
+            waitForText("Scaricare con la rete mobile?")
+            shot("engine-22-metered")
+            click("Aspetta il Wi-Fi")
+        }
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0.42f) }
+        waitForText("1,0 GB di 2,5 GB. Puoi uscire da BCW: il download continua.")
+        scrollTo("Ferma")
+        dark(true)
+        shot("engine-23-downloading-dark")
+        dark(false)
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Failed("Il file scaricato è rovinato. Riprova.") }
+        waitForText("Il file scaricato è rovinato. Riprova.")
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Ready }
+        waitForText("Gemma 4 è pronto")
+        check(smart.generator() === smart.gemma)
+        scrollTo("Elimina Gemma 4")
+        shot("engine-24-ready")
+        // Tornando a Gemini Nano il file si può togliere anche da lì.
+        click("Gemini Nano")
+        settle(600)
+        check(smart.generator() === smart.nano)
+        check(rule.onAllNodesWithText("Elimina Gemma 4").fetchSemanticsNodes().isNotEmpty())
+
+        // Un telefono senza Gemini Nano: niente scelta, solo Gemma.
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unavailable }
+        waitForText("Gemma 4 è pronto")
+        assertEquals(DeviceModel.gemma, smart.deviceModel)
+        check(rule.onAllNodesWithText("Modello sul telefono").fetchSemanticsNodes().isEmpty())
+        shot("engine-25-only-gemma")
+        rule.runOnUiThread { smart.nano.testState = null; smart.gemma.testState = null; smart.choose(EngineKind.rules) }
     }
 }

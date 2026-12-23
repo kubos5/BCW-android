@@ -33,7 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.Notice
 import com.bcw.classeviva.data.NoticeDetail
-import com.bcw.classeviva.data.smart.engine.EmbeddingModel
+import com.bcw.classeviva.util.isMetered
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.containsText
 import com.bcw.classeviva.ui.components.BCWFilterChip
@@ -180,7 +180,7 @@ fun NoticeDetailScreen(id: Long) {
         if (!model.preferences.smartNotices) return@LaunchedEffect
         model.noticeDates.read(notice, opened, attachments = false)
         // Gli allegati si leggono da soli solo se scaricarli non costa.
-        if (hasFiles && !model.noticeDates.hasReadAttachments(notice) && !EmbeddingModel.isMetered(context)) {
+        if (hasFiles && !model.noticeDates.hasReadAttachments(notice) && !isMetered(context)) {
             readingFiles = true
             try { model.noticeDates.read(notice, opened, attachments = true) } finally { readingFiles = false }
         }

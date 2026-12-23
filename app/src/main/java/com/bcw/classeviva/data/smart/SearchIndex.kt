@@ -106,9 +106,6 @@ class SearchIndex(
 
     private fun has(doc: SearchDoc, word: String): Boolean = doc.text.contains(word) || word.length > 4 && stem(word) in doc.stems
 
-    /** Ciò che si può cercare per significato: i testi che dicono qualcosa, con gli stessi filtri della frase. */
-    fun meaningful(q: SmartQuery): List<SearchDoc> = docs.filter { it.isMeaningful && passesFilters(it, q) }
-
     /**
      * Le cose che contengono almeno una delle parole suggerite da un modello. Una parola rara conta più di una comune;
      * quelle che stanno ovunque ("verifica", "libro") non dicono niente e si saltano.

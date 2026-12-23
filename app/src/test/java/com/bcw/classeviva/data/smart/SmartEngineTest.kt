@@ -6,21 +6,35 @@ import com.bcw.classeviva.data.Grade
 import com.bcw.classeviva.data.Subject
 import com.bcw.classeviva.data.smart.engine.CloudModel
 import com.bcw.classeviva.data.smart.engine.CloudSettings
+import com.bcw.classeviva.data.smart.engine.EngineException
+import com.bcw.classeviva.data.smart.engine.ModelFile
 import com.bcw.classeviva.data.smart.engine.SmartPrompts
-import com.bcw.classeviva.data.smart.engine.Vectors
 import com.bcw.classeviva.data.timetable.GenerationSettings
 import com.bcw.classeviva.data.timetable.TimetableEvidence
 import com.bcw.classeviva.data.timetable.generateEntries
 import com.bcw.classeviva.util.str
+import java.io.IOException
+import java.security.MessageDigest
 import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /** I motori delle funzioni intelligenti: cosa si chiede ai modelli e quanto ci si fida delle risposte. */
 class SmartEngineTest {
+    @get:Rule val folder = TemporaryFolder()
+
     private val monday = LocalDate.of(2026, 12, 14)
     private val subjects = listOf(Subject(1, "Matematica", 0, listOf("Rossi Giorgio")), Subject(2, "Storia", 1, listOf("Bianchi Anna")))
 
@@ -43,6 +57,7 @@ class SmartEngineTest {
     fun eventPhrases() {
         val notes = listOf("AUTORE IN BIBLIOTECA", "Raccolta alimentare Caritas", "Conteggio ore")
         assertEquals(mapOf(0 to "un autore in biblioteca", 1 to "", 2 to ""), SmartPrompts.readPhrases("1. un autore in biblioteca\n2 una festa di carnevale\n3 0", notes))
+        assertEquals("L'ora e \"domani c'è\" li aggiunge BCW", mapOf(0 to "un autore in biblioteca"), SmartPrompts.readPhrases("1. 1. Domani c'è un autore in biblioteca.", notes))
         assertTrue("Tutti gli avvisi, numerati", SmartPrompts.phrases(notes).endsWith("1. AUTORE IN BIBLIOTECA\n2. Raccolta alimentare Caritas\n3. Conteggio ore"))
     }
 
@@ -50,6 +65,7 @@ class SmartEngineTest {
     fun shortNames() {
         val names = listOf("Tecniche di comunicazione e relazione", "Laboratorio di tecnologie musicali", "Teoria, analisi e composizione", "Esecuzione e interpretazione")
         assertEquals(mapOf(0 to "Comunicazione", 1 to "Tecnologie musicali"), SmartPrompts.readSubjectNames("Ecco i nomi:\n1. comunicazione\n2. **Tecnologie musicali**\n3 Musica\n4 Musica", names))
+        assertEquals("Il nome dopo quello del registro", mapOf(0 to "Comunicazione"), SmartPrompts.readSubjectNames("1. 1. Tecniche di comunicazione e relazione - Comunicazione", names))
         assertTrue("Un nome più lungo non serve", SmartPrompts.readSubjectNames("4 Esecuzione e interpretazione musicale", names).isEmpty())
     }
 
@@ -67,13 +83,14 @@ class SmartEngineTest {
         val lessons = (1..6).flatMap { listOf(lesson(it, 1, math), lesson(it, 2, if (it <= 2) science else history)) } + lesson(3, 3, history)
         val evidence = TimetableEvidence(lessons, monday)
         val prompt = evidence.prompt(1)
-        assertTrue(prompt, "A = Matematica (docente 1)\nB = Storia (docente 1)\nC = Scienze (docente 1)" in prompt && "ora 1: A A A A A A\nora 2: B B B B C C\nora 3: - - - B - -" in prompt)
+        assertTrue(prompt, "A = Matematica (docente 1)\nB = Storia (docente 1)\nC = Scienze (docente 1)" in prompt && "ora 1: A 6 su 6; ultime 3 settimane: A A A\nora 2: B 4 su 6, C 2 su 6; ultime 3 settimane: B C C\nora 3: nessuna lezione 5 su 6, B 1 su 6; ultime 3 settimane: B - -" in prompt)
         assertFalse("Al modello va un numero, non il nome del docente", "Rossi" in prompt)
         val settings = GenerationSettings(480, 60, 6)
         fun titles(answer: String) = generateEntries(lessons, settings, monday, evidence.choices(1, answer)).entries.map { it.start to it.title }
         assertEquals(listOf(480 to "Matematica", 540 to "Scienze"), titles("1 A\n2 C\n3 -"))
         val rules = generateEntries(lessons, settings, monday).entries.map { it.start to it.title }
         assertEquals("Una materia di tutte le settimane non sparisce, e una mai vista a quell'ora non compare", rules, titles("1 -\n2 A\n3 A"))
+        assertEquals("Anche scritta attaccata", listOf(480 to "Matematica", 540 to "Scienze"), titles("1A\n2C\n3-"))
         assertEquals("Una risposta a parole non vale", rules, titles("Il lunedì c'è matematica alla prima ora."))
     }
 
@@ -85,20 +102,44 @@ class SmartEngineTest {
         assertTrue(SmartPrompts.readNumbers("Le prove 1 e 3 perché…", 4).isEmpty())
     }
 
+    /** Il file del modello: riprende da dove era arrivato e si usa solo se è intero e proprio quello. */
     @Test
-    fun vectors() {
-        val v = Vectors.shortened(FloatArray(768) { kotlin.math.sin(it * 0.7).toFloat() })
-        assertEquals(Vectors.SIZE, v.size)
-        assertEquals(1f, Vectors.dot(v, v), 0.001f)
-        assertEquals("Un byte per numero basta", 1f, Vectors.dot(v, Vectors.unpacked(Vectors.packed(v))), 0.001f)
-        // I punteggi di EmbeddingGemma stanno tutti vicini: conta chi si stacca.
-        val scores = FloatArray(40) { 0.60f + it % 5 * 0.01f }
-        assertTrue("Nessuno si stacca", Vectors.relevant(scores, 6).isEmpty())
-        scores[7] = 0.74f
-        scores[9] = 0.76f
-        scores[11] = 0.68f
-        assertEquals(listOf(9, 7), Vectors.relevant(scores, 6))
-        assertTrue("Con pochi testi non si può dire", Vectors.relevant(floatArrayOf(0.5f, 0.9f), 6).isEmpty())
+    fun modelDownload() = runBlocking {
+        val content = ByteArray(200_000) { (it * 31 % 251).toByte() }
+        val hash = MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }
+        val asked = mutableListOf<String?>()
+        var served = content
+        // La prima risposta si interrompe a metà.
+        var cut = 80_000
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val range = chain.request().header("Range").also { asked += it }
+            val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+            val body = served.copyOfRange(from, minOf(served.size, from + cut))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(if (range != null) 206 else 200).message("").body(body.toResponseBody()).build()
+        }.build()
+        val files = ModelFile(folder.newFolder())
+        suspend fun download() = files.download(client, "https://api.esempio.com/modello", content.size.toLong(), hash, spare = 0) {}
+        assertThrows(IOException::class.java) { runBlocking { download() } }
+        assertEquals("Ciò che è arrivato resta", 80_000L, files.part.length())
+        cut = content.size
+        download()
+        assertEquals(listOf(null, "bytes=80000-"), asked)
+        assertArrayEquals(content, files.model.readBytes())
+        assertFalse(files.part.exists())
+
+        files.deleteAll()
+        served = content.copyOf().also { it[5] = 0 }
+        assertThrows("Un file diverso non si usa", EngineException::class.java) { runBlocking { download() } }
+        assertFalse(files.model.exists() || files.part.exists())
+
+        // Gli avvii non riusciti si contano, e i modelli delle versioni di prima si tolgono.
+        files.addStart(); files.addStart()
+        assertEquals(2, files.starts)
+        files.model.parentFile!!.resolve("embeddinggemma-300m.tflite").writeText("vecchio")
+        files.deleteOthers()
+        assertEquals("Gli altri file si tolgono, i suoi no", listOf("${ModelFile.ID}.starts"), files.model.parentFile!!.list()!!.toList())
+        files.clearStarts()
+        assertEquals(0, files.starts)
     }
 
     @Test

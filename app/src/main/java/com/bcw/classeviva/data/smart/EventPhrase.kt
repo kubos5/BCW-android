@@ -63,6 +63,8 @@ data class EventPhrase(val text: String) {
             return null
         }
 
+        /** "Domani c'è un incontro": il modello a volte ripete l'inizio della frase. */
+        private val opening = Regex("^(?:domani )?(?:c'è|ci sono) ", RegexOption.IGNORE_CASE)
         private val article = Regex("^(?:un|uno|una|il|lo|la|i|gli|le|dei|degli|delle|due|tre) \\S|^(?:un'|l')\\S")
 
         /**
@@ -70,7 +72,7 @@ data class EventPhrase(val text: String) {
          * e i numeri devono essere gli stessi.
          */
         fun checked(answer: String, notes: String): EventPhrase? {
-            val text = answer.trim().trim('"', '«', '»', '.', ' ').removePrefix("c'è ").replace('’', '\'').replaceFirstChar(Char::lowercaseChar)
+            val text = answer.trim().trim('"', '«', '»', '.', ' ').replace('’', '\'').replace(opening, "").replace(time, "").replaceFirstChar(Char::lowercaseChar)
             if (text.length !in 6..MAX + 10 || !article.containsMatchIn(normalized(text)) || text.any { it in ".:;!?\n" }) return null
             val source = words(notes)
             val known = source.map(::stem)
@@ -78,8 +80,8 @@ data class EventPhrase(val text: String) {
                 val root = stem(word)
                 return known.any { it == root || (root.length >= 4 && it.length >= 4 && (it.startsWith(root) || root.startsWith(it))) }
             }
-            val said = words(text)
-            if (said.filter { w -> w.all(Char::isDigit) }.any { it !in source }) return null
+            // Si guarda la risposta intera: chi inventa un'ora può avere inventato anche il resto.
+            if (words(answer).filter { w -> w.all(Char::isDigit) }.any { it !in source }) return null
             val meaningful = topicWords(text)
             if (meaningful.isEmpty() || !meaningful.all(::isKnown)) return null
             return EventPhrase(text)
