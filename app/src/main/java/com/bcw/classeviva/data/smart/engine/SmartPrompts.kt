@@ -1,32 +1,42 @@
 package com.bcw.classeviva.data.smart.engine
 
+import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.smart.EventPhrase
 import com.bcw.classeviva.data.smart.NoticeAction
 import com.bcw.classeviva.data.smart.stopWords
 import com.bcw.classeviva.data.smart.topicWords
 import com.bcw.classeviva.data.smart.words
+import com.bcw.classeviva.util.Fmt
 
 /**
- * Le domande per i modelli che scrivono e come si leggono le risposte. Le risposte sono lettere, numeri o parole
- * singole: ciò che non è nel formato chiesto si butta via, così un modello non può inventare voti o date che poi BCW
- * mostra. Le due che diventano testo si controllano: come si dice un evento (`EventPhrase.checked`, solo parole che ci
+ * Le domande per i modelli che scrivono (i testi sono in `SmartTask`) e come si leggono le risposte. Le risposte sono
+ * lettere, numeri o parole singole: ciò che non è nel formato chiesto si butta via, così un modello non può inventare
+ * voti o date che poi BCW mostra. Le due che diventano testo si controllano: come si dice un evento (`EventPhrase.checked`, solo parole che ci
  * sono già) e i nomi delle materie, che valgono solo dopo che l'utente li ha visti.
  */
 object SmartPrompts {
-    /** Quanti avvisi stanno in una domanda. */
-    const val BATCH = 12
-    private const val MAX_TEXT = 300
+    private val tuning get() = SmartDebug.tuning
 
-    private fun clean(text: String) = text.replace(Regex("\\s+"), " ").trim().take(MAX_TEXT)
+    private fun clean(text: String) = text.replace(Regex("\\s+"), " ").trim().take(tuning[SmartValue.textLength])
     private fun numbered(items: List<String>) = items.withIndex().joinToString("\n") { (i, t) -> "${i + 1}. ${clean(t)}" }
+    /** La domanda con i dati al loro posto. Si riempie in un passaggio solo: una graffa in un avviso resta una graffa. */
+    private fun ask(task: SmartTask, vararg data: Pair<String, String>): String {
+        val values = data.toMap()
+        return SmartTask.SLOT.replace(tuning.prompt(task)) { values[it.value.trim('{', '}')] ?: it.value }
+    }
 
-    fun classify(notes: List<String>): String =
-        "Leggi gli avvisi di un registro scolastico italiano. Per ognuno scegli che cosa succede quel giorno e scrivi una lettera:\n" +
-            "V = quel giorno gli studenti vengono valutati: verifica, compito in classe, interrogazione (anche \"volontari\" o \"sentirò chi manca\"), prova scritta o orale, recupero, simulazione;\n" +
-            "C = per quel giorno c'è un lavoro da fare a casa: esercizi, pagine da leggere o studiare, video da guardare, file o schede da completare, relazioni da finire, anche se serve a preparare una verifica;\n" +
-            "E = tutto il resto: uscite, incontri, riunioni, verifiche già fatte che vengono corrette o riconsegnate, prove rinviate, moduli da riportare, cose da portare.\n" +
-            "Rispondi solo con una riga per avviso, numero e lettera, per esempio \"1 V\". Non spiegare.\n\n" + numbered(notes)
+    /** Un avviso dell'agenda come lo legge il modello: di serie solo il testo, che basta (il resto si accende dal menu di debug). */
+    fun event(e: AgendaEvent, isRemote: Boolean): String {
+        fun shows(detail: SmartDetail) = tuning.shows(detail) && !(detail.local && isRemote)
+        val about = listOfNotNull(
+            e.subjectName?.takeIf { shows(SmartDetail.eventSubject) }, e.authorName.takeIf { shows(SmartDetail.eventTeacher) && it.isNotBlank() },
+            "${Fmt.weekdayLongDay(e.day)}, ${e.timeDescription}".takeIf { shows(SmartDetail.eventTime) },
+        )
+        return if (about.isEmpty()) e.notes else about.joinToString(" · ", postfix = ": ") + e.notes
+    }
+
+    fun classify(notes: List<String>): String = ask(SmartTask.events, "avvisi" to numbered(notes))
 
     private val answerLine = Regex("^\\W*(\\d{1,2})\\W+([VCE])\\b", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
@@ -41,14 +51,9 @@ object SmartPrompts {
         return found.filterValues { it.size == 1 }.mapValues { it.value.first() }
     }
 
-    fun noticeDates(title: String, sentences: List<String>): String =
-        "Queste frasi vengono dalla circolare di una scuola italiana intitolata \"${clean(title).replace('"', '\'')}\". Ognuna contiene una data. Scrivi per ognuna che cosa bisogna fare o che cosa succede quel giorno, con una lettera:\n" +
-            "P = scadenza per pagare;\n" +
-            "C = scadenza per consegnare o firmare qualcosa;\n" +
-            "I = scadenza per iscriversi, aderire o rispondere;\n" +
-            "E = quel giorno c'è un evento: uno spettacolo, un'uscita, un ritrovo, una riunione, un cambio d'orario;\n" +
-            "N = la data è solo un riferimento a un altro documento o a qualcosa di già successo (una delibera, una circolare precedente).\n" +
-            "Rispondi solo con una riga per frase, numero e lettera, per esempio \"1 E\". Non spiegare.\n\n" + numbered(sentences)
+    fun noticeDates(title: String, sentences: List<String>): String = ask(
+        SmartTask.notices, "titolo" to if (tuning.shows(SmartDetail.noticeTitle)) clean(title).replace('"', '\'') else "…", "frasi" to numbered(sentences),
+    )
 
     private val noticeLine = Regex("^\\W*(\\d{1,2})\\W+([PCIEN])\\b", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
@@ -59,10 +64,7 @@ object SmartPrompts {
                 when (letters.distinct().singleOrNull()) { "P" -> NoticeAction.pay; "C" -> NoticeAction.handIn; "I" -> NoticeAction.join; "E" -> NoticeAction.event; else -> null }?.let { i to it }
             }.toMap()
 
-    fun related(query: String): String =
-        "Uno studente cerca \"${clean(query).replace('"', '\'')}\" nel suo registro scolastico, dove i professori scrivono gli argomenti delle lezioni, le verifiche e i compiti.\n" +
-            "Scrivi 10 parole o nomi propri che un professore scriverebbe parlando proprio di questo: argomenti vicini, persone, luoghi, termini tecnici, sinonimi. Niente parole generiche come \"lezione\" o \"analisi\".\n" +
-            "Rispondi solo con le parole, in italiano, separate da virgole."
+    fun related(query: String): String = ask(SmartTask.search, "ricerca" to clean(query).replace('"', '\''))
 
     /** Le parole da cercare insieme a quelle dell'utente. */
     fun readRelated(answer: String, query: String): List<String> {
@@ -80,20 +82,13 @@ object SmartPrompts {
         textLine.findAll(answer).map { it.groupValues[1].toInt() - 1 to it.groupValues[2].trim() }.filter { it.first in 0 until count }.groupBy({ it.first }, { it.second })
             .filterValues { it.size == 1 }.mapValues { it.value[0] }
 
-    fun phrases(notes: List<String>): String =
-        "Questi sono avvisi del registro di una scuola italiana. Riscrivi ognuno come una cosa che succede, con l'articolo davanti, con le maiuscole solo per nomi propri e sigle, al massimo 8 parole.\n" +
-            "Usa solo le parole dell'avviso, senza aggiungere niente. Scrivi 0 se non si capisce che cosa succede.\n" +
-            "Esempi: \"INCONTRO ESPERTO DROGHE\" diventa \"un incontro con un esperto sulle droghe\"; \"Foto annuario palestra\" diventa \"le foto per l'annuario in palestra\".\n" +
-            "Rispondi con una riga per avviso, numero e testo. Non spiegare.\n\n" + numbered(notes)
+    fun phrases(notes: List<String>): String = ask(SmartTask.phrases, "avvisi" to numbered(notes))
 
     /** Le frasi, per posizione, solo se non dicono niente in più dell'avviso; "" se il modello non sa che dire. */
     fun readPhrases(answer: String, notes: List<String>): Map<Int, String> =
         readLines(answer, notes.size).mapValues { (i, text) -> EventPhrase.checked(text, notes[i])?.text.orEmpty() }
 
-    fun subjectNames(names: List<String>): String =
-        "Queste sono le materie di una scuola superiore italiana, con i nomi lunghi del registro. Scrivi per ognuna il nome breve che userebbe uno studente: una o due parole, o la sigla se tutti la chiamano così.\n" +
-            "Esempi: \"Lingua e letteratura italiana\" diventa \"Italiano\", \"Disegno e storia dell'arte\" diventa \"Arte\", \"Lingua e cultura straniera (Francese)\" diventa \"Francese\".\n" +
-            "Rispondi con una riga per materia: il numero e solo il nome breve, senza ripetere quello lungo. Per esempio \"1 Italiano\".\n\n" + numbered(names)
+    fun subjectNames(names: List<String>): String = ask(SmartTask.subjects, "materie" to numbered(names))
 
     /** I nomi, per posizione: più corti di quelli del registro, di poche parole e senza doppioni. */
     fun readSubjectNames(answer: String, names: List<String>): Map<Int, String> {
@@ -111,16 +106,18 @@ object SmartPrompts {
      * Un giorno della settimana per volta: vedi `TimetableEvidence`. Le settimane vanno già contate: i modelli del telefono
      * contando le lettere di una riga sbagliano.
      */
-    fun timetable(weekday: String, subjects: List<TaughtSubject>, hours: List<Pair<Int, List<String>>>): String =
-        "Queste sono le materie che una classe italiana ha avuto di $weekday. Ogni lettera è una materia:\n" +
-            subjects.joinToString("\n") { s -> "${s.letter} = ${clean(s.name)}" + s.teacher?.let { " (docente $it)" }.orEmpty() + if (s.isShared) ": attività, non è la materia dell'ora" else "" } +
-            "\n\nQuante volte c'è stata ogni materia, ora per ora:\n" + hours.joinToString("\n") { (hour, weeks) ->
-                "ora $hour: " + weeks.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.joinToString { (l, n) -> "${if (l == "-") "nessuna lezione" else l} $n su ${weeks.size}" } +
-                    "; ultime 3 settimane: ${weeks.takeLast(3).joinToString(" ")}"
-            } +
-            "\n\nScrivi l'orario di $weekday che vale adesso: per ogni ora la materia più frequente, o quella nuova se nelle ultime 3 settimane c'è sempre lei. Una materia che c'è una volta sola è una supplenza e non conta. " +
-            "Se la più frequente è un'attività che si fa nelle ore di altre materie (educazione civica, orientamento, sostegno, assemblee, progetti), scrivi la seconda più frequente.\n" +
-            "Rispondi con una riga per ora: numero, spazio e lettera (\"A+B\" se sono due insieme, \"-\" se di solito non c'è lezione), per esempio \"1 A\". Non spiegare."
+    fun timetable(weekday: String, subjects: List<TaughtSubject>, hours: List<Pair<Int, List<String>>>): String = ask(
+        SmartTask.timetable,
+        "giorno" to weekday,
+        "materie" to subjects.joinToString("\n") { s ->
+            "${s.letter} = ${clean(s.name)}" + s.teacher?.takeIf { tuning.shows(SmartDetail.timetableTeacher) }?.let { " (docente $it)" }.orEmpty() +
+                if (s.isShared && tuning.shows(SmartDetail.timetableShared)) ": attività, non è la materia dell'ora" else ""
+        },
+        "ore" to hours.joinToString("\n") { (hour, weeks) ->
+            "ora $hour: " + weeks.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.joinToString { (l, n) -> "${if (l == "-") "nessuna lezione" else l} $n su ${weeks.size}" } +
+                "; ultime 3 settimane: ${weeks.takeLast(3).joinToString(" ")}"
+        },
+    )
 
     private val hourLine = Regex("^\\W*(?:ora )?(\\d{1,2})[^\\w-]*([A-Z](?:[ ,+/&]*[A-Z])?|-)\\s*$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
@@ -129,10 +126,9 @@ object SmartPrompts {
         hourLine.findAll(answer.replace('–', '-')).map { m -> m.groupValues[1].toInt() to m.groupValues[2].uppercase().filter { it in 'A'..'Z' }.toList().distinct() }
             .groupBy({ it.first }, { it.second }).filterValues { it.size == 1 }.mapValues { it.value[0] }
 
-    fun similar(topic: String, subject: String, past: List<String>): String =
-        "La prossima verifica di $subject è su: ${clean(topic)}.\nQuesti sono gli argomenti delle prove già fatte:\n" + numbered(past) +
-            "\nSe uno studente è andato male in una di queste prove, quali argomenti deve ripassare per la prossima, perché ne sono la base o ne fanno parte? " +
-            "Scegli al massimo i tre più vicini. Rispondi solo con i numeri separati da virgole, oppure 0 se nessuno."
+    fun similar(topic: String, subject: String, past: List<String>): String = ask(
+        SmartTask.similar, "materia" to if (tuning.shows(SmartDetail.similarSubject)) subject else "una materia", "argomento" to clean(topic), "prove" to numbered(past),
+    )
 
     fun readNumbers(answer: String, count: Int): Set<Int> {
         // Una risposta che non comincia con un numero è una spiegazione: meglio non fidarsi.

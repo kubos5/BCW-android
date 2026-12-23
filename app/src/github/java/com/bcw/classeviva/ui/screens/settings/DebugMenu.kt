@@ -21,6 +21,7 @@ import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.News
 import com.bcw.classeviva.data.NewsKind
 import com.bcw.classeviva.data.PlusStore
+import com.bcw.classeviva.data.smart.engine.SmartDebug
 import com.bcw.classeviva.data.timetable.TimeOfDay
 import com.bcw.classeviva.platform.BackgroundRefresh
 import com.bcw.classeviva.platform.LiveDemoStart
@@ -50,7 +51,7 @@ import kotlinx.coroutines.launch
 /**
  * Impostazioni › Debug (richiesta dell'utente, iOS 4.1), di serie nascosto: prove dell'interfaccia (BCW+
  * come nella build del Play Store, ora simulata, rete lenta o assente), schermate da aprire (introduzione
- * da un passaggio, BCW+, note di rilascio, avvisi), widget, lezione in corso nelle notifiche (prova con un
+ * da un passaggio, BCW+, note di rilascio, avvisi), modello delle funzioni intelligenti (`DebugModelScreen`), widget, lezione in corso nelle notifiche (prova con un
  * orario finto), notifiche (di prova, novità di nuovo nuove, aggiornamento in background) e diagnostica da
  * copiare. Le prove sono in `DebugOverrides`. Rispetto a iOS mancano le animazioni lente (su Android ci
  * sono le opzioni sviluppatore), la finestra dell'iPad, l'App Group e l'acquisto promosso dall'App Store.
@@ -65,7 +66,9 @@ fun LazyListScope.debugPane() {
                         val model = LocalModel.current
                         ButtonRow("Togli tutte le prove", "x", {
                             val parent = DebugOverrides.demoParent
+                            val asksOther = !SmartDebug.tuning.isDefault
                             DebugOverrides.reset()
+                            if (asksOther) model.smart.refresh()
                             if (parent) model.restartDemo()
                         })
                     }
@@ -76,6 +79,7 @@ fun LazyListScope.debugPane() {
     }
     block("debug-screens") { ScreensSection() }
     block("debug-interface") { InterfaceSection() }
+    block("debug-model") { ModelSection() }
     block("debug-network") { NetworkSection() }
     block("debug-demo") { DemoSection() }
     block("debug-widgets") { WidgetsSection() }
@@ -416,6 +420,8 @@ private fun DiagnosticsSection() {
                     "Compiti da: ${model.client?.homeworkRouteName ?: if (model.isDemo) "demo" else "nessuna risposta"}",
                     "Scheda Orario: ${if (prefs.showsTimetableTab) "sì" else "no"}, tema ${prefs.string("appearance")}, colori del sistema ${if (prefs.dynamicColor) "sì" else "no"}",
                     "Widget aggiunti: ${Widgets.installedCount(context)}",
+                    "Funzioni intelligenti: ${model.smart.chosen.title}, al lavoro ${model.smart.generator()?.id?.takeIf { !it.startsWith("cloud-") } ?: if (model.smart.canWrite) "servizio online" else "solo regole"}" +
+                        if (SmartDebug.tuning.isDefault) "" else ", domande o parametri cambiati",
                     "Lezione in corso: automatica ${if (prefs.liveUpdates) "sì" else "no"}, in evidenza ${LiveUpdates.canPromote(context)?.let { if (it) "sì" else "no" } ?: "non disponibile"}",
                     "Notifiche: permesso ${if (Notifier.canNotify(context)) "concesso" else "negato"}, novità ${NewsKind.entries.count { prefs.newsEnabled(it) }} tipi, promemoria ${ReminderScheduler.scheduledCount(context)}",
                 )

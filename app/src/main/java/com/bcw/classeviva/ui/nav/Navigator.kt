@@ -48,6 +48,8 @@ sealed interface Page {
     data class Forecast(val subject: Long?, val period: Int?) : Page
     /** Impostazioni › Debug › Galleria dei widget (come la galleria di prova di iOS). */
     data object WidgetGallery : Page
+    /** Impostazioni › Debug › Modello: la pagina principale, una domanda o le ultime (4.2). */
+    data class DebugModel(val part: String? = null) : Page
 }
 
 /** Sezioni di Tu: titolo, icona e colore (come `sections-meta.js`). */

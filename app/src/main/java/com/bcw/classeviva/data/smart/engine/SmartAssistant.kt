@@ -3,6 +3,7 @@ package com.bcw.classeviva.data.smart.engine
 import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -87,8 +88,8 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     private var preferredModel by mutableStateOf(DeviceModel.of(defaults.getString(DEVICE_MODEL, null)))
     /** I modelli che questo telefono può usare. */
     val deviceModels: List<DeviceModel> get() = listOfNotNull(DeviceModel.nano.takeIf { nano.isSupported }, DeviceModel.gemma.takeIf { gemma.isSupported })
-    /** Quello da consigliare a chi sceglie: Gemini Nano, che è già di Android, o Gemma se il telefono la regge bene; `null` = bastano le regole. */
-    val recommended: DeviceModel? get() = DeviceModel.nano.takeIf { nano.isSupported } ?: DeviceModel.gemma.takeIf { gemma.isSupported && gemma.isComfortable }
+    /** Quello da consigliare a chi sceglie (richiesta dell'utente): Gemini Nano dove c'è, altrimenti Gemma; `null` = il telefono non ne regge nessuno. */
+    val recommended: DeviceModel? get() = deviceModels.firstOrNull()
     val deviceModel: DeviceModel? get() = preferredModel.takeIf { it in deviceModels } ?: deviceModels.firstOrNull()
 
     fun choose(model: DeviceModel) {
@@ -160,14 +161,44 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         EngineKind.cloud -> cloud.takeIf { hasConsent }?.let(::CloudModel)
     }
 
+    private val tuning get() = SmartDebug.tuning
+    /** Il motore per una domanda, se non è spenta nel menu di debug. */
+    private fun generator(task: SmartTask) = generator()?.takeIf { task !in tuning.off }
+
+    /** Una domanda al motore che lavora adesso (menu di debug). */
+    suspend fun ask(task: SmartTask?, prompt: String, maxTokens: Int): String =
+        ask(generator() ?: throw EngineException("Nessun modello al lavoro: sceglilo e aspetta che sia pronto."), task, prompt, maxTokens)
+
+    private suspend fun ask(generator: TextGenerator, task: SmartTask, prompt: String) = ask(generator, task, prompt, tuning.maxTokens(task))
+
+    /** Il menu di debug tiene le ultime domande con la risposta. */
+    private suspend fun ask(generator: TextGenerator, task: SmartTask?, prompt: String, maxTokens: Int): String {
+        val start = SystemClock.elapsedRealtime()
+        fun record(answer: String?, error: String?) = SmartDebug.record(task, generator.id, prompt, answer, error, SystemClock.elapsedRealtime() - start)
+        return try {
+            generator.generate(prompt, maxTokens).also { record(it, null) }
+        } catch (e: EngineException) {
+            record(null, e.message)
+            throw e
+        }
+    }
+
+    /** Dimentica ciò che il motore di adesso ha già letto e gli chiede tutto di nuovo (menu di debug). */
+    suspend fun askAgain() {
+        val cache = model.client?.cache ?: return
+        generator()?.let { g -> for (task in SmartTask.entries) cache.store("{}", answersPath(task, g.id)) }
+        related.clear()
+        refresh()
+    }
+
     /** C'è un modello che scrive: può proporre i nomi delle materie e ricavare l'orario. */
     val canWrite: Boolean get() = generator() != null
 
     val meaningSearch: MeaningSearch
         get() = when {
             !model.preferences.smartSearch -> MeaningSearch.off
-            generator()?.isRemote == true -> MeaningSearch.onRequest
-            generator() != null -> MeaningSearch.automatic
+            generator(SmartTask.search)?.isRemote == true -> MeaningSearch.onRequest
+            generator(SmartTask.search) != null -> MeaningSearch.automatic
             else -> MeaningSearch.off
         }
 
@@ -207,7 +238,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     // MARK: Agenda
 
-    private fun answersPath(kind: String, engine: String) = "smart/$kind/$engine"
+    private fun answersPath(task: SmartTask, engine: String) = "smart/${task.cache}/$engine${tuning.mark(task)}"
 
     private suspend fun answers(cache: DiskCache, path: String): MutableMap<String, String> {
         val saved = cache.load(path)?.let { runCatching { parseJson(it) as? JsonObject }.getOrNull() } ?: return LinkedHashMap()
@@ -220,14 +251,14 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     private suspend fun readAgenda() {
         val session = model.client ?: return
-        val generator = generator().takeIf { model.preferences.smartEvents } ?: run { model.smartGuesses = emptyMap(); return }
+        val generator = generator(SmartTask.events).takeIf { model.preferences.smartEvents } ?: run { model.smartGuesses = emptyMap(); return }
         val today = Dates.today()
-        val events = model.registerAgenda.filter { !it.day.isBefore(today.minusDays(14)) }
+        val events = model.registerAgenda.filter { !it.day.isBefore(today.minusDays(tuning[SmartValue.pastDays].toLong())) }
         val context = SmartContext(today, model.subjects, corrections = model.preferences.eventCorrections, lessons = { model.lessonsByDay.values.flatten() })
         val uncertain = withContext(Dispatchers.Default) { SmartAgenda.uncertain(events, context) }
-            .sortedBy { it.first.day }.take(MAX_EVENTS)
+            .sortedBy { it.first.day }.take(tuning[SmartValue.maxEvents])
         fun key(e: AgendaEvent) = "${e.id}:${fingerprint(e.notes)}"
-        val path = answersPath("events.3", generator.id)
+        val path = answersPath(SmartTask.events, generator.id)
         val answers = answers(session.cache, path)
         fun apply() {
             if (model.client !== session) return
@@ -240,8 +271,8 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         apply()
         val missing = uncertain.map { it.first }.filter { key(it) !in answers }
         if (missing.isEmpty() || !canWork()) return
-        for (batch in missing.chunked(SmartPrompts.BATCH)) {
-            val kinds = SmartPrompts.readClasses(generator.generate(SmartPrompts.classify(batch.map(AgendaEvent::notes)), 400), batch.size)
+        for (batch in missing.chunked(tuning[SmartValue.batch])) {
+            val kinds = SmartPrompts.readClasses(ask(generator, SmartTask.events, SmartPrompts.classify(batch.map { SmartPrompts.event(it, generator.isRemote) })), batch.size)
             // Anche "non lo so" si ricorda, altrimenti si chiederebbe a ogni aggiornamento.
             for ((i, e) in batch.withIndex()) answers[key(e)] = kinds[i]?.name ?: UNKNOWN
             save(session.cache, path, answers)
@@ -252,14 +283,14 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     /** Gli eventi dei prossimi giorni che le regole non sanno raccontare ("Autore in biblioteca, Aula Magna"). */
     private suspend fun describeEvents() {
         val session = model.client ?: return
-        val generator = generator().takeIf { model.preferences.smartSummary } ?: run { phrases = emptyMap(); return }
+        val generator = generator(SmartTask.phrases).takeIf { model.preferences.smartSummary } ?: run { phrases = emptyMap(); return }
         val today = Dates.today()
         val events = model.agenda.filter {
-            it.kind == AgendaKind.event && it.notice == null && it.smart?.change == null && !it.day.isBefore(today) && !it.day.isAfter(today.plusDays(14)) &&
+            it.kind == AgendaKind.event && it.notice == null && it.smart?.change == null && !it.day.isBefore(today) && !it.day.isAfter(today.plusDays(tuning[SmartValue.phraseDays].toLong())) &&
                 it.notes.isNotBlank() && EventPhrase.of(it.notes) == null
-        }.sortedBy { it.day }.take(MAX_PHRASES)
+        }.sortedBy { it.day }.take(tuning[SmartValue.maxPhrases])
         fun key(e: AgendaEvent) = "${e.id}:${fingerprint(e.notes)}"
-        val path = answersPath("phrases.2", generator.id)
+        val path = answersPath(SmartTask.phrases, generator.id)
         val answers = answers(session.cache, path)
         fun apply() {
             if (model.client === session) phrases = events.mapNotNull { e -> answers[key(e)]?.let { EventPhrase.checked(it, e.notes) }?.let { e.id to it } }.toMap()
@@ -267,8 +298,8 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         apply()
         val missing = events.filter { key(it) !in answers }
         if (missing.isEmpty() || !canWork()) return
-        for (batch in missing.chunked(SmartPrompts.BATCH)) {
-            val said = SmartPrompts.readPhrases(generator.generate(SmartPrompts.phrases(batch.map { it.notes }), 400), batch.map { it.notes })
+        for (batch in missing.chunked(tuning[SmartValue.batch])) {
+            val said = SmartPrompts.readPhrases(ask(generator, SmartTask.phrases, SmartPrompts.phrases(batch.map { it.notes })), batch.map { it.notes })
             for ((i, e) in batch.withIndex()) answers[key(e)] = said[i].orEmpty()
             save(session.cache, path, answers)
             apply()
@@ -283,15 +314,15 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
      */
     suspend fun subjectNames(subjects: List<Subject>): Map<Long, String> {
         val session = model.client ?: return emptyMap()
-        val generator = generator() ?: return emptyMap()
+        val generator = generator(SmartTask.subjects) ?: return emptyMap()
         val long = subjects.filter { SubjectNames.short(it.registerName) == it.registerName && it.registerName.length >= LONG_NAME }.take(20)
         if (long.isEmpty()) return emptyMap()
         val names = long.map { it.registerName }
-        val path = answersPath("subjects.2", generator.id)
+        val path = answersPath(SmartTask.subjects, generator.id)
         val key = fingerprint(names.joinToString("\n"))
         return try {
             val answers = answers(session.cache, path)
-            val answer = answers[key] ?: generator.generate(SmartPrompts.subjectNames(names), 250).also { answers[key] = it.take(1500); save(session.cache, path, answers) }
+            val answer = answers[key] ?: ask(generator, SmartTask.subjects, SmartPrompts.subjectNames(names)).also { answers[key] = it.take(1500); save(session.cache, path, answers) }
             SmartPrompts.readSubjectNames(answer, names).mapKeys { long[it.key].id }
         } catch (e: EngineException) {
             failed(e)
@@ -301,10 +332,10 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     /** L'orario ricavato dal modello, un giorno per volta: giorno e ora → materie. Dove non risponde decide l'algoritmo. */
     suspend fun timetable(lessons: List<Lesson>): Map<Pair<Int, Int>, List<String>> {
-        val generator = generator() ?: return emptyMap()
+        val generator = generator(SmartTask.timetable) ?: return emptyMap()
         val evidence = withContext(Dispatchers.Default) { TimetableEvidence(lessons) }
         return try {
-            evidence.weekdays.flatMap { evidence.choices(it, generator.generate(evidence.prompt(it), 120)).entries }.associate { it.key to it.value }
+            evidence.weekdays.flatMap { evidence.choices(it, ask(generator, SmartTask.timetable, evidence.prompt(it))).entries }.associate { it.key to it.value }
         } catch (e: EngineException) {
             failed(e)
             emptyMap()
@@ -319,12 +350,12 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
      */
     suspend fun readNoticeDates(notice: Notice, doubts: List<NoticeDate>): Map<Int, NoticeAction> {
         val session = model.client ?: return emptyMap()
-        val generator = generator() ?: return emptyMap()
-        val path = answersPath("notices.2", generator.id)
+        val generator = generator(SmartTask.notices) ?: return emptyMap()
+        val path = answersPath(SmartTask.notices, generator.id)
         val key = "${notice.id}:${fingerprint(doubts.joinToString("\n") { it.quote })}"
         return try {
             val answers = answers(session.cache, path)
-            val answer = answers[key] ?: generator.generate(SmartPrompts.noticeDates(notice.title, doubts.map { it.quote }), 200).also { answers[key] = it.take(200); save(session.cache, path, answers) }
+            val answer = answers[key] ?: ask(generator, SmartTask.notices, SmartPrompts.noticeDates(notice.title, doubts.map { it.quote })).also { answers[key] = it.take(200); save(session.cache, path, answers) }
             SmartPrompts.readNoticeDates(answer, doubts.size)
         } catch (e: EngineException) {
             failed(e)
@@ -339,22 +370,21 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
      */
     private suspend fun findSimilarGrades() {
         val session = model.client ?: return
-        val generator = generator() ?: run { similarGrades = emptyMap(); return }
+        val generator = generator(SmartTask.similar) ?: run { similarGrades = emptyMap(); return }
         val today = Dates.today()
-        val tests = model.agenda.filter { it.isActiveTest && !it.day.isBefore(today) && !it.day.isAfter(today.plusDays(21)) && it.subjectId != null }.sortedBy { it.day }.take(MAX_TESTS)
-        val path = answersPath("similar.2", generator.id)
+        val tests = model.agenda.filter { it.isActiveTest && !it.day.isBefore(today) && !it.day.isAfter(today.plusDays(tuning[SmartValue.testDays].toLong())) && it.subjectId != null }.sortedBy { it.day }.take(tuning[SmartValue.maxTests])
+        val path = answersPath(SmartTask.similar, generator.id)
         val answers = answers(session.cache, path)
         val found = HashMap<Long, Set<Long>>()
         for (test in tests) {
             val topic = TestTopic.of(test.notes) ?: continue
-            val past = model.grades.filter { it.subjectId == test.subjectId && !it.canceled && it.value != null && it.date.isBefore(test.day) }
-                .mapNotNull { g -> (g.notes ?: g.skillDescription)?.takeIf { TestTopic.isSearchable(it) }?.let { g.id to it } }.take(20)
+            val past = pastTopics(test)
             if (past.size < 2) continue
             val key = "${test.id}:${fingerprint(topic + past.joinToString { "${it.first} ${it.second}" })}"
             val saved = answers[key]
             val ids = if (saved != null) saved.split(' ').mapNotNull { it.toLongOrNull() }.toSet() else {
                 if (!canWork()) continue
-                SmartPrompts.readNumbers(generator.generate(SmartPrompts.similar(topic, test.subjectName.orEmpty(), past.map { it.second }), 60), past.size).map { past[it].first }.toSet()
+                SmartPrompts.readNumbers(ask(generator, SmartTask.similar, SmartPrompts.similar(topic, test.subjectName.orEmpty(), past.map { it.second })), past.size).map { past[it].first }.toSet()
                     .also { answers[key] = it.joinToString(" "); save(session.cache, path, answers) }
             }
             found[test.id] = ids
@@ -362,6 +392,11 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         }
         if (model.client === session) similarGrades = found
     }
+
+    /** Gli argomenti delle prove già fatte nella materia di una verifica, con l'id del voto. */
+    internal fun pastTopics(test: AgendaEvent): List<Pair<Long, String>> =
+        model.grades.filter { it.subjectId == test.subjectId && !it.canceled && it.value != null && it.date.isBefore(test.day) }
+            .mapNotNull { g -> (g.notes ?: g.skillDescription)?.takeIf { TestTopic.isSearchable(it) }?.let { g.id to it } }.take(tuning[SmartValue.maxTopics])
 
     // MARK: Ricerca
 
@@ -375,8 +410,9 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     fun related(query: SmartQuery, index: SearchIndex): Flow<List<SearchDoc>> = flow {
         val text = query.meaning
         if (text.isEmpty() || query.phrase != null) return@flow emit(emptyList())
-        val generator = generator() ?: return@flow emit(emptyList())
-        val words = related[text] ?: SmartPrompts.readRelated(generator.generate(SmartPrompts.related(text), 120), text).also { related[text] = it }
+        val generator = generator(SmartTask.search) ?: return@flow emit(emptyList())
+        val key = text + tuning.mark(SmartTask.search)
+        val words = related[key] ?: SmartPrompts.readRelated(ask(generator, SmartTask.search, SmartPrompts.related(text)), text).also { related[key] = it }
         emit(withContext(Dispatchers.Default) { distinct(index.byAnyWord(query, words, MAX_RESULTS * 4)) })
     }
 
@@ -394,9 +430,6 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         /** Nel `SecureStore`: non finisce nelle preferenze, nella sincronizzazione né nella diagnostica. */
         const val KEY = "smart.cloudKey"
         const val UNKNOWN = "unknown"
-        const val MAX_EVENTS = 40
-        const val MAX_TESTS = 6
-        const val MAX_PHRASES = 24
         /** Da quante lettere il nome di una materia è troppo lungo. */
         const val LONG_NAME = 16
         const val MAX_RESULTS = 6

@@ -12,7 +12,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import com.bcw.classeviva.data.AgendaKind
+import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.smart.EventChange
 import com.bcw.classeviva.data.smart.SmartQuestion
 import com.bcw.classeviva.data.smart.SmartSource
@@ -21,6 +24,7 @@ import com.bcw.classeviva.data.smart.engine.DeviceModel
 import com.bcw.classeviva.data.smart.engine.EngineKind
 import com.bcw.classeviva.data.smart.engine.GeminiNano
 import com.bcw.classeviva.data.smart.engine.GemmaModel
+import com.bcw.classeviva.data.smart.engine.SmartDebug
 import com.bcw.classeviva.data.smart.engine.TextGenerator
 import com.bcw.classeviva.data.smart.forecastReport
 import com.bcw.classeviva.data.smart.hasAllLessons
@@ -348,6 +352,99 @@ class SmartUiTest : AppUiHarness() {
         rule.runOnUiThread { model.smart.testGenerator = null; model.smart.deleteCloud() }
     }
 
+    /** Impostazioni › Debug › Modello: il prompt, ciò che il modello vede, i parametri, le prove e le ultime domande. */
+    @Test
+    fun debugModel() {
+        try {
+            rule.runOnUiThread { DebugOverrides.menuVisible = true }
+            startDemo()
+            waitFor("materie") { model.subjects.isNotEmpty() && model.lastUpdated != null }
+            val local = FakeGenerator(false)
+            rule.runOnUiThread { model.smart.testGenerator = local; model.smart.refresh() }
+            waitFor("risposta del modello") { example(5).smart?.source == SmartSource.model }
+            settle(1500)
+            val before = local.prompts.toList()
+
+            click("Tu")
+            clickDescription("Impostazioni")
+            scrollTo("Debug")
+            click("Debug")
+            scrollTo("Domande e parametri")
+            shot("debug-model-0-menu")
+            click("Domande e parametri")
+            waitForText("Al lavoro")
+            shot("debug-model-1")
+            scrollTo("Temperatura")
+            shot("debug-model-2-values")
+            scrollTo("Domanda libera")
+            shot("debug-model-3-free")
+
+            // Una domanda: si cambia il prompt e lo si prova, con i testi d'esempio e con quelli del registro.
+            scrollTo("Avvisi dell'agenda")
+            click("Avvisi dell'agenda")
+            waitForText("Prompt")
+            shot("debug-model-4-task")
+            fun field(n: Int) = rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[n]
+            field(0).performTextReplacement("Leggi gli avvisi e rispondi V o E.")
+            settle(500)
+            waitForText("Manca {avvisi}: il modello non vede quei dati.")
+            shot("debug-model-5-missing")
+            field(0).performTextReplacement("Leggi gli avvisi, V o E:\n{avvisi}")
+            settle(500)
+            check(!shows("Manca {avvisi}: il modello non vede quei dati."))
+            scrollTo("Materia dell'avviso")
+            click("Materia dell'avviso")
+            shot("debug-model-6-seen")
+            scrollTo("Chiedi")
+            click("Chiedi")
+            waitForText("BCW ha capito")
+            assertEquals("Leggi gli avvisi, V o E:\n1. Verifica di storia sul Risorgimento\n2. Sentirò chi manca sul capitolo 4\n3. Portare il modulo firmato per la gita", local.prompts.last())
+            shot("debug-model-7-answer")
+            click("Prendi dal registro")
+            click("Domanda completa")
+            shot("debug-model-8-register")
+            clickDescription("Indietro")
+
+            // La Dashboard rilegge con la domanda nuova solo quando lo si chiede.
+            scrollTo("Cambiata")
+            shot("debug-model-9-changed")
+            check(before.all { it.startsWith("Leggi gli avvisi di un registro") || !it.startsWith("Leggi gli avvisi") })
+            scrollTo("Rileggi tutto")
+            click("Rileggi tutto")
+            waitFor("domanda nuova") { local.prompts.any { it.startsWith("Leggi gli avvisi, V o E:\n1. ") && " · " !in it.take(20) && "Risorgimento" !in it } }
+            scrollTo("Ripristina domande e parametri")
+            click("Ripristina domande e parametri")
+            check(SmartDebug.tuning.isDefault)
+            scrollTo("Ultime domande")
+            click("Ultime domande")
+            waitFor("ultime domande") { shows("Avvisi dell'agenda") }
+            click("Avvisi dell'agenda")
+            dark(true)
+            shot("debug-model-10-log-dark")
+            dark(false)
+            clickDescription("Indietro")
+
+            // L'orario ha la sua prova, con le lezioni già scaricate.
+            scrollTo("Orario dalle lezioni")
+            click("Orario dalle lezioni")
+            scrollTo("Prova")
+            click("Scarica le ultime 8 settimane")
+            waitFor("lezioni") { shows("Giorno") }
+            scrollTo("Chiedi")
+            click("Chiedi")
+            waitForText("BCW ha capito")
+            check(shows("1ª ora"))
+            shot("debug-model-11-timetable")
+        } finally {
+            rule.runOnUiThread {
+                model.smart.testGenerator = null
+                SmartDebug.clearLog()
+                DebugOverrides.reset()
+                DebugOverrides.menuVisible = false
+            }
+        }
+    }
+
     /** Tu › Materie e docenti: i nomi corti proposti, quelli scritti a mano e dove si vedono. */
     @Test
     fun subjectNames() {
@@ -545,6 +642,7 @@ class SmartUiTest : AppUiHarness() {
         settle(1800)
         repeat(5) { click("Continua") }
         waitForText("BCW ti dà una mano")
+        waitForText("Dati di esempio, non veri.")
         shot("onboarding-smart-1")
         // L'esempio segue gli interruttori.
         click("Riassunto della giornata")
@@ -556,8 +654,22 @@ class SmartUiTest : AppUiHarness() {
         click("Riconosci verifiche e compiti")
         click("Continua")
 
+        // Dove Gemini Nano non c'è si consiglia Gemma 4.
+        waitForText("Aggiungi un modello")
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unavailable }
+        settle()
+        assertEquals(DeviceModel.gemma, smart.recommended)
+        check(shows("Consigliato") && !shows("Gemini Nano"))
+        shot("onboarding-model-0-gemma")
+        // Che cosa aggiunge un modello: in fondo, due etichette per riga.
+        rule.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.3f) }
+        shot("onboarding-model-0b-extras")
+        check(listOf("Avvisi ambigui", "Ricerca estesa", "Orario preciso", "Nomi più corti").all { shows(it) })
+        rule.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.8f) }
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.downloadable }
+        settle()
+
         // Si parte dalle regole; Gemini Nano, che è già di Android, è quello consigliato.
-        waitForText("Vuoi aggiungere un modello?")
         assertEquals(EngineKind.rules, smart.effective)
         assertEquals(DeviceModel.nano, smart.recommended)
         check(shows("Consigliato") && shows("Gemma 4") && shows("Servizio con la tua chiave"))
@@ -615,7 +727,7 @@ class SmartUiTest : AppUiHarness() {
         waitForText("BCW ti dà una mano")
         shot("onboarding-smart-wide")
         click("Continua")
-        waitForText("Vuoi aggiungere un modello?")
+        waitForText("Aggiungi un modello")
         click("Gemma 4")
         waitForText("Scarica Gemma 4")
         shot("onboarding-model-wide")

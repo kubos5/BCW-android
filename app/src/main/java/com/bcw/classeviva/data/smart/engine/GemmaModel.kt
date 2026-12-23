@@ -69,8 +69,6 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
     val state: State get() = testState ?: current
 
     val isSupported: Boolean by lazy { isSupported(this.context) }
-    /** Memoria e spazio in abbondanza, non solo quanto basta: allora si può consigliare. */
-    val isComfortable: Boolean by lazy { memory(this.context).totalMem >= 5_300_000_000L && this.context.filesDir.usableSpace >= 8_000_000_000L }
     /** Quanto è già scaricato di un download interrotto. */
     val partialBytes: Long get() = files.part.length()
 
@@ -127,6 +125,11 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
     /** Un solo thread: il modello risponde a una domanda per volta, e non rallenta l'interfaccia. */
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "bcw-gemma").apply { priority = Thread.MIN_PRIORITY + 1 } }
     private var bridge: GemmaBridge? = null
+    /** Contesto e processori con cui è partito: cambiandoli nel menu di debug si riparte. */
+    private var loaded: Pair<Int, Int>? = null
+    /** Il modello è in memoria. */
+    var isLoaded by mutableStateOf(false)
+        private set
     private var idle: Job? = null
     /** La domanda a cui sta rispondendo: annullandone una in coda non si ferma quella di un altro. */
     private var answering: Any? = null
@@ -139,9 +142,12 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
                 worker.execute {
                     if (!answer.isActive) return@execute
                     val result = runCatching {
-                        val gemma = bridge ?: load()
+                        val tuning = SmartDebug.tuning
+                        val settings = tuning[SmartValue.contextSize] to tuning[SmartValue.threads]
+                        if (loaded != settings) unload()
+                        val gemma = bridge ?: load(settings)
                         synchronized(this) { answering = answer }
-                        gemma.generate(prompt, maxTokens).also { files.clearStarts() }
+                        gemma.generate(prompt, maxTokens, tuning[SmartValue.topK], tuning[SmartValue.topP] / 10.0, tuning[SmartValue.temperature] / 10.0).also { files.clearStarts() }
                     }
                     synchronized(this) { answering = null }
                     // Anche gli errori della libreria nativa: BCW va avanti con le regole. Una risposta annullata non è un errore.
@@ -151,28 +157,30 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
                 answer.invokeOnCancellation { synchronized(this) { if (answering === answer) bridge?.cancel() } }
             }
         } finally {
-            // Occupa circa un gigabyte di memoria: dopo un minuto senza domande si libera.
-            idle = scope.launch { delay(60_000); unloadSoon() }
+            // Occupa circa un gigabyte di memoria: dopo un po' senza domande si libera.
+            idle = scope.launch { delay(SmartDebug.tuning[SmartValue.idle] * 1000L); unloadSoon() }
         }
     }
 
-    private fun load(): GemmaBridge {
+    private fun load(settings: Pair<Int, Int>): GemmaBridge {
         val memory = memory(context)
         if (memory.lowMemory || memory.availMem < FREE_MEMORY) throw EngineException("Il telefono ha poca memoria libera: Gemma riproverà più tardi.")
         // Se la libreria nativa si blocca, o Android chiude BCW per la memoria, succederebbe di nuovo a ogni apertura.
         if (files.starts >= 2) throw EngineException("Gemma ha fatto chiudere BCW due volte mentre partiva, e ora è fermo. Per riprovare scegli di nuovo \"Sul telefono\".")
         files.addStart()
-        return GemmaBridge(files.model.path, files.cache.apply { mkdirs() }.path).also { bridge = it }
+        return GemmaBridge(files.model.path, files.cache.apply { mkdirs() }.path, contextTokens = settings.first, threads = settings.second).also { bridge = it; loaded = settings; isLoaded = true }
     }
 
     /** L'utente lo sceglie di nuovo: si riprova anche se l'ultima volta è andata male. */
     fun forgetFailures() = files.clearStarts()
 
-    private fun unloadSoon() = worker.execute(::unload)
+    fun unloadSoon() = worker.execute(::unload)
 
     private fun unload() {
         runCatching { bridge?.close() }
         bridge = null
+        loaded = null
+        isLoaded = false
     }
 
     companion object {

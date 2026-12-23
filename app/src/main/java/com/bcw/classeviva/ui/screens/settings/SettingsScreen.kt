@@ -103,12 +103,12 @@ const val VERSION = BuildConfig.VERSION_NAME
 enum class SettingsPane(val title: String, val icon: String) {
     general("Generale", "gear"),
     appearance("Aspetto", "palette"),
+    /** Dalla 4.2: ciò che BCW ricava dai testi del registro, con regole o con un modello. */
+    smart("Funzioni intelligenti", "sparkles"),
     grades("Voti", "graduationCap"),
     dashboard("Dashboard", "dashboard"),
     timetable("Orario", "timetable"),
     notifications("Notifiche", "bellActive"),
-    /** Dalla 4.2: ciò che BCW ricava dai testi del registro, con regole o con un modello. */
-    smart("Funzioni intelligenti", "sparkles"),
     accounts("Account", "users"),
     /** Menu di debug: solo nella build GitHub e se l'utente lo mostra (`DebugOverrides.menuVisible`, di serie spento). */
     debug("Debug", "tune"),
@@ -141,9 +141,8 @@ fun SettingsScreen() {
             Box(Modifier.fillMaxWidth().animateItem(fadeInSpec = fadeIn, placementSpec = placement, fadeOutSpec = fadeOut)) { PlusBanner() }
         }
         val groups = listOfNotNull(
-            listOf(SettingsPane.general, SettingsPane.appearance),
+            listOf(SettingsPane.general, SettingsPane.appearance, SettingsPane.smart),
             listOf(SettingsPane.grades, SettingsPane.dashboard, SettingsPane.timetable, SettingsPane.notifications),
-            listOf(SettingsPane.smart),
             listOf(SettingsPane.accounts),
             // Il menu di debug in fondo, solo se l'utente lo mostra (richiesta dell'utente, iOS 4.1).
             if (DebugOverrides.menuVisible) listOf(SettingsPane.debug) else null,

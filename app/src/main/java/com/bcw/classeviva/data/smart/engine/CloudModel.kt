@@ -81,7 +81,9 @@ class CloudModel(private val settings: CloudSettings) : TextGenerator {
             put("model", JsonPrimitive(model))
             put("messages", JsonArray(listOf(JsonObject(mapOf("role" to JsonPrimitive("user"), "content" to JsonPrimitive(prompt))))))
             if (!plain) {
-                put("temperature", JsonPrimitive(0))
+                val tuning = SmartDebug.tuning
+                put("temperature", tuning[SmartValue.temperature].let { if (it == 0) JsonPrimitive(0) else JsonPrimitive(it / 10.0) })
+                if (tuning[SmartValue.topP] != SmartValue.topP.default) put("top_p", JsonPrimitive(tuning[SmartValue.topP] / 10.0))
                 put("max_tokens", JsonPrimitive(maxTokens))
             }
         }

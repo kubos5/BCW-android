@@ -323,7 +323,7 @@ class PlayStoreUiTest : AppUiHarness() {
         shot("play-onboarding-smart-locked")
         // Senza BCW+ si va avanti direttamente all'accesso.
         click("Continua senza")
-        check(!shows("Vuoi aggiungere un modello?")) { "Il modello si propone senza BCW+" }
+        check(!shows("Aggiungi un modello")) { "Il modello si propone senza BCW+" }
         check(shows("Prova la demo"))
         clickDescription("Indietro")
         waitForText("BCW ti dà una mano")
@@ -335,7 +335,7 @@ class PlayStoreUiTest : AppUiHarness() {
         settle()
         shot("play-onboarding-smart-unlocked")
         click("Continua")
-        waitForText("Vuoi aggiungere un modello?")
+        waitForText("Aggiungi un modello")
         shot("play-onboarding-model")
         click("Continua")
         check(shows("Prova la demo"))

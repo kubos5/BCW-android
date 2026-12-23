@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bcw.classeviva.data.smart.engine.SmartDebug
 import kotlinx.coroutines.delay
 
 /**
@@ -56,6 +57,7 @@ object DebugOverrides {
         if (demoParentState) DemoTransport.parentDemo = true
         nowMinute = null
         network = Network.normal
+        SmartDebug.init(prefs)
     }
 
     private var menuVisibleState by mutableStateOf(false)
@@ -135,7 +137,7 @@ object DebugOverrides {
 
     /** Qualche prova è attiva (per l'avviso in cima al menu). */
     val isActive: Boolean
-        get() = plus != PlusState.automatic || widgetNowLesson || nowMinute != null || network != Network.normal || demoParent
+        get() = plus != PlusState.automatic || widgetNowLesson || nowMinute != null || network != Network.normal || demoParent || !SmartDebug.tuning.isDefault
 
     /** Toglie tutte le prove (la demo da genitore torna studente alla prossima apertura della demo). */
     fun reset() {
@@ -144,6 +146,7 @@ object DebugOverrides {
         if (demoParent) demoParent = false
         nowMinute = null
         network = Network.normal
+        SmartDebug.reset()
     }
 
     /** Prima di ogni richiesta a Classeviva (trasporto vero e demo): attesa o errore di rete. */

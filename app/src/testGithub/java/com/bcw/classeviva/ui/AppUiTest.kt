@@ -114,7 +114,7 @@ class AppUiTest : AppUiHarness() {
         waitForText("BCW ti dà una mano")
         shot("onboarding-06f-smart")
         click("Continua")
-        waitForText("Vuoi aggiungere un modello?")
+        waitForText("Aggiungi un modello")
         shot("onboarding-06g-model")
         click("Continua")
         shot("onboarding-07-classeviva")

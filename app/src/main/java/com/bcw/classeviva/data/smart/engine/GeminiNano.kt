@@ -167,8 +167,8 @@ class GeminiNano internal constructor(private val context: Context, private val 
     override suspend fun generate(prompt: String, maxTokens: Int): String = mutex.withLock {
         try {
             val request = generateContentRequest(TextPart(prompt)) {
-                temperature = 0f
-                topK = 1
+                temperature = (SmartDebug.tuning[SmartValue.temperature] / 10f).coerceAtMost(1f)
+                topK = SmartDebug.tuning[SmartValue.topK]
                 maxOutputTokens = maxTokens.coerceAtMost(256)
             }
             client().generateContent(request).candidates.firstOrNull()?.text.orEmpty()

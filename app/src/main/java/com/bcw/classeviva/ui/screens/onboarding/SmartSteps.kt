@@ -3,8 +3,7 @@ package com.bcw.classeviva.ui.screens.onboarding
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -84,7 +83,10 @@ internal fun SmartPage(onNext: () -> Unit) {
             }
         },
     ) {
-        SmartReadingPreview(events = !unlocked || p.smartEvents, summary = !unlocked || p.smartSummary)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmartReadingPreview(events = !unlocked || p.smartEvents, summary = !unlocked || p.smartSummary)
+            Text("Dati di esempio, non veri.", style = Theme.type.style(12, tracking = 0.3), color = Theme.scheme.onSurfaceVariant)
+        }
         ListGroup {
             for (f in SMART_FEATURES) item(f.key) {
                 if (unlocked) ToggleRow(f.title, p.bool(f.key), { p.set(f.key, it); model.remindersChanged(); model.smart.refresh() }, icon = f.icon, subtitle = f.detail)
@@ -96,13 +98,15 @@ internal fun SmartPage(onNext: () -> Unit) {
 
 // MARK: - Modello
 
+/** Dove un modello aggiunge qualcosa alle regole. */
+private val MODEL_EXTRAS = listOf("Avvisi ambigui" to "test", "Ricerca estesa" to "search", "Orario preciso" to "timetable", "Nomi più corti" to "library")
+
 private enum class ModelChoice { rules, nano, gemma, cloud }
 
 /**
  * Chi legge il registro: solo le regole, un modello sul telefono o un servizio con la propria chiave. Un modello da
  * scaricare si scarica da qui e intanto si va avanti; l'esempio sotto mostra che cosa cambia.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ModelPage(onNext: () -> Unit) {
     val smart = LocalModel.current.smart
@@ -128,7 +132,7 @@ internal fun ModelPage(onNext: () -> Unit) {
         }
     }
     StepPage(
-        "Vuoi aggiungere un modello?",
+        "Aggiungi un modello",
         "Tutto quello che hai visto lo fanno già le regole di BCW. Un modello AI capisce anche gli avvisi scritti in modo strano.",
         actions = {
             if (install is Install.Missing) {
@@ -166,13 +170,11 @@ internal fun ModelPage(onNext: () -> Unit) {
             Collapsible(install != null) { last?.let { InstallStatus(it) } }
         }
         ModelReadingPreview(withModel = chosen != ModelChoice.rules)
-        FlowRow(
-            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatusChip("Avvisi poco chiari", "test")
-            StatusChip("Ricerca per significato", "search")
-            StatusChip("Supplenze nell'orario", "timetable")
-            StatusChip("Materie dal nome corto", "library")
+        // Due per riga, larghe uguali: etichette corte, che ci stiano anche sui telefoni stretti.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in MODEL_EXTRAS.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((label, icon) in row) StatusChip(label, icon, modifier = Modifier.weight(1f))
+            }
         }
     }
     if (asksCloud) CloudSetup(edits = !smart.cloud.isComplete) { asksCloud = false }
