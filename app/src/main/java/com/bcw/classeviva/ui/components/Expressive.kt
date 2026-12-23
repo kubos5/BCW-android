@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.Grade
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.GradeFormat
@@ -331,6 +332,12 @@ fun StatusBanner(message: String, icon: String = "wifiOff", modifier: Modifier =
         Icon(icon, size = 20.dp, tint = Theme.scheme.onSurfaceVariant)
         Text(message, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
     }
+}
+
+/** L'avviso in cima a Dashboard e Voti sull'ultimo aggiornamento, se qualcosa non è andato. */
+@Composable
+fun RefreshBanner(model: AppModel) {
+    StatusBanner(model.refreshMessage ?: return, if (model.isOffline) "wifiOff" else "alertTriangle")
 }
 
 @Composable
