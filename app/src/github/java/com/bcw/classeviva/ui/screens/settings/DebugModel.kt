@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.DebugOverrides
+import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.smart.NoticeReader
 import com.bcw.classeviva.data.smart.TestTopic
@@ -69,6 +70,7 @@ import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -126,12 +128,13 @@ private fun engineName(id: String?, smart: SmartAssistant): String = when {
 
 @Composable
 private fun ModelPage() {
+    val asker = rememberAsker()
     PageScaffold(title = "Modello", modifier = Modifier.imePadding(), gap = 24.dp) {
         block("engine") { EngineState() }
         block("tasks") { TaskList() }
         block("values") { Values(SmartValue.entries.filter { it.tasks.isEmpty() }, "Parametri", "Con temperatura 0 e Top-K 1 la stessa domanda ha sempre la stessa risposta: è ciò che serve a BCW. Cambiando contesto o processori Gemma riparte.") }
         block("actions") { Actions() }
-        block("free") { FreeQuestion() }
+        block("free") { FreeQuestion(asker) }
     }
 }
 
@@ -251,14 +254,14 @@ private fun Actions() {
 
 private class Answer(val text: String?, val error: String?, val millis: Long, val understood: List<Pair<String, String>>)
 
-/** Fa una domanda e tiene la risposta finché si resta nella pagina. */
-@Composable
-private fun rememberAsk(): Triple<Boolean, Answer?, (task: SmartTask?, prompt: String, maxTokens: Int, read: (String) -> List<Pair<String, String>>) -> Unit> {
-    val smart = LocalModel.current.smart
-    val scope = rememberCoroutineScope()
-    var working by remember { mutableStateOf(false) }
-    var answer by remember { mutableStateOf<Answer?>(null) }
-    return Triple(working, answer) { task, prompt, maxTokens, read ->
+/** Fa una domanda e tiene la risposta. Sta nella pagina, non nella card: scorrendo via la card la risposta resta. */
+private class Asker(private val smart: SmartAssistant, private val scope: CoroutineScope) {
+    var working by mutableStateOf(false)
+        private set
+    var answer by mutableStateOf<Answer?>(null)
+        private set
+
+    fun ask(task: SmartTask?, prompt: String, maxTokens: Int, read: (String) -> List<Pair<String, String>>) {
         working = true
         scope.launch {
             val start = System.nanoTime()
@@ -273,6 +276,13 @@ private fun rememberAsk(): Triple<Boolean, Answer?, (task: SmartTask?, prompt: S
             }
         }
     }
+}
+
+@Composable
+private fun rememberAsker(): Asker {
+    val smart = LocalModel.current.smart
+    val scope = rememberCoroutineScope()
+    return remember { Asker(smart, scope) }
 }
 
 private fun seconds(millis: Long) = String.format(Locale.ITALIAN, "%.1f s", millis / 1000.0)
@@ -306,18 +316,17 @@ private fun AnswerView(answer: Answer) {
 }
 
 @Composable
-private fun FreeQuestion() {
+private fun FreeQuestion(asker: Asker) {
     var text by rememberSaveable { mutableStateOf("") }
-    val (working, answer, ask) = rememberAsk()
     ListGroup(header = "Domanda libera", footer = "Va al modello così com'è, senza i tuoi dati. La risposta si ferma a 256 token.") {
         item("question") {
             SegCell {
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Domanda") }, minLines = 2)
                 Gap(8.dp)
-                Button(onClick = { ask(null, text.trim(), 256) { emptyList() } }, enabled = !working && text.isNotBlank()) { Text(if (working) "Aspetto la risposta…" else "Chiedi") }
+                Button(onClick = { asker.ask(null, text.trim(), 256) { emptyList() } }, enabled = !asker.working && text.isNotBlank()) { Text(if (asker.working) "Aspetto la risposta…" else "Chiedi") }
             }
         }
-        if (answer != null) item("answer") { SegCell { AnswerView(answer) } }
+        asker.answer?.let { answer -> item("answer") { SegCell { AnswerView(answer) } } }
     }
 }
 
@@ -339,6 +348,8 @@ private val SLOTS = mapOf(
 
 @Composable
 private fun TaskPage(task: SmartTask) {
+    val asker = rememberAsker()
+    val lessons = if (task == SmartTask.timetable) rememberTaught() else null
     PageScaffold(title = task.title, modifier = Modifier.imePadding(), gap = 24.dp) {
         block("on") {
             val tuning = SmartDebug.tuning
@@ -355,7 +366,7 @@ private fun TaskPage(task: SmartTask) {
                 item("tokens") { NumberRow("Risposta al massimo", SmartDebug.tuning.maxTokens(task), task.maxTokens, 20..1000, 20, "In token", Int::toString) { SmartDebug.setTokens(task, it) } }
             }
         }
-        block("trial") { if (task == SmartTask.timetable) TimetableTrial() else TextTrial(task) }
+        block("trial") { if (lessons != null) TimetableTrial(lessons, asker) else TextTrial(task, asker) }
     }
 }
 
@@ -455,12 +466,11 @@ private fun trialOf(task: SmartTask): Trial = when (task) {
 }
 
 @Composable
-private fun TextTrial(task: SmartTask) {
+private fun TextTrial(task: SmartTask, asker: Asker) {
     val model = LocalModel.current
     val ui = LocalUi.current
     val trial = remember(task) { trialOf(task) }
     var text by rememberSaveable(task) { mutableStateOf(trial.example) }
-    val (working, answer, ask) = rememberAsk()
     val lines = text.lines().map(String::trim).filter(String::isNotEmpty)
     val prompt = if (lines.isEmpty()) "" else trial.prompt(lines)
     ListGroup(header = "Prova", footer = "Usa il motore al lavoro e ciò che hai cambiato qui sopra, senza toccare i dati di BCW.") {
@@ -469,7 +479,7 @@ private fun TextTrial(task: SmartTask) {
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text(trial.label) })
                 Gap(8.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { ask(task, prompt, SmartDebug.tuning.maxTokens(task)) { trial.read(it, lines) } }, enabled = !working && lines.isNotEmpty()) { Text(if (working) "Aspetto…" else "Chiedi") }
+                    Button(onClick = { asker.ask(task, prompt, SmartDebug.tuning.maxTokens(task)) { trial.read(it, lines) } }, enabled = !asker.working && lines.isNotEmpty()) { Text(if (asker.working) "Aspetto…" else "Chiedi") }
                     trial.register?.let { register ->
                         TextButton(onClick = {
                             // Un testo su più righe sarebbe più di un avviso.
@@ -481,7 +491,7 @@ private fun TextTrial(task: SmartTask) {
             }
         }
         item("prompt") { FullPrompt(prompt) }
-        if (answer != null) item("answer") { SegCell { AnswerView(answer) } }
+        asker.answer?.let { answer -> item("answer") { SegCell { AnswerView(answer) } } }
     }
 }
 
@@ -504,19 +514,29 @@ private fun FullPrompt(prompt: String) {
     }
 }
 
+/** Le lezioni già scaricate e, appena pronto, ciò che il modello ne vede. */
+private class Taught(val lessons: List<Lesson>, val evidence: TimetableEvidence?)
+
+@Composable
+private fun rememberTaught(): Taught {
+    val model = LocalModel.current
+    val byDay = model.lessonsByDay
+    val lessons = remember(byDay) { byDay.values.flatten() }
+    val evidence by produceState<TimetableEvidence?>(null, lessons) {
+        value = if (lessons.isEmpty()) null else withContext(Dispatchers.Default) { TimetableEvidence(EffectiveSubjects.resolve(lessons, model.subjects)) }
+    }
+    return Taught(lessons, evidence)
+}
+
 /** L'orario di un giorno, dalle lezioni già scaricate. */
 @Composable
-private fun TimetableTrial() {
+private fun TimetableTrial(taught: Taught, asker: Asker) {
     val model = LocalModel.current
     val scope = rememberCoroutineScope()
     var weekday by rememberSaveable { mutableIntStateOf(1) }
     var loading by remember { mutableStateOf(false) }
-    val lessons = model.lessonsByDay.values.flatten()
-    val evidence by produceState<TimetableEvidence?>(null, lessons) {
-        value = if (lessons.isEmpty()) null else withContext(Dispatchers.Default) { TimetableEvidence(EffectiveSubjects.resolve(lessons, model.subjects)) }
-    }
-    val (working, answer, ask) = rememberAsk()
-    val days = evidence?.weekdays.orEmpty()
+    val lessons = taught.lessons
+    val days = taught.evidence?.weekdays.orEmpty()
     ListGroup(header = "Prova", footer = "Con le lezioni già scaricate; il generatore dell'orario ne scarica molte di più. Le ore che mancano, o poco credibili, le decidono le regole.") {
         item("lessons") {
             ButtonRow(if (loading) "Scarico le lezioni…" else "Scarica le ultime 8 settimane", "download", {
@@ -524,21 +544,21 @@ private fun TimetableTrial() {
                 scope.launch { try { model.ensureLessons(Dates.today().minusWeeks(8), Dates.today()) } finally { loading = false } }
             }, enabled = !loading, subtitle = "${lessons.size} lezioni pronte")
         }
-        val current = evidence
+        val current = taught.evidence
         if (current == null || days.isEmpty()) return@ListGroup
         val day = weekday.takeIf { it in days } ?: days.first()
         val prompt = current.prompt(day)
         item("day") { ListRow("Giorno", leading = { FormIcon("calendarDay") }, trailing = { SelectButton(days.map { it to Weekday.name(it) }, day, { weekday = it }) }) }
         item("ask") {
-            ButtonRow(if (working) "Aspetto la risposta…" else "Chiedi", "send", {
+            ButtonRow(if (asker.working) "Aspetto la risposta…" else "Chiedi", "send", {
                 val names = lessons.associate { lessonKey(it) to it.subjectName }
-                ask(SmartTask.timetable, prompt, SmartDebug.tuning.maxTokens(SmartTask.timetable)) { text ->
+                asker.ask(SmartTask.timetable, prompt, SmartDebug.tuning.maxTokens(SmartTask.timetable)) { text ->
                     current.choices(day, text).entries.sortedBy { it.key.second }.map { (slot, keys) -> "${slot.second}ª ora" to keys.joinToString(" e ") { names[it] ?: it }.ifEmpty { "Nessuna lezione" } }
                 }
-            }, enabled = !working)
+            }, enabled = !asker.working)
         }
         item("prompt") { FullPrompt(prompt) }
-        if (answer != null) item("answer") { SegCell { AnswerView(answer) } }
+        asker.answer?.let { answer -> item("answer") { SegCell { AnswerView(answer) } } }
     }
 }
 
