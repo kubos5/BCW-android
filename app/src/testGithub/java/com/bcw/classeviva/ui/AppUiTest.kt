@@ -1090,6 +1090,79 @@ class AppUiTest : AppUiHarness() {
     }
 
     /**
+     * Scorrendo in fretta da un giorno all'altro il contenuto arriva fino ai bordi dello schermo: la pagina che esce, e
+     * quella nuova trascinata prima che il cambio di giorno sia finito. Prima era tagliato al margine della pagina.
+     */
+    @Test
+    fun swipeEdges() {
+        startDemo()
+        rule.onNode(hasText("Orario") and hasClickAction()).performClick()
+        settle()
+        openFabMenu()
+        click("Genera dalle lezioni")
+        createDraft()
+        click("Applica")
+        waitFor("l'orario generato") { model.timetable.timetable.entries.any { !it.isBreak } }
+        waitFor("il calendario") { model.calendarStatus(java.time.LocalDate.now()) != null }
+        // Un giorno passato, il più recente, con scuola anche il giorno prima e quello dopo.
+        fun school(day: java.time.LocalDate) = day.dayOfWeek.value <= 5 && model.calendarStatus(day)?.isHoliday != true
+        val middle = (3L..330L).map { java.time.LocalDate.now().minusDays(it) }.first { day -> (-1L..1L).all { school(day.plusDays(it)) } }
+        // Le lezioni dei giorni passati si caricano quando li si apre.
+        for (i in -1L..1L) {
+            rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://dashboard?giorno=${middle.plusDays(i)}")) }
+            waitFor("le lezioni del giorno") { !model.lessonsByDay[middle.plusDays(i)].isNullOrEmpty() }
+        }
+        for ((tab, link) in listOf("Orario" to "orario", "Dashboard" to "dashboard")) for (dir in listOf(-1, 1)) {
+            rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://$link?giorno=${middle.plusDays(dir.toLong())}")) }
+            settle(100)
+            settle(2000)
+            val list = rule.onAllNodes(hasScrollToIndexAction()).onFirst()
+            val area = list.fetchSemanticsNode().boundsInRoot
+            val band = with(rule.density) { 12.dp.toPx() }.toInt()
+            /** Quanto contenuto c'è nella striscia al bordo dello schermo verso cui si scorre, normalmente vuota. */
+            fun atEdge(name: String): Int {
+                val b = capture()
+                save(b, "swipe-edge-$tab-${if (dir < 0) "sinistra" else "destra"}-$name")
+                val from = if (dir < 0) 0 else b.width - band
+                val empty = b.getPixel(if (dir < 0) 1 else b.width - 2, area.top.toInt() + 2)
+                return (area.top.toInt() until b.height step 4).sumOf { y -> (from until from + band step 4).count { x -> b.getPixel(x, y) != empty } }
+            }
+            check(atEdge("0-fermo") == 0) { "$tab: il margine non è vuoto da fermo" }
+            fun drag() = list.performTouchInput {
+                down(center)
+                repeat(4) { moveBy(Offset(dir * 100f, 0f)) }
+            }
+            rule.mainClock.autoAdvance = false
+            drag()
+            rule.mainClock.advanceTimeByFrame()
+            val slow = atEdge("1-dito")
+            check(slow > 100) { "$tab: trascinando da fermi il contenuto non arriva al bordo ($slow)" }
+            list.performTouchInput { up() }
+            repeat(3) { rule.mainClock.advanceTimeByFrame() }
+            val leaving = atEdge("2-esce")
+            repeat(12) { rule.mainClock.advanceTimeByFrame() }
+            drag()
+            rule.mainClock.advanceTimeByFrame()
+            val again = atEdge("3-di-nuovo")
+            list.performTouchInput { cancel() }
+            settle(100)
+            settle(2000)
+            // Dopo un trascinamento annullato, cambiando giorno senza dito la pagina esce dal suo posto e non da dove era il dito.
+            val title = rule.onAllNodesWithText(Fmt.weekdayLong(middle)).onFirst()
+            val rest = title.fetchSemanticsNode().positionInRoot.x
+            rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://$link?giorno=${middle.plusDays(dir.toLong())}")) }
+            rule.waitForIdle()
+            repeat(3) { rule.mainClock.advanceTimeByFrame() }
+            val start = title.fetchSemanticsNode().positionInRoot.x
+            check(kotlin.math.abs(start - rest) < 60f) { "$tab: la pagina esce da $start invece che da $rest" }
+            settle(1500)
+            println("bordi $tab $dir: $slow, $leaving, $again; titolo $rest, $start")
+            check(leaving > slow / 2) { "$tab: il giorno che esce è tagliato al margine ($leaving su $slow)" }
+            check(again > slow / 2) { "$tab: il giorno nuovo è tagliato al margine ($again su $slow)" }
+        }
+    }
+
+    /**
      * Giro dell'interfaccia in cerca di tremolii. Per ogni passaggio registra i fotogrammi e cerca quelli
      * "lampo": diversi sia dal precedente sia dal successivo mentre questi due si somigliano (un contenuto
      * che sparisce, salta o cambia colore per uno o due fotogrammi e poi torna). Stampa le differenze tra

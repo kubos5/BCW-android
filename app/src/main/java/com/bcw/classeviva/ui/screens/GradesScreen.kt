@@ -1,6 +1,5 @@
 package com.bcw.classeviva.ui.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +86,7 @@ import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalNavigator
 import com.bcw.classeviva.ui.shell.PageScaffold
+import com.bcw.classeviva.ui.shell.AxisContent
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.shell.block
 import com.bcw.classeviva.ui.shell.rememberInSession
@@ -158,7 +158,7 @@ fun GradesScreen() {
                     }
                     if (subject != null) BCWFilterChip("Rimuovi filtro", false, { subject = null }, icon = "x")
                 }
-                AnimatedContent(section, transitionSpec = { Transitions.sharedAxisX(tabDir, reduced) }, label = "gradesTab") { s ->
+                AxisContent(section, "gradesTab", transform = { Transitions.sharedAxisX(tabDir, reduced) }) { s ->
                     if (s == "recent") RecentList(book, period, subject, expanded) { expanded = it }
                     else SubjectList(book, period, subject) { nav.push(Page.Subject(it)) }
                 }

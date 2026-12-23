@@ -1,6 +1,5 @@
 package com.bcw.classeviva.ui.components
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -46,6 +45,7 @@ import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.ui.icons.Icon
+import com.bcw.classeviva.ui.shell.AxisContent
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.theme.Theme
 import java.time.LocalDate
@@ -168,9 +168,9 @@ fun CalendarBar(
         // Il gesto usa sempre l'ultimo `onShift`, che calcola dal giorno scelto in quel momento.
         val shift by rememberUpdatedState(onShift)
         val reduced = Theme.reducedMotion
-        AnimatedContent(
-            targetState = pageKey,
-            transitionSpec = { Transitions.dayChange(if (!animated) 0 else if (targetState > initialState) 1 else -1, reduced) },
+        AxisContent(
+            pageKey, "calendarPage",
+            transform = { Transitions.dayChange(if (!animated) 0 else if (targetState > initialState) 1 else -1, reduced) },
             modifier = Modifier.fillMaxWidth().pointerInput(month) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragged = 0f },
@@ -183,7 +183,6 @@ fun CalendarBar(
                     },
                 ) { _, amount -> dragged += amount }
             },
-            label = "calendarPage",
         ) { key ->
             if (month) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

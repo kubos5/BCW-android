@@ -1,6 +1,12 @@
 package com.bcw.classeviva.ui.shell
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -8,7 +14,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import com.bcw.classeviva.ui.theme.Theme
 import androidx.compose.animation.ExitTransition
@@ -74,10 +83,7 @@ object Transitions {
     /** Asse condiviso X: giorni, schede dei Voti, passaggi dell'introduzione. `dir` = +1 avanti, -1 indietro. */
     fun sharedAxisX(dir: Int, reduced: Boolean = false): ContentTransform {
         if (reduced) return fadeIn(tween(150)) togetherWith fadeOut(tween(100))
-        val d = if (dir < 0) -1 else 1
-        val slide = spring<IntOffset>(dampingRatio = 0.9f, stiffness = 700f)
-        return (slideInHorizontally(slide) { (it * 0.18f * d).toInt() } + fadeIn(tween(210, delayMillis = 60, easing = LinearOutSlowInEasing))) togetherWith
-            (slideOutHorizontally(slide) { (-it * 0.18f * d).toInt() } + fadeOut(tween(90, easing = FastOutSlowInEasing)))
+        return (axisSlideIn(dir) + fadeIn(pageFade(entering = true))) togetherWith (axisSlideOut(dir) + fadeOut(pageFade(entering = false)))
     }
 
     /**
@@ -87,6 +93,21 @@ object Transitions {
      */
     fun dayChange(dir: Int, reduced: Boolean = false): ContentTransform =
         if (dir == 0) EnterTransition.None togetherWith ExitTransition.None else sharedAxisX(dir, reduced)
+
+    /** Come [dayChange], ma solo lo scorrimento: la dissolvenza la fa la pagina con [pageFade] (vedi [AxisContent]). */
+    fun daySlide(dir: Int, reduced: Boolean = false): ContentTransform =
+        if (dir == 0 || reduced) EnterTransition.None togetherWith ExitTransition.None else axisSlideIn(dir) togetherWith axisSlideOut(dir)
+
+    /** La dissolvenza dell'asse condiviso per chi la disegna da sé: chi esce svanisce subito, chi entra compare dopo. */
+    fun pageFade(entering: Boolean, reduced: Boolean = false): FiniteAnimationSpec<Float> = when {
+        reduced -> tween(if (entering) 150 else 100)
+        entering -> tween(210, delayMillis = 60, easing = LinearOutSlowInEasing)
+        else -> tween(90, easing = FastOutSlowInEasing)
+    }
+
+    private fun axisSlideIn(dir: Int) = slideInHorizontally(axisSpring) { (it * 0.18f * (if (dir < 0) -1 else 1)).toInt() }
+    private fun axisSlideOut(dir: Int) = slideOutHorizontally(axisSpring) { (-it * 0.18f * (if (dir < 0) -1 else 1)).toInt() }
+    private val axisSpring = spring<IntOffset>(dampingRatio = 0.9f, stiffness = 700f)
 
     /** Asse condiviso Y (es. passaggi dell'introduzione). */
     fun sharedAxisY(dir: Int, reduced: Boolean = false): ContentTransform {
@@ -103,6 +124,31 @@ object Transitions {
         return (fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) + scaleIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing), initialScale = 0.94f)) togetherWith
             fadeOut(tween(90, easing = FastOutSlowInEasing))
     }
+}
+
+/**
+ * Contenuto di una pagina che cambia di lato con l'asse condiviso (giorni, settimane, schede dei Voti): mentre scorre arriva
+ * fino ai bordi dello schermo. `AnimatedContent` da solo lo taglia alla sua larghezza, cioè al margine della pagina, finché
+ * l'animazione non è finita (visto dall'utente scorrendo in fretta tra i giorni). In altezza invece va tagliato, perché
+ * l'altezza si anima e sotto può esserci altro.
+ *
+ * Un contenuto che si sposta anche dentro la sua pagina (il dito nel cambio di giorno) non deve usare `fadeIn` e `fadeOut`:
+ * mentre è semitrasparente un livello è tagliato alla sua misura, quindi la trasparenza va data al contenuto già spostato
+ * (`daySlide`, `pageFade`, `SwipedDay`).
+ */
+@Composable
+fun <S> AxisContent(
+    target: S, label: String, modifier: Modifier = Modifier, transform: AnimatedContentTransitionScope<S>.() -> ContentTransform, content: @Composable AnimatedContentScope.(S) -> Unit,
+) {
+    val change = updateTransition(target, label)
+    change.AnimatedContent(
+        modifier.drawWithContent {
+            if (change.currentState == change.targetState) drawContent()
+            else clipRect(left = -size.width * 2, right = size.width * 3) { this@drawWithContent.drawContent() }
+        },
+        transitionSpec = { transform() using SizeTransform(clip = false) },
+        content = content,
+    )
 }
 
 /**

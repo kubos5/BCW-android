@@ -7,7 +7,6 @@ import com.bcw.classeviva.data.OpenedLink
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateDpAsState
@@ -112,7 +111,7 @@ import com.bcw.classeviva.ui.components.mix
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.screens.daySwipe
-import com.bcw.classeviva.ui.screens.daySwipeOffset
+import com.bcw.classeviva.ui.screens.SwipedDay
 import com.bcw.classeviva.ui.screens.rememberDaySwipeState
 import com.bcw.classeviva.ui.screens.rememberDaySelection
 import com.bcw.classeviva.ui.shell.HidesNavigationBar
@@ -371,18 +370,16 @@ fun TimetableScreen() {
                 // La dimensione passa subito a quella della nuova vista: la giornata a ore può scorrere alla prima lezione.
                 AnimatedContent(mode, transitionSpec = { Transitions.fadeThrough(reduced) using SizeTransform(clip = false) { _, _ -> snap() } }, label = "ttMode") { shown ->
                     if (shown == TimetableMode.list) {
-                        AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "ttDay") { d ->
-                            Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) {
-                                DayList(
-                                    store.dayContent(d, model.events(d), splitAtBreaks = true), now,
-                                    jump = if (d != defaultDay) DayJump(jumpTitle(defaultDay)) { select(defaultDay) } else null,
-                                    onOpen = { entry -> sheet = TimetableSheet.Detail(entry.id, d) },
-                                    onEdit = { sheet = TimetableSheet.Editor(it) },
-                                    onSeries = { sheet = TimetableSheet.Series(it) },
-                                    onNew = { sheet = TimetableSheet.Editor(weekday = Weekday.of(d)) },
-                                    onGenerate = { sheet = TimetableSheet.Generator },
-                                )
-                            }
+                        SwipedDay(day, selection.dir, swipe, "ttDay") { d ->
+                            DayList(
+                                store.dayContent(d, model.events(d), splitAtBreaks = true), now,
+                                jump = if (d != defaultDay) DayJump(jumpTitle(defaultDay)) { select(defaultDay) } else null,
+                                onOpen = { entry -> sheet = TimetableSheet.Detail(entry.id, d) },
+                                onEdit = { sheet = TimetableSheet.Editor(it) },
+                                onSeries = { sheet = TimetableSheet.Series(it) },
+                                onNew = { sheet = TimetableSheet.Editor(weekday = Weekday.of(d)) },
+                                onGenerate = { sheet = TimetableSheet.Generator },
+                            )
                         }
                     } else {
                         val timeline = @Composable { shownDays: List<LocalDate> ->
@@ -395,9 +392,7 @@ fun TimetableScreen() {
                             )
                         }
                         if (editing || weekColumns) timeline(days)
-                        else AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "ttGrid") { d ->
-                            Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) { timeline(listOf(d)) }
-                        }
+                        else SwipedDay(day, selection.dir, swipe, "ttGrid") { d -> timeline(listOf(d)) }
                     }
                 }
             }

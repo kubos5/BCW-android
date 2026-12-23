@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -43,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.smart.daySummary
@@ -80,11 +82,15 @@ import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalNavigator
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.PageScaffold
+import com.bcw.classeviva.ui.shell.AxisContent
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.shell.block
 import com.bcw.classeviva.ui.theme.Theme
+import kotlin.math.roundToInt
 import java.time.LocalDate
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -144,6 +150,8 @@ class DaySwipeState {
     var release by mutableFloatStateOf(0f)
         internal set
     internal var settle: Job? = null
+    /** Dimentica [release] a cambio finito: un nuovo trascinamento non lo ferma, altrimenti il cambio dopo partirebbe da lì. */
+    internal var forget: Job? = null
 }
 
 @Composable
@@ -175,7 +183,8 @@ fun Modifier.daySwipe(state: DaySwipeState, onSwipe: (Int) -> Unit): Modifier {
                     state.release = state.offset
                     state.offset = 0f
                     current(if (total < 0) 1 else -1)
-                    state.settle = scope.launch {
+                    state.forget?.cancel()
+                    state.forget = scope.launch {
                         delay(600)
                         state.release = 0f
                     }
@@ -196,11 +205,22 @@ fun Modifier.daySwipe(state: DaySwipeState, onSwipe: (Int) -> Unit): Modifier {
 }
 
 /**
- * Lo spostamento del giorno dentro l'animazione del cambio: quello in vista segue il dito, quello
- * che esce resta dove il dito l'ha lasciato mentre scivola via.
+ * Il giorno scelto con l'animazione del cambio (`dir` come in `Transitions.dayChange`): quello in vista segue il dito, quello
+ * che esce resta dove il dito l'ha lasciato mentre scivola via. La dissolvenza sta dentro allo spostamento, così il contenuto
+ * arriva ai bordi dello schermo anche mentre svanisce (vedi `AxisContent`).
  */
-fun Modifier.daySwipeOffset(state: DaySwipeState, exiting: Boolean): Modifier =
-    graphicsLayer { translationX = if (exiting) state.release else state.offset }
+@Composable
+fun SwipedDay(day: LocalDate, dir: Int, swipe: DaySwipeState, label: String, content: @Composable (LocalDate) -> Unit) {
+    val reduced = Theme.reducedMotion
+    AxisContent(day, label, transform = { Transitions.daySlide(dir, reduced) }) { shown ->
+        val exiting = transition.targetState == EnterExitState.PostExit
+        val alpha = transition.animateFloat({ if (dir == 0) snap() else Transitions.pageFade(targetState == EnterExitState.Visible, reduced) }, label = "$label-alpha") {
+            // Senza transizione il giorno nuovo c'è già al primo fotogramma.
+            if (it == EnterExitState.Visible || (it == EnterExitState.PreEnter && dir == 0)) 1f else 0f
+        }
+        Box(Modifier.offset { IntOffset((if (exiting) swipe.release else swipe.offset).roundToInt(), 0) }.graphicsLayer { this.alpha = alpha.value }) { content(shown) }
+    }
+}
 
 /**
  * Dashboard: compiti, verifiche ed eventi del giorno scelto (di default domani), con la settimana o
@@ -270,7 +290,6 @@ private fun DashboardContent() {
     }
 
     val day = selection.day
-    val reduced = Theme.reducedMotion
     PageScaffold(
         title = "Dashboard",
         topBar = { scrolled ->
@@ -313,11 +332,9 @@ private fun DashboardContent() {
     ) {
         model.lastError?.let { error -> block("banner") { StatusBanner(error, if (model.isOffline) "wifiOff" else "alertTriangle") } }
         block("day") {
-            AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "day") { shown ->
-                Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) {
-                    DayDetail(shown, jump = if (Dates.isTomorrow(shown)) null else DayJump("Domani") { select(Dates.today().plusDays(1)) },
-                        expanded = expanded, onExpandedChange = { expanded = it })
-                }
+            SwipedDay(day, selection.dir, swipe, "day") { shown ->
+                DayDetail(shown, jump = if (Dates.isTomorrow(shown)) null else DayJump("Domani") { select(Dates.today().plusDays(1)) },
+                    expanded = expanded, onExpandedChange = { expanded = it })
             }
         }
         if (prefs.showUpcomingDays && mode == DashboardMode.list) {
