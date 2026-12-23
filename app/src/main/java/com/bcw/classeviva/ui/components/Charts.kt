@@ -46,7 +46,7 @@ import java.time.temporal.ChronoUnit
 data class ChartDot(val date: LocalDate, val value: Double, val color: Color)
 
 /** La previsione disegnata dopo l'ultimo punto: l'intervallo, il valore più probabile e come si legge. */
-data class ChartForecast(val low: Double, val high: Double, val expected: Double, val label: String, val tone: ToneSet)
+data class ChartForecast(val low: Double, val high: Double, val expected: Double, val label: String)
 
 /** La parte del grafico che resta alla previsione. */
 private const val FORECAST_SHARE = 0.24f
@@ -131,7 +131,7 @@ fun TrendChart(
         FloatArray(points.size + if (forecast != null) 1 else 0) { if (it < points.size) ChronoUnit.DAYS.between(first, points[it].date) / span * past else 1f }
     }
     val values = remember(points, forecast?.expected) { points.map { it.value } + listOfNotNull(forecast?.expected) }
-    val pillStyle = Theme.type.numeral(13, 700)
+    val rangeStyle = Theme.type.numeral(12, 600).copy(color = Theme.scheme.onSurfaceVariant)
     val haptics = LocalHapticFeedback.current
     // Toccando o trascinando in orizzontale si sceglie il punto più vicino al dito; lasciando, la
     // scelta sparisce. Uno scorrimento verticale resta della pagina (la scelta si annulla).
@@ -215,14 +215,11 @@ fun TrendChart(
                     drawCircle(color, radius = 6.5.dp.toPx(), center = Offset(x(p.date), y(p.value)))
                 }
                 if (forecast != null) {
-                    // L'intervallo in un'etichetta sopra al ventaglio, o sotto se in alto non c'è posto.
-                    val text = measurer.measure(forecast.label, pillStyle)
-                    val pill = Size(text.size.width + 16.dp.toPx(), text.size.height + 6.dp.toPx())
-                    val gap = 12.dp.toPx()
-                    val above = y(forecast.high) - gap - pill.height
-                    val corner = Offset(size.width - pill.width, if (above >= 0) above else y(forecast.low) + gap)
-                    drawRoundRect(forecast.tone.container, corner, pill, androidx.compose.ui.geometry.CornerRadius(pill.height / 2))
-                    drawText(text, forecast.tone.onContainer, corner + Offset(8.dp.toPx(), 3.dp.toPx()))
+                    // L'intervallo scritto sopra al ventaglio, o sotto se in alto non c'è posto: solo testo, è un dettaglio del grafico.
+                    val text = measurer.measure(forecast.label, rangeStyle)
+                    val gap = 10.dp.toPx()
+                    val above = y(forecast.high) - gap - text.size.height
+                    drawText(text, topLeft = Offset(size.width - text.size.width, if (above >= 0) above else y(forecast.low) + gap))
                 }
             }
         }
@@ -283,7 +280,7 @@ private fun TrendMarker(
         launch { mx.animateTo(fractions[target], spec) }
         launch { my.animateTo(values[target].toFloat(), spec) }
     }
-    // Sulla previsione no: attraverserebbe la sua etichetta.
+    // Sulla previsione no: attraverserebbe i suoi numeri.
     val rule = animateFloatAsState(if (index != null && index <= rest) 1f else 0f, Theme.motion.fastEffectsSpec(), label = "trendRule")
     val outline = Theme.scheme.outline
     Canvas(modifier) {

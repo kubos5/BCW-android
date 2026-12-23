@@ -150,9 +150,8 @@ fun forecastRange(forecast: Forecast, spoken: Boolean = false): String {
 fun forecastGrades(forecast: Forecast): String = if (forecast.newGrades == 1) "con il prossimo voto" else "con i prossimi ${forecast.newGrades} voti"
 
 /** La previsione sul grafico dell'andamento. */
-@Composable
 fun chartForecast(forecast: Forecast?): ChartForecast? =
-    forecast?.let { ChartForecast(it.low, it.high, it.expected, forecastRange(it), tone(gradeTone(it.expected))) }
+    forecast?.let { ChartForecast(it.low, it.high, it.expected, forecastRange(it)) }
 
 @Composable
 private fun ForecastIcon(forecast: Forecast, size: Dp) {

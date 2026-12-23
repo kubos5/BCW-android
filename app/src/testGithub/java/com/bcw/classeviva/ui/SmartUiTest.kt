@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -22,6 +24,7 @@ import com.bcw.classeviva.data.smart.engine.Vectors
 import com.bcw.classeviva.data.smart.forecastReport
 import com.bcw.classeviva.data.smart.hasAllLessons
 import org.junit.Test
+import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -401,6 +404,55 @@ class SmartUiTest : AppUiHarness() {
         waitForText("Fisica")
     }
 
+    /**
+     * Il foglio della generazione cambia altezza senza scatti: aprendo, chiudendo e togliendo un intervallo si muove in
+     * modo continuo e, una volta fermo, non salta più. Cambiando una scelta della frase non si muove affatto.
+     */
+    @Test
+    fun generatorFrames() {
+        startDemo()
+        waitFor("materie") { model.subjects.isNotEmpty() && model.lastUpdated != null }
+        rule.runOnUiThread { model.smart.testGenerator = FakeGenerator(false) }
+        click("Orario")
+        clickDescription("Aggiungi o modifica")
+        click("Genera dalle lezioni")
+        waitForText("Prima ora")
+        settle(1500)
+        fun top() = rule.onNodeWithText("Genera l'orario").fetchSemanticsNode().positionInRoot.y
+        /** L'altezza del titolo del foglio a ogni fotogramma dopo il tocco. */
+        fun frames(name: String, tap: () -> Unit): List<Float> {
+            rule.mainClock.autoAdvance = false
+            val positions = mutableListOf(top())
+            tap()
+            repeat(75) { rule.mainClock.advanceTimeByFrame(); positions += top() }
+            rule.mainClock.autoAdvance = true
+            settle(500)
+            println("generatore $name: " + positions.joinToString { it.toInt().toString() })
+            return positions
+        }
+        fun smooth(name: String, positions: List<Float>) {
+            val steps = positions.zipWithNext { a, b -> abs(b - a) }
+            val total = abs(positions.last() - positions.first())
+            check(total > 20f) { "$name: il foglio non si è mosso" }
+            check(steps.max() < total * 0.4f) { "$name: uno scatto di ${steps.max()} su $total" }
+            val still = steps.windowed(3).withIndex().firstOrNull { (i, w) -> i > steps.indexOfFirst { it > 1f } && w.all { it < 0.5f } }?.index ?: steps.size
+            check(steps.drop(still).all { it < 3f }) { "$name: si muove ancora dopo essersi fermato" }
+        }
+        smooth("primo intervallo", frames("primo intervallo") { rule.onNodeWithText("Aggiungi intervallo").performClick() })
+        smooth("chiusura", frames("chiusura") { rule.onNodeWithText("10:50 · 10 min").performClick() })
+        // Il secondo manda a capo le etichette: anche quella riga si apre e si chiude con la molla.
+        smooth("secondo intervallo", frames("secondo intervallo") { rule.onNodeWithText("Aggiungi intervallo").performClick() })
+        smooth("tolto", frames("tolto") { rule.onNodeWithContentDescription("Rimuovi l'intervallo").performClick() })
+        for (choice in listOf("BCW", "Il modello")) {
+            rule.onNode(androidx.compose.ui.test.hasContentDescription("Chi ricava l'orario:", substring = true)).performClick()
+            settle(800)
+            val before = top()
+            val moved = frames(choice) { rule.onAllNodesWithText(choice).onLast().performClick() }
+            check(moved.all { abs(it - before) < 1f }) { "Scegliendo $choice il foglio cambia altezza" }
+        }
+        rule.runOnUiThread { model.smart.testGenerator = null }
+    }
+
     /** L'orario ricavato dal modello che scrive, con i nomi corti; senza risposta decide l'algoritmo. */
     @Test
     fun modelTimetable() {
@@ -425,6 +477,16 @@ class SmartUiTest : AppUiHarness() {
         waitForText("Tiene le materie che si ripetono alla stessa ora")
         shot("generator-01c-menu")
         rule.onAllNodesWithText("Il modello").onLast().performClick()
+        // Le scelte più lunghe stanno comunque nella loro riga, con le parole che le seguono.
+        rule.runOnUiThread { model.preferences.set("timetableShortNames", false) }
+        rule.onNodeWithContentDescription("Lezioni da esaminare: le ultime 6 settimane").performClick()
+        click("Le ultime 10 settimane")
+        settle(800)
+        shot("generator-01e-long")
+        val words = rule.onNodeWithText("per le materie").fetchSemanticsNode().boundsInRoot
+        val names = rule.onNodeWithContentDescription("Nomi delle materie: i nomi del registro").fetchSemanticsNode().boundsInRoot
+        check(words.center.y in names.top..names.bottom && words.right <= rule.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.right) { "Una scelta per riga: $names, $words" }
+        rule.runOnUiThread { model.preferences.set("timetableShortNames", true) }
         dark(true)
         shot("generator-01d-dark")
         dark(false)

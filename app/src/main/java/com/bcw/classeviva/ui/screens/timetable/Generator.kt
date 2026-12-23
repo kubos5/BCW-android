@@ -1,5 +1,6 @@
 package com.bcw.classeviva.ui.screens.timetable
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,8 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -84,7 +83,9 @@ import kotlin.math.abs
 fun GenerationFields(g: GenerationSettings, onChange: (GenerationSettings) -> Unit) {
     val store = LocalModel.current.timetable
     val r = Theme.radii
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    // Gli spazi stanno nelle parti che si aprono e si chiudono, mai in uno `spacedBy` attorno: lì lo spazio di una parte chiusa
+    // resta fino alla fine dell'animazione e poi sparisce di colpo, e il foglio fa uno scatto.
+    Column {
         Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             var picking by remember { mutableStateOf(false) }
             BigTile(
@@ -107,13 +108,17 @@ fun GenerationFields(g: GenerationSettings, onChange: (GenerationSettings) -> Un
             }
             if (picking) TimeDialog(g.firstHourStart, "Inizio della prima ora", onDismiss = { picking = false }) { onChange(g.copy(firstHourStart = it)); picking = false }
         }
+        Spacer(Modifier.height(2.dp))
         SchoolDay(g, onChange)
+        Collapsible(leavesAlignment(store, g)) {
+            Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon("alignFree", size = 20.dp, tint = Theme.scheme.onSurfaceVariant)
+                Text("BCW tiene questi orari esatti: applicando la bozza l'orario passerà all'allineamento libero.", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        GenerationSentence(g, onChange)
     }
-    if (leavesAlignment(store, g)) Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon("alignFree", size = 20.dp, tint = Theme.scheme.onSurfaceVariant)
-        Text("BCW tiene questi orari esatti: applicando la bozza l'orario passerà all'allineamento libero.", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
-    }
-    GenerationSentence(g, onChange)
 }
 
 /** Con ore fuori dalle mezz'ore, applicando la bozza, l'orario passa all'allineamento libero. */
@@ -177,10 +182,11 @@ private fun SchoolDay(g: GenerationSettings, onChange: (GenerationSettings) -> U
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = r.xs, topEnd = r.xs, bottomStart = r.xl, bottomEnd = r.xl)).background(Theme.scheme.surfaceContainerHigh)
             .padding(horizontal = 16.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         DayStrip(g, hours, selected, onBreak = { selected = if (selected == it) null else it }, onBetween = { hour -> add(g.firstHourStart + g.hourLength * hour - 10) })
-        ChipFlow {
+        Spacer(Modifier.height(14.dp))
+        // Un'etichetta in più può andare a capo: anche la riga nuova si apre con la molla.
+        ChipFlow(Modifier.animateContentSize(Theme.motion.defaultSpatialSpec())) {
             for (b in breaks) BCWFilterChip(
                 "${TimeOfDay.string(b.start)} · ${b.duration} min", selected == b.id, { selected = if (selected == b.id) null else b.id }, icon = "coffee",
             )
@@ -198,7 +204,7 @@ private fun SchoolDay(g: GenerationSettings, onChange: (GenerationSettings) -> U
         if (editing != null) shown = editing
         Collapsible(editing != null) {
             shown?.let { b ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     TimeField(b.start, { update(b.copy(start = it)) }, title = "Inizio dell'intervallo")
                     Spacer(Modifier.weight(1f))
                     Stepper("${b.duration} min", { update(b.copy(duration = maxOf(5, b.duration - 5))) }, { update(b.copy(duration = minOf(60, b.duration + 5))) },
@@ -280,31 +286,29 @@ private fun DayStrip(g: GenerationSettings, hours: Int, selected: String?, onBre
 
 private val WEEKS = listOf(2 to "le ultime 2 settimane", 4 to "le ultime 4 settimane", 6 to "le ultime 6 settimane", 10 to "le ultime 10 settimane", 0 to "tutto l'anno")
 
-/** "Il modello guarda le ultime 6 settimane e chiama le materie con i nomi corti.": le parole colorate sono le scelte. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * "Il modello guarda / le ultime 6 settimane e usa / i nomi corti per le materie": le parole colorate sono le scelte. Una
+ * scelta per riga, sempre, e in testa alla riga (richiesta dell'utente): con un'opzione più corta o più lunga si sposta solo
+ * il seguito della sua riga e l'altezza non cambia.
+ */
 @Composable
 private fun GenerationSentence(g: GenerationSettings, onChange: (GenerationSettings) -> Unit) {
     val model = LocalModel.current
     val p = model.preferences
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (model.smart.canWrite) SentenceChoice(
-            "Chi ricava l'orario", if (p.timetableUsesModel) "Il modello" else "BCW", if (p.timetableUsesModel) "sparkles" else null,
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (model.smart.canWrite) SentenceLine(
+            "guarda", "Chi ricava l'orario", if (p.timetableUsesModel) "Il modello" else "BCW", if (p.timetableUsesModel) "sparkles" else null,
             listOf(
                 MenuItem("Il modello", checked = p.timetableUsesModel, subtitle = "Riconosce supplenze, scambi e orari cambiati da poco") { p.set("timetableUsesModel", true) },
                 MenuItem("BCW", checked = !p.timetableUsesModel, subtitle = "Tiene le materie che si ripetono alla stessa ora") { p.set("timetableUsesModel", false) },
             ),
-        ) else Words("BCW")
-        Words("guarda")
-        SentenceChoice(
-            "Lezioni da esaminare", WEEKS.firstOrNull { it.first == g.weeks }?.second ?: "le ultime ${g.weeks} settimane", null,
+        ) else Box(Modifier.heightIn(min = 36.dp), contentAlignment = Alignment.CenterStart) { Words("BCW guarda") }
+        SentenceLine(
+            "e usa", "Lezioni da esaminare", WEEKS.firstOrNull { it.first == g.weeks }?.second ?: "le ultime ${g.weeks} settimane", null,
             WEEKS.map { (weeks, label) -> MenuItem(label.replaceFirstChar(Char::uppercaseChar), checked = weeks == g.weeks) { onChange(g.copy(weeks = weeks)) } },
         )
-        Words("e chiama le materie con")
-        SentenceChoice(
-            "Nomi delle materie", if (p.timetableShortNames) "i nomi corti" else "i nomi del registro", null,
+        SentenceLine(
+            "per le materie", "Nomi delle materie", if (p.timetableShortNames) "i nomi corti" else "i nomi del registro", null,
             listOf(
                 MenuItem("I nomi corti", checked = p.timetableShortNames, subtitle = "Per esempio Italiano o Arte, solo nell'orario") { p.set("timetableShortNames", true) },
                 MenuItem("I nomi del registro", checked = !p.timetableShortNames, subtitle = "Per esempio Lingua e letteratura italiana") { p.set("timetableShortNames", false) },
@@ -313,26 +317,28 @@ private fun GenerationSentence(g: GenerationSettings, onChange: (GenerationSetti
     }
 }
 
-/** Le parole una per una, così la frase va a capo come un testo. */
 @Composable
-private fun Words(text: String) {
-    for (word in text.split(" ")) Text(word, style = Theme.type.style(17, 450), color = Theme.scheme.onSurface)
-}
+private fun Words(text: String) = Text(text, style = Theme.type.style(17, 450), color = Theme.scheme.onSurface, maxLines = 1)
 
+/** Una riga della frase: la scelta e le parole che la seguono. */
 @Composable
-private fun SentenceChoice(label: String, value: String, icon: String?, items: List<MenuItem>) {
+private fun SentenceLine(words: String, label: String, value: String, icon: String?, items: List<MenuItem>) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier.clip(CircleShape).background(Theme.scheme.secondaryContainer).clickable { open = true }.semantics { contentDescription = "$label: $value" }
-                .heightIn(min = 36.dp).padding(start = 12.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (icon != null) Icon(icon, size = 18.dp, tint = Theme.scheme.onSecondaryContainer)
-            Text(value, style = Theme.type.style(16, 600), color = Theme.scheme.onSecondaryContainer)
-            Icon("chevronDown", size = 18.dp, tint = Theme.scheme.onSecondaryContainer)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Se le parole non ci stanno (testo molto grande) si rimpicciolisce la scelta: la riga non va mai a capo.
+        Box(Modifier.weight(1f, fill = false)) {
+            Row(
+                Modifier.clip(CircleShape).background(Theme.scheme.secondaryContainer).clickable { open = true }.semantics { contentDescription = "$label: $value" }
+                    .animateContentSize(Theme.motion.fastSpatialSpec()).heightIn(min = 36.dp).padding(start = 12.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (icon != null) Icon(icon, size = 18.dp, tint = Theme.scheme.onSecondaryContainer)
+                AutoShrinkText(value, Theme.type.style(16, 600), Theme.scheme.onSecondaryContainer, modifier = Modifier.weight(1f, fill = false))
+                Icon("chevronDown", size = 18.dp, tint = Theme.scheme.onSecondaryContainer)
+            }
+            BCWMenu(open, { open = false }, items)
         }
-        BCWMenu(open, { open = false }, items)
+        Words(words)
     }
 }
 
