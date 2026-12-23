@@ -247,7 +247,7 @@ private fun DashboardContent() {
     }
 
     val listState = rememberLazyListState()
-    RevealBanner(listState, model.lastError != null)
+    RevealBanner(listState, model.refreshMessage != null)
     // Un widget (o "Mostra in Dashboard" dell'Orario) ha aperto la Dashboard su un giorno: con la
     // Dashboard già in vista con la transizione, altrimenti senza animazioni e in cima, così la scheda
     // compare già su quel giorno. `wasShown` è quello del disegno precedente: quando l'effetto parte la
@@ -312,7 +312,7 @@ private fun DashboardContent() {
         listModifier = Modifier.daySwipe(swipe) { select(day.plusDays(it.toLong())) },
         gap = 20.dp,
     ) {
-        if (model.lastError != null) block("banner") { RefreshBanner(model) }
+        if (model.refreshMessage != null) block("banner") { RefreshBanner(model) }
         block("day") {
             AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "day") { shown ->
                 Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) {
