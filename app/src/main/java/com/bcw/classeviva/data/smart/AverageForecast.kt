@@ -21,6 +21,12 @@ data class Forecast(
     val direction: Int get() = if (abs(expected - current) < 0.08) 0 else if (expected > current) 1 else -1
 }
 
+/** Un voto contato nella previsione. `importance` = quanto pesa sul prossimo voto atteso rispetto a quello che pesa di più. */
+data class CountedGrade(val grade: Grade, val importance: Double, /** Su un argomento vicino alla prossima prova. */ val isSimilar: Boolean)
+
+/** Da dove viene la previsione di una materia: i voti contati (dal più recente), il prossimo voto atteso e di quanto variano i voti. */
+data class ForecastBasis(val grades: List<CountedGrade>, val nextGrade: Double, val spread: Double)
+
 /**
  * La previsione della media, calcolata da BCW con la statistica e mai da un modello: il voto atteso viene dai
  * voti recenti (che contano di più) e dalla tendenza, frenata quando i voti sono pochi; l'ampiezza
@@ -42,9 +48,25 @@ object AverageForecast {
     /** Quanto conta di più un voto su un argomento vicino a quello della prossima prova. */
     private const val SIMILAR = 2.5
 
+    /** I voti recenti contano di più, e quelli su argomenti vicini ancora di più. */
+    private fun weights(n: Int, similar: Set<Int>): List<Double> = List(n) { i -> 0.5.pow((n - 1 - i) / HALF_LIFE) * if (i in similar) SIMILAR else 1.0 }
+
+    private fun counted(grades: List<Grade>): List<Grade> = grades.filter { it.countsTowardAverage }.sortedWith(compareBy({ it.date }, { it.id }))
+
+    /** Su quali voti si basa `subject`, con gli stessi pesi. */
+    fun basis(grades: List<Grade>, similar: Set<Long> = emptySet()): ForecastBasis? {
+        val valid = counted(grades)
+        if (valid.size < MINIMUM) return null
+        val near = valid.indices.filterTo(HashSet()) { valid[it].id in similar }.takeIf { it.size < valid.size }.orEmpty()
+        val next = next(valid.mapNotNull { it.value }, near)
+        val weights = weights(valid.size, near)
+        val top = weights.max()
+        return ForecastBasis(valid.indices.reversed().map { CountedGrade(valid[it], weights[it] / top, it in near) }, (next.mean + next.trend * 0.5).coerceIn(1.0, 10.0), next.sd)
+    }
+
     private fun next(values: List<Double>, similar: Set<Int> = emptySet()): NextGrade {
         val n = values.size
-        val weights = List(n) { i -> 0.5.pow((n - 1 - i) / HALF_LIFE) * if (i in similar) SIMILAR else 1.0 }
+        val weights = weights(n, similar)
         val total = weights.sum()
         val mean = values.indices.sumOf { values[it] * weights[it] } / total
         val center = values.indices.sumOf { it * weights[it] } / total
@@ -62,7 +84,7 @@ object AverageForecast {
     fun subject(grades: List<Grade>, count: Int, weighted: Boolean, similar: Set<Long> = emptySet()): Forecast? = subjectWithVariance(grades, count, weighted, similar)?.first
 
     private fun subjectWithVariance(grades: List<Grade>, count: Int, weighted: Boolean, similar: Set<Long> = emptySet()): Pair<Forecast, Double>? {
-        val valid = grades.filter { it.countsTowardAverage }.sortedWith(compareBy({ it.date }, { it.id }))
+        val valid = counted(grades)
         if (valid.size < MINIMUM || count < 1) return null
         val current = GradeBook.average(valid, weighted) ?: return null
         val values = valid.mapNotNull { it.value }

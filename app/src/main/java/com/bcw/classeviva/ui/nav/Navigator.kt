@@ -44,6 +44,8 @@ sealed interface Page {
     /** "Cosa studiare" per una verifica (id dell'evento) e il piano di studio (4.2). */
     data class Study(val event: Long) : Page
     data object StudyPlan : Page
+    /** Da dove viene la previsione della media, generale o di una materia (4.2). */
+    data class Forecast(val subject: Long?, val period: Int?) : Page
     /** Impostazioni › Debug › Galleria dei widget (come la galleria di prova di iOS). */
     data object WidgetGallery : Page
 }

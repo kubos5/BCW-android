@@ -62,6 +62,13 @@ class AppUiTest : AppUiHarness() {
     }
 
     /** Apre il menu del pulsante +: le voci entrano nell'albero dell'accessibilità quando l'animazione le posiziona. */
+    /** Dal foglio della generazione alla bozza, con il foglio già chiuso: mentre scende prende lui i tocchi. */
+    private fun createDraft() {
+        click("Crea l'anteprima")
+        waitForText("Anteprima dell'orario")
+        waitFor("foglio chiuso") { rule.onAllNodesWithText("Genera l'orario").fetchSemanticsNodes().isEmpty() }
+    }
+
     private fun openFabMenu() {
         clickDescription("Aggiungi o modifica")
         waitForText("Genera dalle lezioni")
@@ -926,8 +933,7 @@ class AppUiTest : AppUiHarness() {
         openFabMenu()
         click("Genera dalle lezioni")
         shot("tt-02-generator")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         shot("tt-03-draft")
         click("Applica")
         settle()
@@ -975,8 +981,7 @@ class AppUiTest : AppUiHarness() {
         settle()
         openFabMenu()
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         settle()
         val lesson = model.timetable.timetable.entries.first { !it.isBreak }
@@ -1051,8 +1056,7 @@ class AppUiTest : AppUiHarness() {
         settle()
         openFabMenu()
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         settle()
         val lesson = model.timetable.timetable.entries.first { !it.isBreak }
@@ -1098,8 +1102,7 @@ class AppUiTest : AppUiHarness() {
         settle()
         openFabMenu()
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         // L'orario generato si salva un attimo dopo: con tutte le prove insieme può non esserci ancora.
         waitFor("l'orario generato") { model.timetable.timetable.entries.any { !it.isBreak } }
@@ -1362,8 +1365,7 @@ class AppUiTest : AppUiHarness() {
         openFabMenu()
         shot("dark-02c-fab")
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         val day = (1L..7L).map { java.time.LocalDate.now().plusDays(it) }.first { it.dayOfWeek.value == 2 }
         rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://orario?giorno=$day")) }
@@ -1383,8 +1385,7 @@ class AppUiTest : AppUiHarness() {
         settle()
         openFabMenu()
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         val day = (1L..7L).map { java.time.LocalDate.now().plusDays(it) }.first { it.dayOfWeek.value == 3 }
         rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://orario?giorno=$day")) }
@@ -1584,23 +1585,30 @@ class AppUiTest : AppUiHarness() {
         shot("office-xlsx-dark")
     }
 
-    /** Tu › Calendario scolastico: la card delle assenze sotto l'anno scolastico e le assenze consentite. */
+    /** Tu › Assenze e ritardi: in cima la card della frequenza e le assenze consentite (fino alla 4.1.2 era nel calendario). */
     @Test
-    fun calendarAttendance() {
+    fun attendance() {
         startDemo()
         rule.onNode(hasText("Tu") and hasClickAction()).performClick()
         settle()
         scrollTo("Calendario scolastico")
         click("Calendario scolastico")
+        waitForText("Vacanze e chiusure")
+        check(rule.onAllNodesWithText("di assenza finora", substring = true).fetchSemanticsNodes().isEmpty()) { "Le assenze non sono più nel calendario" }
+        shot("calendar")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        scrollTo("Assenze e ritardi")
+        click("Assenze e ritardi")
         waitForText("giorni di assenza finora")
-        shot("calendar-attendance")
+        shot("attendance")
         // Il dialogo delle assenze consentite ha un campo di testo: in Robolectric un campo di testo in un
         // dialogo non lascia mai Compose fermo, quindi qui il limite si cambia direttamente.
         rule.runOnUiThread { model.preferences.setAbsenceLimit(model.cacheOwner, 0) }
         waitFor("limite raggiunto o superato", seconds = 5) {
             listOf("Hai superato il limite", "Hai raggiunto il limite").any { rule.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty() }
         }
-        shot("calendar-attendance-custom")
+        shot("attendance-custom")
         rule.runOnUiThread { model.preferences.setAbsenceLimit(model.cacheOwner, null) }
     }
 

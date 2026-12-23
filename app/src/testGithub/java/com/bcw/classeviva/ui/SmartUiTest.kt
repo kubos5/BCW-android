@@ -1,8 +1,12 @@
 package com.bcw.classeviva.ui
 
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -15,6 +19,7 @@ import com.bcw.classeviva.data.smart.engine.EngineKind
 import com.bcw.classeviva.data.smart.engine.TextEmbedder
 import com.bcw.classeviva.data.smart.engine.TextGenerator
 import com.bcw.classeviva.data.smart.engine.Vectors
+import com.bcw.classeviva.data.smart.forecastReport
 import com.bcw.classeviva.data.smart.hasAllLessons
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -194,14 +199,45 @@ class SmartUiTest : AppUiHarness() {
     fun forecast() {
         startDemo()
         click("Voti")
+        // Sul grafico dell'andamento, con sotto la pagina dei dettagli.
         scrollTo("Previsione")
         shot("forecast-01")
+        // Trascinando fino in fondo al grafico si legge la previsione al posto della media.
+        val link = rule.onNode(androidx.compose.ui.test.hasContentDescription("Previsione:", substring = true)).fetchSemanticsNode().boundsInRoot
+        rule.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(link.right - 60f, link.top - 200f)) }
+        waitFor("previsione letta") { rule.onAllNodesWithText("ultimo voto").fetchSemanticsNodes().isEmpty() && rule.onAllNodesWithText(com.bcw.classeviva.ui.components.forecastRange(model.forecastReport(null, null)!!.forecast)).fetchSemanticsNodes().isNotEmpty() }
+        shot("forecast-01b-touch")
+        rule.onRoot().performTouchInput { up() }
+        waitForText("ultimo voto")
         dark(true)
         shot("forecast-02-dark")
         dark(false)
+        click("Previsione")
+        waitForText("Previsione della media")
+        waitForText("Materie contate")
+        shot("forecast-03-page")
+        val report = model.forecastReport(null, null)!!
+        val (subject, own) = report.subjects.first { it.second != null }
+        scrollTo("Prove contate")
+        shot("forecast-04-page-bottom")
+        scrollTo(subject.name)
+        rule.onAllNodesWithText(subject.name).onFirst().performClick()
+        waitForText("Voti usati")
+        waitForText("Prossimo voto atteso")
+        shot("forecast-05-subject")
+        dark(true)
+        shot("forecast-06-subject-dark")
+        dark(false)
+        assertEquals(subject.grades.count { it.countsTowardAverage }, model.forecastReport(subject.subjectId, null)!!.basis!!.grades.size)
+        assertEquals(own, model.forecastReport(subject.subjectId, null)!!.forecast, "La stessa previsione nelle due pagine")
+        back()
+        back()
+        click("Materie")
+        click(subject.name)
+        scrollTo("Previsione")
+        shot("forecast-07-detail")
         rule.runOnUiThread { model.preferences.set("smartForecast", false) }
-        settle()
-        check(rule.onAllNodesWithText("Previsione").fetchSemanticsNodes().isEmpty())
+        waitFor("previsione tolta") { rule.onAllNodesWithText("Previsione").fetchSemanticsNodes().isEmpty() }
     }
 
     /** La ricerca a frasi: chip di ciò che ha capito, errori di battitura, argomenti delle lezioni. */
@@ -375,10 +411,23 @@ class SmartUiTest : AppUiHarness() {
         click("Orario")
         clickDescription("Aggiungi o modifica")
         click("Genera dalle lezioni")
-        waitForText("Come ricavarlo")
-        scrollTo("Ricavalo con il modello")
+        waitForText("Prima ora")
         shot("generator-01-model")
-        scrollTo("Crea l'anteprima")
+        // Un tocco tra la terza e la quarta ora mette l'intervallo lì; il cestino lo toglie, il pulsante ne propone uno.
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("6 ore da 60 minuti", substring = true)).performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * 0.3f)) }
+        waitForText("10:50 · 10 min")
+        clickDescription("Rimuovi l'intervallo")
+        waitFor("intervallo tolto") { rule.onAllNodesWithText("10:50 · 10 min").fetchSemanticsNodes().isEmpty() }
+        click("Aggiungi intervallo")
+        settle(1200)
+        shot("generator-01b-break")
+        click("Il modello")
+        waitForText("Tiene le materie che si ripetono alla stessa ora")
+        shot("generator-01c-menu")
+        rule.onAllNodesWithText("Il modello").onLast().performClick()
+        dark(true)
+        shot("generator-01d-dark")
+        dark(false)
         click("Crea l'anteprima")
         waitFor("bozza del modello") { rule.onAllNodesWithText("L'ha ricavato il modello", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("generator-02-draft")

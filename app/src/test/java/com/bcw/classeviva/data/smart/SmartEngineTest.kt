@@ -67,8 +67,8 @@ class SmartEngineTest {
         val lessons = (1..6).flatMap { listOf(lesson(it, 1, math), lesson(it, 2, if (it <= 2) science else history)) } + lesson(3, 3, history)
         val evidence = TimetableEvidence(lessons, monday)
         val prompt = evidence.prompt(1)
-        assertTrue(prompt, "A = Matematica\nB = Storia\nC = Scienze" in prompt && "ora 1: A A A A A A\nora 2: B B B B C C\nora 3: - - - B - -" in prompt)
-        assertFalse("I docenti non servono", "Rossi" in prompt)
+        assertTrue(prompt, "A = Matematica (docente 1)\nB = Storia (docente 1)\nC = Scienze (docente 1)" in prompt && "ora 1: A A A A A A\nora 2: B B B B C C\nora 3: - - - B - -" in prompt)
+        assertFalse("Al modello va un numero, non il nome del docente", "Rossi" in prompt)
         val settings = GenerationSettings(480, 60, 6)
         fun titles(answer: String) = generateEntries(lessons, settings, monday, evidence.choices(1, answer)).entries.map { it.start to it.title }
         assertEquals(listOf(480 to "Matematica", 540 to "Scienze"), titles("1 A\n2 C\n3 -"))

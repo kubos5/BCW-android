@@ -103,11 +103,17 @@ object SmartPrompts {
         return found.filterValues { times[it.lowercase()] == 1 }
     }
 
+    /** Una materia con la sua lettera e il numero (non il nome) del docente che la insegna. */
+    class TaughtSubject(val letter: Char, val name: String, val teacher: Int?)
+
     /** Un giorno della settimana per volta: vedi `TimetableEvidence`. */
-    fun timetable(weekday: String, subjects: List<Pair<Char, String>>, hours: List<Pair<Int, String>>): String =
+    fun timetable(weekday: String, subjects: List<TaughtSubject>, hours: List<Pair<Int, String>>): String =
         "Queste sono le lezioni che una classe italiana ha avuto di $weekday nelle ultime settimane, ora per ora, dalla più vecchia alla più recente. Ogni lettera è una materia, \"-\" vuol dire nessuna lezione:\n" +
-            subjects.joinToString("\n") { "${it.first} = ${clean(it.second)}" } + "\n\n" + hours.joinToString("\n") { "ora ${it.first}: ${it.second}" } +
-            "\n\nScrivi l'orario di $weekday che vale adesso: per ogni ora la materia che si ripete. Ignora supplenze e scambi capitati una volta. Se da qualche settimana la materia è cambiata vale quella nuova. " +
+            subjects.joinToString("\n") { s -> "${s.letter} = ${clean(s.name)}" + s.teacher?.let { " (docente $it)" }.orEmpty() } + "\n\n" + hours.joinToString("\n") { "ora ${it.first}: ${it.second}" } +
+            "\n\nScrivi l'orario di $weekday che vale adesso: per ogni ora la materia che il docente di quell'ora insegna di solito. " +
+            "Prima capisci di chi è l'ora: il docente che c'è quasi ogni settimana. Se qualche volta c'è un altro docente è una supplenza o uno scambio: non conta. " +
+            "Attività che si fanno nelle ore di qualsiasi docente, come educazione civica, orientamento, sostegno, assemblee o progetti, non sono la materia dell'ora: scegli quella del docente. " +
+            "Se da qualche settimana docente e materia sono cambiati vale la materia nuova. " +
             "Scrivi due lettere solo se le due materie ci sono insieme quasi sempre, \"-\" se di solito a quell'ora non c'è lezione.\n" +
             "Rispondi solo con una riga per ora, numero e lettera, per esempio \"1 A\". Non spiegare."
 

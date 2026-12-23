@@ -42,6 +42,7 @@ fun PageContent(page: Page) {
         Page.HiddenTests -> HiddenTestsScreen()
         is Page.Study -> StudyScreen(page.event)
         Page.StudyPlan -> StudyPlanScreen()
+        is Page.Forecast -> ForecastScreen(page.subject, page.period)
         Page.WidgetGallery -> com.bcw.classeviva.ui.screens.settings.WidgetGalleryScreen()
     }
 }

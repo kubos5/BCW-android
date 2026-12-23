@@ -31,7 +31,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.Preferences
@@ -134,28 +137,63 @@ fun StudySessionRow(session: StudySession) {
 
 // MARK: - Previsione della media
 
+/** Un valore previsto ha un decimale solo: di più sembrerebbe una certezza. */
+fun oneDecimal(value: Double): String = GradeFormat.average(Math.round(value * 10) / 10.0).dropLast(1)
+
+/** "7,1 – 7,6", o "tra 7,1 e 7,6" dentro a una frase. */
+fun forecastRange(forecast: Forecast, spoken: Boolean = false): String {
+    val low = oneDecimal(forecast.low)
+    val high = oneDecimal(forecast.high)
+    return when { low == high -> "circa $low"; spoken -> "tra $low e $high"; else -> "$low – $high" }
+}
+
+fun forecastGrades(forecast: Forecast): String = if (forecast.newGrades == 1) "con il prossimo voto" else "con i prossimi ${forecast.newGrades} voti"
+
+/** La previsione sul grafico dell'andamento. */
+@Composable
+fun chartForecast(forecast: Forecast?): ChartForecast? =
+    forecast?.let { ChartForecast(it.low, it.high, it.expected, forecastRange(it), tone(gradeTone(it.expected))) }
+
+@Composable
+private fun ForecastIcon(forecast: Forecast, size: Dp) {
+    val (icon, tint) = when (forecast.direction) { 1 -> "trendingUp" to Theme.colors.good; -1 -> "trendingDown" to Theme.colors.poor; else -> "timeline" to Theme.colors.neutral }
+    Shaped("cookie9Sided", tint.container, size) { Icon(icon, size = size / 2, tint = tint.onContainer) }
+}
+
+/** Sotto al grafico: con quanti voti è fatta la previsione e la pagina con i dettagli. */
+@Composable
+fun ForecastLink(forecast: Forecast, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.l)).background(Theme.scheme.surfaceContainerHigh).clickable(onClickLabel = "Mostra da dove viene", onClick = onClick)
+            .semantics { contentDescription = "Previsione: ${forecastRange(forecast, spoken = true)} ${forecastGrades(forecast)}" }.padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ForecastIcon(forecast, 40.dp)
+        Column(Modifier.weight(1f)) {
+            Text("Previsione", style = Theme.type.style(15, 600), color = Theme.scheme.onSurface)
+            Text(forecastGrades(forecast).replaceFirstChar(Char::uppercaseChar), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
+        }
+        ChevronRight()
+    }
+}
+
 /**
  * "Tra 7,1 e 7,6": dove arriverà la media con le prossime prove (`AverageForecast`). La fascia è l'intervallo,
  * il punto la media di adesso.
  */
 @Composable
 fun ForecastCard(forecast: Forecast, subject: String?) {
-    fun one(value: Double) = GradeFormat.average(Math.round(value * 10) / 10.0).dropLast(1)
-    val low = one(forecast.low)
-    val high = one(forecast.high)
-    val range = if (low == high) "circa $low" else "$low – $high"
-    val spoken = if (low == high) "circa $low" else "tra $low e $high"
+    val spoken = forecastRange(forecast, spoken = true)
     val grades = if (forecast.newGrades == 1) "il prossimo voto" else "i prossimi ${forecast.newGrades} voti"
     val whose = if (subject == null) "generale" else "di ${SubjectNames.inSentence(subject)}"
     Card {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val (icon, tint) = when (forecast.direction) { 1 -> "trendingUp" to Theme.colors.good; -1 -> "trendingDown" to Theme.colors.poor; else -> "timeline" to Theme.colors.neutral }
-            Shaped("cookie9Sided", tint.container, 44.dp) { Icon(icon, size = 22.dp, tint = tint.onContainer) }
+            ForecastIcon(forecast, 44.dp)
             Column(Modifier.weight(1f)) {
                 Text("Previsione", style = Theme.type.style(16, 600), color = Theme.scheme.onSurface)
-                Text(if (forecast.newGrades == 1) "Con il prossimo voto" else "Con i prossimi ${forecast.newGrades} voti", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
+                Text(forecastGrades(forecast).replaceFirstChar(Char::uppercaseChar), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
             }
-            Text(range, style = Theme.type.numeral(24, 600), color = Theme.scheme.onSurface)
+            Text(forecastRange(forecast), style = Theme.type.numeral(24, 600), color = Theme.scheme.onSurface)
         }
         Spacer(Modifier.height(16.dp))
         ForecastBar(forecast)

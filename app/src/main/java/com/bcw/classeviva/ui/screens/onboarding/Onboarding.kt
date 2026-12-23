@@ -1353,7 +1353,7 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
     val intro = if (events > 0) "Hai già un orario con ${plural(events, "1 evento", "# eventi")}. Puoi ricavarne un altro" else "BCW può ricavarlo"
     StepPage(
         "Crea il tuo orario",
-        "$intro dalle lezioni già registrate su Classeviva, che però dice solo in quale ora si svolge una lezione: indica quando comincia la prima e quanto dura. Prima di applicarlo vedrai un'anteprima.",
+        "$intro dalle lezioni già registrate su Classeviva: indica quando comincia la prima ora e quanto dura. Prima di applicarlo vedrai un'anteprima.",
         actions = {
             // Build del Play Store senza BCW+: il lucchetto al posto della bacchetta, e il tocco apre la
             // schermata dell'acquisto (dopo il pagamento il pulsante torna quello di sempre, come iOS 4.1).

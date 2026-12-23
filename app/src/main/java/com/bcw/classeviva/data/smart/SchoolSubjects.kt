@@ -24,9 +24,15 @@ internal class SchoolSubjects(val subjects: List<Subject>) {
         }
     }
 
-    private companion object {
+    companion object {
+        /** Un'attività di tutti (educazione civica, sostegno, orientamento…), che si registra nelle ore di un'altra materia. */
+        fun isShared(name: String): Boolean = extra.containsMatchIn(normalized(name))
+
+        /** Il tipo di lezione dice che è una supplenza: la materia registrata può non essere quella dell'ora. */
+        fun isCover(type: String): Boolean = cover.containsMatchIn(normalized(type))
+
         /** Prima i nomi più lunghi: "storia dell'arte" non è storia, "educazione fisica" non è fisica. */
-        val aliases = listOf(
+        private val aliases = listOf(
             Alias("educazione fisica|ed\\.? ?fisica|ginnastica|motoria|motorie|scienze motorie(?: e sportive)?", listOf("motori", "educazione fisica", "sportiv")),
             Alias("scienze umane|psicologia|pedagogia|sociologia|antropologia", listOf("scienze umane", "psicolog", "pedagog", "sociolog")),
             Alias("storia dell'arte|storia dell' arte|arte|disegno", listOf("arte", "disegno")),
@@ -64,11 +70,15 @@ internal class SchoolSubjects(val subjects: List<Subject>) {
             Alias("elettronica|elettrotecnica", listOf("elettron", "elettrotecn")),
         )
         /** Le materie che un docente ha in più della sua: contano solo se il testo le nomina. */
-        val extra = Regex("\\b(?:civica|sostegno|potenziament|compresenz|orientament|pcto|comportament|condotta|supplenz|a disposizion|coordinament)")
+        private val extra = Regex(
+            "\\b(?:civica|cittadinanza|sostegno|potenziament|compresenz|orientament|pcto|alternanza scuola|comportament|condotta|supplenz|sostituzion|sorveglianz|" +
+                "a disposizion|coordinament|assemblea|uscita didattica|visita guidata|attivita (?:didattic|integrativ|vari[ea]|extra))",
+        )
+        private val cover = Regex("\\b(?:supplen|sostituzion)")
         /** Parole dei nomi delle materie che non le distinguono. */
-        val generic = setOf("lingua", "cultura", "straniera", "letteratura", "scienze", "storia", "educazione", "laboratorio", "tecnologie", "progettazione",
+        private val generic = setOf("lingua", "cultura", "straniera", "letteratura", "scienze", "storia", "educazione", "laboratorio", "tecnologie", "progettazione",
             "tecnica", "applicata", "applicate", "integrate", "seconda", "terza", "prima", "attivita", "alternativa", "materia", "civica", "disciplina", "naturali", "fisica", "generale", "terra")
-        val directBefore = Regex(
+        private val directBefore = Regex(
             "(?:^ (?:- |• )?|\\b(?:verific[ah]e?|verif\\.?|compit[oi]|test|prov[ae]|interrogazion[ei]|interrogat[oiae]|oral[ei]|scritt[oi]|simulazion[ei]|recuper[oi]|parziale|eserciz\\w+|studiare|ripass\\w+|quiz|tema|versione)" +
                 "(?: (?:in classe|scritt[aeio]|oral[ei]|pratic[aeho]+|sommativ\\w+|formativ\\w+|programmat\\w+|comun[ei]|parallel\\w+|strutturat\\w+|di recupero|per casa|assenti|finale))*,? ?(?:di |d'|in |per |della |dell'|del )?)$",
         )
@@ -100,7 +110,7 @@ internal class SchoolSubjects(val subjects: List<Subject>) {
     }
 
     /** Senza educazione civica, sostegno e simili, se il docente ha anche una materia sua. */
-    fun own(list: List<Subject>): List<Subject> = list.filterNot { extra.containsMatchIn(normalized(it.registerName)) }.ifEmpty { list }
+    fun own(list: List<Subject>): List<Subject> = list.filterNot { isShared(it.registerName) }.ifEmpty { list }
 
     fun named(name: String): Subject? {
         val n = normalized(name)

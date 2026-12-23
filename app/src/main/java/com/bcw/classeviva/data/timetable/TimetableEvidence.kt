@@ -7,7 +7,7 @@ import java.time.LocalDate
 import kotlin.math.pow
 
 /**
- * Le lezioni registrate messe in modo che un modello possa ricavarne l'orario: per ogni giorno della settimana e ora, la
+ * Le lezioni registrate (già passate da `EffectiveSubjects`) messe in modo che un modello possa ricavarne l'orario: per ogni giorno della settimana e ora, la
  * materia di ogni settimana. Il modello risponde con una lettera e può scegliere solo tra le materie che a quell'ora ci
  * sono state davvero; dove non risponde, o dice il contrario di ciò che si vede quasi ogni settimana, decide
  * l'algoritmo (`generateEntries`).
@@ -16,6 +16,8 @@ class TimetableEvidence(lessons: List<Lesson>, today: LocalDate = Dates.today())
     private class Slot(val weeks: List<Set<String>>, /** Quanto pesa ogni materia, da 0 a 1; le settimane recenti contano di più. */ val share: Map<String, Double>)
 
     private val names = HashMap<String, String>()
+    /** Chi insegna ogni materia. Al modello va un numero, mai il nome. */
+    private val teachers = HashMap<String, HashMap<String, Int>>()
     private val slots: Map<Int, Map<Int, Slot>>
 
     init {
@@ -26,6 +28,7 @@ class TimetableEvidence(lessons: List<Lesson>, today: LocalDate = Dates.today())
                 val hours = HashMap<Int, MutableSet<String>>()
                 for (l in byDay.getValue(day)) {
                     names[lessonKey(l)] = l.subjectName
+                    if (l.authorName.isNotEmpty()) teachers.getOrPut(lessonKey(l)) { HashMap() }.merge(l.authorName, 1, Int::plus)
                     for (h in l.hour until l.hour + maxOf(1L, Math.round(l.duration)).toInt()) hours.getOrPut(h) { LinkedHashSet() } += lessonKey(l)
                 }
                 hours
@@ -48,7 +51,10 @@ class TimetableEvidence(lessons: List<Lesson>, today: LocalDate = Dates.today())
         val hours = slots.getValue(weekday).map { (hour, slot) ->
             hour to slot.weeks.joinToString(" ") { week -> week.mapNotNull { k -> keys.indexOf(k).takeIf { it >= 0 }?.let { 'A' + it } }.joinToString("+").ifEmpty { "-" } }
         }
-        return SmartPrompts.timetable(Weekday.lower(weekday), keys.mapIndexed { i, k -> 'A' + i to names.getValue(k) }, hours)
+        val main = keys.map { k -> teachers[k]?.entries?.sortedBy { it.key }?.maxByOrNull { it.value }?.key }
+        val numbers = main.filterNotNull().distinct()
+        val subjects = keys.mapIndexed { i, k -> SmartPrompts.TaughtSubject('A' + i, names.getValue(k), main[i]?.let { numbers.indexOf(it) + 1 }) }
+        return SmartPrompts.timetable(Weekday.lower(weekday), subjects, hours)
     }
 
     /** Le ore decise dalla risposta, per `generateEntries`. */
