@@ -557,7 +557,11 @@ private fun DashboardPane() {
                 trailing = { SelectButton(DashboardMode.entries.map { it to it.title }, p.dashboardMode(d), { p.set(p.dashboardModeKey(d), it.name) }) })
         }
         item { ToggleRow("Mostra \"Nei prossimi giorni\"", p.showUpcomingDays, { p.set("showUpcomingDays", it) }) }
-        item { ToggleRow("Riassunto della giornata", p.smartSummary, { p.set("smartSummary", it); model.smart.refresh() }, subtitle = "Verifiche, compiti, eventi e voti in poche frasi") }
+        item {
+            if (com.bcw.classeviva.data.PlusStore.isUnlocked) ToggleRow("Riassunto della giornata", p.smartSummary, { p.set("smartSummary", it); model.smart.refresh() }, subtitle = "Verifiche, compiti, eventi e voti in poche frasi")
+            else ListRow("Riassunto della giornata", subtitle = "Si sblocca con BCW+", onClick = { com.bcw.classeviva.data.PlusStore.presentPaywall() },
+                trailing = { Icon("lock", size = 20.dp, tint = Theme.scheme.onSurfaceVariant) })
+        }
         item { ListRow("Abbrevia il titolo", trailing = { SelectButton(TitleAbbreviation.entries.map { it to it.title }, p.titleAbbreviation, { p.set("titleAbbreviation", it.name) }) }) }
     }
 }
@@ -610,11 +614,11 @@ private fun TimetablePane() {
 }
 
 /**
- * Le opzioni dell'orario, spente e al 50% di opacità senza BCW+ (richiesta dell'utente, iOS 4.0): sopra c'è
+ * Le opzioni dell'orario e delle funzioni intelligenti, spente e al 50% di opacità senza BCW+ (richiesta dell'utente, iOS 4.0): sopra c'è
  * un velo che ferma i tocchi (non lo scorrimento della pagina) e TalkBack non le legge.
  */
 @Composable
-private fun LockedOptions(locked: Boolean, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun LockedOptions(locked: Boolean, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val alpha by animateFloatAsState(if (locked) 0.5f else 1f, Theme.motion.defaultEffectsSpec(), label = "locked")
     Box {
         Column(

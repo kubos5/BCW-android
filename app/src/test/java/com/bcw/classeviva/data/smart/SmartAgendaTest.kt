@@ -8,6 +8,7 @@ import com.bcw.classeviva.data.parseAgendaEvent
 import com.bcw.classeviva.data.timetable.TimetableEntry
 import com.bcw.classeviva.data.timetable.Weekday
 import com.bcw.classeviva.data.timetable.matchTests
+import com.bcw.classeviva.ui.components.SmartSample
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.junit.Test
@@ -240,5 +241,21 @@ class SmartAgendaTest {
         assertEquals("Spostata dall'8 gennaio", "Spostata dal 8 gennaio".elided())
         assertEquals("spostata all'11 gennaio", "spostata al 11 gennaio".elided())
         assertEquals("Spostata dal 18 gennaio", "Spostata dal 18 gennaio".elided())
+    }
+
+    /** Gli esempi dell'introduzione li leggono le regole vere: se cambiano, l'anteprima deve ancora dire la verità. */
+    @Test
+    fun `esempi dell'introduzione`() {
+        val hidden = SmartSample.hidden()
+        assertEquals(AgendaKind.event, hidden.kind)
+        val read = SmartSample.read(hidden)
+        assertEquals(AgendaKind.test, read.kind)
+        assertEquals("Storia", read.subjectName)
+        assertEquals(listOf("Domani c'è l'interrogazione di storia: Risorgimento."), SmartSample.summary(read))
+        val unclear = SmartSample.unclear()
+        assertEquals(SmartQuestion.IsTest, SmartSample.read(unclear).smart?.question)
+        val understood = SmartSample.read(unclear, guess = AgendaKind.test)
+        assertEquals(AgendaKind.test, understood.kind)
+        assertNull(understood.smart?.question)
     }
 }

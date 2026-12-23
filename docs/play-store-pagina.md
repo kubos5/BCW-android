@@ -20,7 +20,7 @@ Descrizione breve (80 caratteri, 67)
 Voti, compiti, verifiche e orario di Classeviva. App non ufficiale.
 ```
 
-Descrizione completa (4000 caratteri, 2726)
+Descrizione completa (4000 caratteri, 3157)
 
 ```text
 BCW è il registro elettronico ridisegnato: voti, compiti, verifiche, orario e comunicazioni in un'app veloce, chiara e bella da usare, in stile Material 3 Expressive.
@@ -49,6 +49,15 @@ ORARIO (BCW+)
 • Una bozza creata in automatico dalle lezioni registrate
 • Eventi da spostare e ridimensionare trascinandoli
 
+FUNZIONI INTELLIGENTI (BCW+)
+• Riconosce le verifiche e i compiti segnati come semplici eventi
+• Riassunto della giornata in poche frasi
+• Previsione della media a fine periodo
+• Cosa studiare per una verifica e un piano di studio
+• Ricerca con le frasi, come "voti sotto il 6"
+• Scadenze trovate nelle comunicazioni che apri
+• Se vuoi, un modello AI che lavora sul telefono o un servizio con la tua chiave
+
 WIDGET E LEZIONE IN CORSO (BCW+)
 • Widget per la schermata Home: orario, lezione in corso, compiti e verifiche, prossima verifica, media
 • La lezione in corso nelle notifiche e nella schermata di blocco, con quanto manca e cosa c'è dopo; da Android 16 anche nella barra di stato
@@ -76,8 +85,10 @@ PRIVACY
 Niente pubblicità né strumenti di analisi. Senza account BCW le credenziali restano sul telefono e vanno solo a Classeviva. Il codice è pubblico su GitHub.
 
 BCW+
-Orario, widget e lezione in corso nelle notifiche si sbloccano con BCW+, un acquisto unico, senza abbonamento. Tutto il resto è gratis.
+Orario, funzioni intelligenti, widget e lezione in corso nelle notifiche si sbloccano con BCW+, un acquisto unico, senza abbonamento. Tutto il resto è gratis.
 ```
+
+La sezione "Funzioni intelligenti" e le funzioni intelligenti tra quelle di BCW+ valgono dalla 4.2: finché sul Play Store c'è la 4.1.x vanno tolte.
 
 Altri campi
 
@@ -115,10 +126,10 @@ Nome (55 caratteri, 4)
 BCW+
 ```
 
-Descrizione (200 caratteri, 45)
+Descrizione (200 caratteri, 68)
 
 ```text
-Orario, widget e lezione in corso, per sempre
+Orario, funzioni intelligenti, widget e lezione in corso, per sempre
 ```
 
 ## Per chi revisiona l'app
@@ -131,7 +142,7 @@ Nome delle istruzioni
 Demo senza account / Demo, no account needed
 ```
 
-Istruzioni in inglese (762 caratteri)
+Istruzioni in inglese (821 caratteri)
 
 ```text
 BCW is an unofficial client for the Italian school register Classeviva, so a real login needs an account issued by a school. No credentials are required to review the app:
@@ -141,12 +152,12 @@ BCW is an unofficial client for the Italian school register Classeviva, so a rea
 
 Every section then works with sample data and nothing is sent to Classeviva.
 
-BCW+ (one-time purchase, product ID bcw_plus) unlocks the "Orario" tab, the home screen widgets and the "Lezione in corso" notification. To reach it, open the "Orario" tab and tap "Scopri BCW+", or use the banner at the top of Impostazioni (gear icon in the "Tu" tab).
+BCW+ (one-time purchase, product ID bcw_plus) unlocks the "Orario" tab, the smart features (Impostazioni > Funzioni intelligenti), the home screen widgets and the "Lezione in corso" notification. To reach it, open the "Orario" tab and tap "Scopri BCW+", or use the banner at the top of Impostazioni (gear icon in the "Tu" tab).
 
 The BCW account is optional and only syncs settings and timetable. It can be deleted in Impostazioni > Account > "Elimina l'account BCW…".
 ```
 
-Istruzioni in italiano (741 caratteri)
+Istruzioni in italiano (806 caratteri)
 
 ```text
 BCW è un client non ufficiale del registro elettronico Classeviva: per entrare davvero serve l'account di una scuola. Per la revisione non servono credenziali:
@@ -156,7 +167,7 @@ BCW è un client non ufficiale del registro elettronico Classeviva: per entrare 
 
 Tutte le sezioni funzionano con dati di esempio e niente viene inviato a Classeviva.
 
-BCW+ (acquisto unico, ID prodotto bcw_plus) sblocca la scheda Orario, i widget e la notifica "Lezione in corso". Ci si arriva dalla scheda Orario con "Scopri BCW+" o dal banner in cima alle Impostazioni (ingranaggio nella scheda Tu).
+BCW+ (acquisto unico, ID prodotto bcw_plus) sblocca la scheda Orario, le funzioni intelligenti (Impostazioni > Funzioni intelligenti), i widget e la notifica "Lezione in corso". Ci si arriva dalla scheda Orario con "Scopri BCW+" o dal banner in cima alle Impostazioni (ingranaggio nella scheda Tu).
 
 L'account BCW è facoltativo e serve solo a sincronizzare impostazioni e orario. Si elimina da Impostazioni > Account > "Elimina l'account BCW…".
 ```

@@ -3,7 +3,6 @@ package com.bcw.classeviva.data.smart
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.Lesson
-import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.SubjectSummary
 import com.bcw.classeviva.util.Dates
 import java.time.LocalDate
@@ -15,8 +14,8 @@ import kotlinx.coroutines.withContext
 /** Le frasi del riassunto di un giorno; vuoto se è spento o se non c'è niente da dire. */
 fun AppModel.daySummary(day: LocalDate): List<String> {
     if (!preferences.smartSummary) return emptyList()
-    // L'orario dice solo a che ora è una prova: con la scheda nascosta o senza BCW+ non conta.
-    val entries = if (calendarStatus(day)?.isHoliday == true || !PlusStore.isUnlocked || !preferences.showsTimetableTab) emptyList() else timetable.entriesOn(day, includingDraft = false)
+    // L'orario dice solo a che ora è una prova: con la scheda nascosta non conta.
+    val entries = if (calendarStatus(day)?.isHoliday == true || !preferences.showsTimetableTab) emptyList() else timetable.entriesOn(day, includingDraft = false)
     return DaySummary.sentences(DayFacts(
         day = day, now = Dates.now(), entries = entries, events = events(day), isDone = { preferences.isCompleted(it) },
         nextTests = agenda.filter { it.isActiveTest && it.day.isAfter(day) && !it.day.isAfter(day.plusDays(21)) }.sortedBy { it.day },

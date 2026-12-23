@@ -58,11 +58,15 @@ class BCWApplication : Application() {
                 }
             }
         }
-        // Dopo un acquisto o un rimborso di BCW+ widget e lezione in corso si rifanno subito, e il modello scelto
-        // per le funzioni intelligenti si accende o si spegne.
+        // Dopo un acquisto o un rimborso di BCW+ widget e lezione in corso si rifanno subito, e le funzioni
+        // intelligenti si accendono o si spengono. Se è arrivato solo il prezzo cambiano i widget bloccati.
+        var unlocked = PlusStore.isUnlocked
         PlusStore.onChange = {
-            model.hooks?.dataChanged()
-            model.smart.refresh()
+            if (PlusStore.isUnlocked == unlocked) model.hooks?.dataChanged()
+            else {
+                unlocked = PlusStore.isUnlocked
+                model.plusChanged()
+            }
         }
         // All'avvio in background (widget, notifiche) solo la cache: l'aggiornamento parte aprendo l'app.
         model.bootstrap(refresh = false)

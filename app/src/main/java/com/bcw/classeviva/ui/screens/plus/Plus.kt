@@ -171,8 +171,8 @@ private val SHEET_RADIUS = 28.dp
 private val CLOSE_INSET = 11.dp
 
 /**
- * La schermata di BCW+ (build del Play Store): cosa sblocca (orario, lezione in corso nelle notifiche,
- * widget), con due widget d'esempio in anteprima, e l'acquisto unico. Dopo il pagamento diventa un
+ * La schermata di BCW+ (build del Play Store): cosa sblocca (orario, funzioni intelligenti, lezione in
+ * corso nelle notifiche, widget), con due widget d'esempio in anteprima, e l'acquisto unico. Dopo il pagamento diventa un
  * grazie e tutto è già sbloccato sotto (`PlusStore.isUnlocked` è stato di Compose). Si apre dal banner
  * delle Impostazioni, dalla scheda Orario, dall'introduzione e dai widget bloccati (`bcw://plus`).
  */
@@ -257,12 +257,12 @@ private fun PlusOffer(onThanks: () -> Unit) {
                 }) {
                     item { PlusFeatureRow("timetable", "cookie9Sided", Theme.colors.subject(3).color, "Orario",
                         "Tieni traccia delle materie della settimana con note, file, e intervalli. Scegli i tuoi colori con le palette personalizzate, e lascia che BCW inserisca i dati in automatico.") }
+                    item { PlusFeatureRow("sparkles", "softBurst", Theme.colors.subject(4).color, "Funzioni intelligenti",
+                        "BCW riconosce le verifiche segnate male, riassume la giornata, prevede la media e ti aiuta a studiare. Puoi aggiungere anche un modello AI, sul telefono o con la tua chiave.") }
                     item { PlusFeatureRow("lockClock", "sunny", Theme.colors.subject(5).color, "Lezione in corso",
                         "Tieni traccia della lezione in corso direttamente dalle notifiche e dalla schermata di blocco.") }
                     item { PlusFeatureRow("widgets", "clover4Leaf", Theme.colors.subject(1).color, "Widget",
                         "Consulta il tuo orario, le prossime verifiche o i tuoi voti a colpo d'occhio direttamente dalla schermata Home.") }
-                    item { PlusFeatureRow("sparkles", "softBurst", Theme.colors.subject(4).color, "Modelli AI",
-                        "Aggiungi un modello alle funzioni intelligenti: Gemini Nano o Gemma 4, che lavorano sul telefono, o un servizio con la tua chiave.") }
                     item { PlusFeatureRow("cloud", "puffy", Theme.colors.subject(7).color, "Sempre con te",
                         "L'orario si sincronizza con il tuo account BCW, insieme agli allegati, su tutti i tuoi dispositivi.") }
                 }
@@ -382,7 +382,7 @@ private fun PlusHero(appeared: () -> Float, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PlusWordmark(44.dp)
-            Text("L'orario e i widget, per sempre", style = Theme.type.role(TextRole.titleM), color = s.onPrimaryContainer.copy(alpha = 0.85f), textAlign = TextAlign.Center)
+            Text("Orario, widget e funzioni intelligenti", style = Theme.type.role(TextRole.titleM), color = s.onPrimaryContainer.copy(alpha = 0.85f), textAlign = TextAlign.Center)
         }
     }
 }
@@ -484,7 +484,7 @@ private fun PlusThanks(done: () -> Unit) {
             ) {
                 Text("Grazie!", style = Theme.type.style(36, 600, rounded = true), color = Theme.scheme.onSurface)
                 Text(
-                    "BCW+ è attiva: l'orario, la lezione in corso nelle notifiche e i widget sono sbloccati.",
+                    "BCW+ è attiva: l'orario, le funzioni intelligenti, la lezione in corso e i widget sono sbloccati.",
                     style = Theme.type.role(TextRole.bodyL), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,
                 )
             }
@@ -499,6 +499,7 @@ private fun PlusThanks(done: () -> Unit) {
                         LiveUpdates.refresh(ui.context)
                     }, icon = "lockClock", subtitle = "Nelle notifiche e nella schermata di blocco")
                 }
+                item { ListRow("Aggiungi un modello AI", subtitle = "Se vuoi, in Impostazioni › Funzioni intelligenti", leading = { FormIcon("sparkles") }) }
                 item {
                     ListRow(
                         "Aggiungi i widget", subtitle = "Tieni premuto uno spazio vuoto della schermata Home, poi Widget, e cerca BCW.",
@@ -541,7 +542,7 @@ fun TimetableLocked() {
                 Column(Modifier.widthIn(max = 480.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("L'orario richiede BCW+", style = Theme.type.style(24, 550, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
                     Text(
-                        "L'orario, con la lezione in corso nelle notifiche e i widget, si sblocca con un pagamento unico di ${PlusStore.price}.",
+                        "L'orario, con le funzioni intelligenti, la lezione in corso e i widget, si sblocca con un pagamento unico di ${PlusStore.price}.",
                         style = Theme.type.role(TextRole.bodyL), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,
                     )
                 }

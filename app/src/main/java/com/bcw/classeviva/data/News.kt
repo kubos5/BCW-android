@@ -183,6 +183,12 @@ object News {
         val flag = "bcw.smartNewsBaseline.$owner"
         if (store.getBoolean(flag, false)) return
         store.edit().putBoolean(flag, true).apply()
+        markRecognizedSeen(model, store)
+    }
+
+    /** Le verifiche che BCW riconosce negli eventi del registro c'erano già: non sono novità (anche quando arriva BCW+). */
+    fun markRecognizedSeen(model: AppModel, store: SharedPreferences) {
+        val owner = model.activeAccountID ?: return
         val stored = store.getString(key(owner, NewsKind.agenda), null)?.let { parseJson(it) as? JsonArray }?.mapNotNull { (it as? JsonPrimitive)?.content } ?: return
         val recognized = model.agenda.filter { it.smart?.registerKind == AgendaKind.event }.map { it.id.toString() }.filter { it !in stored }
         if (recognized.isNotEmpty()) write(store, owner, NewsKind.agenda, (stored + recognized).takeLast(MAX_SEEN))

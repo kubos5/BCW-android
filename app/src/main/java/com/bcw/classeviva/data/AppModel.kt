@@ -1063,6 +1063,13 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         hooks?.dataChanged()
     }
 
+    /** BCW+ è arrivata o non c'è più: le funzioni intelligenti si accendono o si spengono, con i loro promemoria. */
+    fun plusChanged() {
+        if (!isDemo) News.markRecognizedSeen(this, defaults)
+        remindersChanged()
+        smart.refresh()
+    }
+
     /**
      * L'utente dice com'è davvero un evento (tipo, giorno, o com'è sul registro); `null` toglie la correzione
      * e torna a decidere BCW. La correzione non è una novità: non parte nessuna notifica.

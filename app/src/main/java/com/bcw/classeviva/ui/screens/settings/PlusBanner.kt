@@ -135,7 +135,7 @@ private fun BuyBanner() {
             .semantics { contentDescription = "Acquista BCW+, ${PlusStore.price}" },
     ) {
         Shaped("cookie9Sided", s.primary, 52.dp) { Icon("plus", size = 32.dp, tint = s.onPrimary) }
-        BannerText("Acquista BCW+", "Orario, lezione in corso e widget con un pagamento unico", s.onPrimaryContainer)
+        BannerText("Acquista BCW+", "Orario, funzioni intelligenti e widget con un pagamento unico", s.onPrimaryContainer)
         Box(Modifier.height(36.dp).clip(CircleShape).background(s.primary).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
             Text(PlusStore.price, style = Theme.type.numeral(15, 700), color = s.onPrimary, maxLines = 1)
         }
@@ -166,7 +166,7 @@ private fun ThanksBanner() {
                 }),
                 modifier = Modifier.semantics { contentDescription = "Grazie per il supporto" },
             )
-            Text("BCW+ è attiva: orario, lezione in corso e widget sono sbloccati", style = Theme.type.style(13, lineHeight = 17.sp), color = ink.copy(alpha = 0.82f))
+            Text("BCW+ è attiva: orario, funzioni intelligenti e widget sono sbloccati", style = Theme.type.style(13, lineHeight = 17.sp), color = ink.copy(alpha = 0.82f))
         }
         HideButton(ink) { hide(model.preferences, ui) }
     }
@@ -274,7 +274,7 @@ private fun PlayStoreSection() {
     ListGroup(
         header = "BCW+",
         footer = if (purchased) "Grazie per aver sostenuto BCW! BCW+ resta tua su tutti i dispositivi con lo stesso account Google."
-        else "Orario, lezione in corso e widget con un pagamento unico di ${PlusStore.price}, senza abbonamento.",
+        else "Orario, funzioni intelligenti, lezione in corso e widget con un pagamento unico di ${PlusStore.price}, senza abbonamento.",
     ) {
         if (purchased) {
             item { ToggleRow("Mostra il banner nelle Impostazioni", prefs.showsPlusBanner, { prefs.set("showsPlusBanner", it) }, icon = "favorite") }

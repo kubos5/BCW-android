@@ -69,6 +69,8 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
     val state: State get() = testState ?: current
 
     val isSupported: Boolean by lazy { isSupported(this.context) }
+    /** Memoria e spazio in abbondanza, non solo quanto basta: allora si può consigliare. */
+    val isComfortable: Boolean by lazy { memory(this.context).totalMem >= 5_300_000_000L && this.context.filesDir.usableSpace >= 8_000_000_000L }
     /** Quanto è già scaricato di un download interrotto. */
     val partialBytes: Long get() = files.part.length()
 

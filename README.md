@@ -34,7 +34,7 @@
 Come su iOS, BCW per Android ha due build dallo stesso codice:
 
 - GitHub: quella delle release qui sopra. Gratuita, con tutte le funzioni sbloccate, il menu di debug e l'aggiornamento dentro all'app.
-- Play Store: orario, widget, lezione in corso e i modelli delle funzioni intelligenti si sbloccano con BCW+, un acquisto unico di 2,99 €. Tutto il resto è gratuito, anche le funzioni intelligenti con le sole regole, e le versioni nuove le installa il Play Store.
+- Play Store: orario, funzioni intelligenti, widget e lezione in corso si sbloccano con BCW+, un acquisto unico di 2,99 €. Tutto il resto è gratuito, e le versioni nuove le installa il Play Store.
 
 Le due build hanno firme diverse: per passare dall'una all'altra bisogna prima disinstallare BCW. L'orario si porta con un backup (Impostazioni › Orario) o con un account BCW.
 

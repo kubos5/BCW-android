@@ -124,6 +124,7 @@ import com.bcw.classeviva.data.AppearanceMode
 import com.bcw.classeviva.data.DashboardMode
 import com.bcw.classeviva.data.NewsKind
 import com.bcw.classeviva.data.Phase
+import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.timetable.GenerationSettings
 import com.bcw.classeviva.data.timetable.TimetableDraft
 import com.bcw.classeviva.platform.BackgroundRefresh
@@ -133,6 +134,7 @@ import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.ErrorBox
 import com.bcw.classeviva.ui.components.FormIcon
+import com.bcw.classeviva.ui.components.ListFooter
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.ShapeNames
@@ -169,9 +171,10 @@ import kotlin.math.sin
 
 /**
  * I passaggi dell'introduzione: forma in cima, icona al centro, dimensione della forma.
- * Accoglienza, colori, tema, Dashboard, funzioni, notifiche, accesso a Classeviva, account BCW,
- * orario ricavato dalle lezioni (con la scheda Orario e un account), fine. Come iOS 4.1 "Forme e
- * movimento" non c'è più (si sceglie in Impostazioni › Aspetto) e le notifiche hanno un passaggio loro.
+ * Accoglienza, colori, tema, Dashboard, funzioni, notifiche, funzioni intelligenti e modello (4.2, `SmartSteps.kt`;
+ * il modello solo con BCW+), accesso a Classeviva, account BCW, orario ricavato dalle lezioni (con la scheda
+ * Orario e un account), fine. Come iOS 4.1 "Forme e movimento" non c'è più (si sceglie in Impostazioni › Aspetto)
+ * e le notifiche hanno un passaggio loro.
  */
 private enum class Step(val shape: String, val icon: String?, val size: Int) {
     welcome("cookie12Sided", null, 196),
@@ -180,6 +183,8 @@ private enum class Step(val shape: String, val icon: String?, val size: Int) {
     dashboard("gem", "dashboard", 84),
     features("puffy", "tune", 84),
     notifications("clover8Leaf", "bellActive", 84),
+    smart("softBoom", "lightbulb", 84),
+    model("cookie6Sided", "memory", 84),
     classeviva("cookie9Sided", "graduationCap", 84),
     bcw("sunny", "cloud", 84),
     timetable("cookie7Sided", "wand", 84),
@@ -190,8 +195,8 @@ private enum class Step(val shape: String, val icon: String?, val size: Int) {
 private val LocalReportScroll = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 private val NO_SCROLL_REPORT: (Boolean) -> Unit = {}
 
-private val SATELLITES_A = listOf("pill", "gem", "cookie6Sided", "pentagon", "sunny", "clover4Leaf", "puffyDiamond", "arch", "pill", "flower")
-private val SATELLITES_B = listOf("cookie9Sided", "pill", "sunny", "gem", "puffy", "softBoom", "pill", "cookie7Sided", "clover4Leaf", "clover8Leaf")
+private val SATELLITES_A = listOf("pill", "gem", "cookie6Sided", "pentagon", "sunny", "clover4Leaf", "pentagon", "flower", "puffyDiamond", "arch", "pill", "flower")
+private val SATELLITES_B = listOf("cookie9Sided", "pill", "sunny", "gem", "puffy", "softBoom", "gem", "sunny", "pill", "cookie7Sided", "clover4Leaf", "clover8Leaf")
 
 /** Le forme dei campioni dei colori: ogni colore la sua. */
 private val SWATCH_SHAPES = listOf("cookie9Sided", "sunny", "clover4Leaf", "cookie6Sided", "gem", "softBurst", "flower", "puffy", "cookie12Sided", "pentagon")
@@ -234,8 +239,15 @@ fun OnboardingScreen() {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val steps = Step.entries.filter {
-        it != Step.timetable || (prefs.showsTimetableTab && model.phase == Phase.signedIn && !hasTimetable)
+        when (it) {
+            Step.timetable -> prefs.showsTimetableTab && model.phase == Phase.signedIn && !hasTimetable
+            // Il modello serve alle funzioni intelligenti, che sono di BCW+: arriva subito dopo averla sbloccata.
+            Step.model -> PlusStore.isUnlocked
+            else -> true
+        }
     }
+    // Se il telefono ha Gemini Nano lo dice Android, con calma: si chiede prima di arrivare al passaggio.
+    LaunchedEffect(PlusStore.isUnlocked) { if (PlusStore.isUnlocked) model.smart.nano.check() }
     // Un passaggio sparito (l'orario, spegnendo la scheda) porta al successivo.
     val current = if (step in steps) step else steps.firstOrNull { it.ordinal > step.ordinal } ?: Step.done
     val index = steps.indexOf(current)
@@ -442,6 +454,8 @@ private fun StepContent(
         Step.dashboard.name -> DashboardPage(onNext)
         Step.features.name -> FeaturesPage(onNext)
         Step.notifications.name -> NotificationsPage(onNext)
+        Step.smart.name -> SmartPage(onNext)
+        Step.model.name -> ModelPage(onNext)
         Step.classeviva.name -> ClassevivaPage(onNext)
         Step.bcw.name -> BCWPage(onNext, orbit, roomy, onBcwPageHeight)
         Step.timetable.name -> TimetableSetupPage(generation, onGeneration, onDraft, onNext)
@@ -454,7 +468,7 @@ private fun StepContent(
 
 /** Titolo, spiegazione e contenuto che scorrono, con le azioni ferme in fondo. */
 @Composable
-private fun StepPage(
+internal fun StepPage(
     title: String, subtitle: String, actions: @Composable ColumnScope.() -> Unit,
     onNeededHeight: ((Dp) -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -509,7 +523,7 @@ private fun CenterPage(title: String, text: String, actions: @Composable ColumnS
 
 /** Il pulsante principale: "Continua" con la freccia. */
 @Composable
-private fun NextButton(title: String = "Continua", enabled: Boolean = true, loading: Boolean = false, onClick: () -> Unit) {
+internal fun NextButton(title: String = "Continua", enabled: Boolean = true, loading: Boolean = false, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled && !loading, modifier = Modifier.fillMaxWidth().height(56.dp)) {
         if (loading) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current)
         else {
@@ -1357,10 +1371,10 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
         actions = {
             // Build del Play Store senza BCW+: il lucchetto al posto della bacchetta, e il tocco apre la
             // schermata dell'acquisto (dopo il pagamento il pulsante torna quello di sempre, come iOS 4.1).
-            val locked = !com.bcw.classeviva.data.PlusStore.isUnlocked
+            val locked = !PlusStore.isUnlocked
             Button(onClick = {
                 if (locked) {
-                    com.bcw.classeviva.data.PlusStore.presentPaywall()
+                    PlusStore.presentPaywall()
                     return@Button
                 }
                 scope.launch {
@@ -1382,6 +1396,7 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
         },
     ) {
         GenerationFields(settings, onSettings)
+        arrivingModel()?.let { if (!model.smart.canWrite) ListFooter("$it si sta ancora scaricando: per ora l'orario lo ricava BCW con le regole.") }
         error?.let { ErrorBox(it) }
     }
 }
@@ -1430,11 +1445,12 @@ private fun DonePage(onFinish: (Offset?) -> Unit) {
     val model = LocalModel.current
     val signedIn = model.phase == Phase.signedIn
     val firstName = model.displayName.split(" ").firstOrNull().orEmpty()
+    val arriving = arrivingModel()?.let { " $it si sta ancora scaricando: quando è pronto si accende da solo." }.orEmpty()
     CenterPage(
         // Niente nome con un account genitore: sulla tessera c'è quello dello studente (iOS 4.1).
         if (signedIn && !model.isDemo && !model.isParentAccount && firstName.isNotEmpty()) "Tutto pronto, $firstName!" else "Tutto pronto!",
-        if (signedIn) "BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale."
-        else "Manca solo l'accesso a Classeviva: lo trovi nella prossima schermata.",
+        if (signedIn) "BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale.$arriving"
+        else "Manca solo l'accesso a Classeviva: lo trovi nella prossima schermata.$arriving",
     ) { center ->
         NextButton(if (signedIn) "Apri BCW" else "Vai all'accesso") { onFinish(center()) }
     }

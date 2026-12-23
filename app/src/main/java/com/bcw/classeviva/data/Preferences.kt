@@ -323,14 +323,17 @@ class Preferences(private val store: SharedPreferences) {
 
     // MARK: Funzioni intelligenti
 
-    val smartEvents: Boolean get() = bool("smartEvents")
-    val smartSummary: Boolean get() = bool("smartSummary")
-    val smartStudy: Boolean get() = bool("smartStudy")
-    val smartForecast: Boolean get() = bool("smartForecast")
+    /** Le funzioni intelligenti, con le regole o con un modello, fanno parte di BCW+: senza sono spente, e la scelta resta salvata. */
+    private fun smart(key: String) = PlusStore.isUnlocked && bool(key)
+
+    val smartEvents: Boolean get() = smart("smartEvents")
+    val smartSummary: Boolean get() = smart("smartSummary")
+    val smartStudy: Boolean get() = smart("smartStudy")
+    val smartForecast: Boolean get() = smart("smartForecast")
     /** La ricerca capisce le frasi e corregge gli errori di battitura (4.2). */
-    val smartSearch: Boolean get() = bool("smartSearch")
+    val smartSearch: Boolean get() = smart("smartSearch")
     /** Le scadenze e gli appuntamenti nelle circolari aperte (4.2). */
-    val smartNotices: Boolean get() = bool("smartNotices")
+    val smartNotices: Boolean get() = smart("smartNotices")
 
     private var namesCache: Pair<JsonElement?, SubjectNaming>? = null
 
@@ -343,8 +346,8 @@ class Preferences(private val store: SharedPreferences) {
             return SubjectNaming(names?.toMap() ?: emptyMap()).also { namesCache = raw to it }
         }
 
-    /** La proposta dei nomi corti delle materie è già stata accettata o chiusa. */
-    val subjectProposalsHidden: Boolean get() = bool("subjectProposalsHidden")
+    /** La proposta dei nomi corti delle materie è già stata accettata o chiusa, o manca BCW+ (a mano si rinominano comunque). */
+    val subjectProposalsHidden: Boolean get() = !PlusStore.isUnlocked || bool("subjectProposalsHidden")
     val timetableUsesModel: Boolean get() = bool("timetableUsesModel")
     val timetableShortNames: Boolean get() = bool("timetableShortNames")
     fun setSubjectNames(names: Map<String, String>) = set("subjectNames", JsonObject(names.mapValues { JsonPrimitive(it.value) }))

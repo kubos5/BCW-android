@@ -526,12 +526,106 @@ class SmartUiTest : AppUiHarness() {
         check(!model.smart.cloud.isComplete)
     }
 
-    /** Un telefono con Gemini Nano e abbastanza memoria per Gemma: si sceglie quale usare, e si scarica Gemma. */
-    @Test
-    fun deviceModels() {
+    /** Il telefono delle prove dei modelli: a 64 bit e con 8 GB di memoria. */
+    private fun capablePhone() {
         org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SUPPORTED_ABIS", arrayOf("arm64-v8a", "armeabi-v7a"))
         org.robolectric.Shadows.shadowOf(rule.activity.getSystemService(android.app.ActivityManager::class.java))
             .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem = 7_600_000_000; availMem = 3_000_000_000 })
+    }
+
+    /** Introduzione: che cosa fanno le funzioni intelligenti, la scelta del modello, il download e che cosa cambia. */
+    @Test
+    fun onboardingModel() {
+        capablePhone()
+        val smart = model.smart
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.downloadable }
+        settle(3000)
+        click("Inizia")
+        text("Viola").performClick()
+        settle(1800)
+        repeat(5) { click("Continua") }
+        waitForText("BCW ti dà una mano")
+        shot("onboarding-smart-1")
+        // L'esempio segue gli interruttori.
+        click("Riassunto della giornata")
+        check(!model.preferences.smartSummary)
+        click("Riconosci verifiche e compiti")
+        check(!model.preferences.smartEvents)
+        shot("onboarding-smart-2-off")
+        click("Riassunto della giornata")
+        click("Riconosci verifiche e compiti")
+        click("Continua")
+
+        // Si parte dalle regole; Gemini Nano, che è già di Android, è quello consigliato.
+        waitForText("Vuoi aggiungere un modello?")
+        assertEquals(EngineKind.rules, smart.effective)
+        assertEquals(DeviceModel.nano, smart.recommended)
+        check(shows("Consigliato") && shows("Gemma 4") && shows("Servizio con la tua chiave"))
+        shot("onboarding-model-1-rules")
+        click("Gemini Nano")
+        waitForText("Scarica Gemini Nano")
+        shot("onboarding-model-2-nano")
+        // Con Gemma il pulsante lo scarica; poi si può andare avanti.
+        click("Gemma 4")
+        waitForText("Scarica Gemma 4")
+        assertEquals(DeviceModel.gemma, smart.deviceModel)
+        shot("onboarding-model-3-gemma")
+        check(!shows("Continua"))
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0.42f) }
+        waitForText("403 MB di 960 MB. Puoi uscire da BCW: il download continua.")
+        shot("onboarding-model-4-downloading")
+        dark(true)
+        shot("onboarding-model-5-dark")
+        dark(false)
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Failed("Il file scaricato è rovinato. Riprova.") }
+        waitForText("Il file scaricato è rovinato. Riprova.")
+        shot("onboarding-model-6-failed")
+        // Il servizio chiede prima il consenso (i suoi dati sono salvati qui: il dialogo con i campi non si apre con
+        // Robolectric): annullando resta la scelta di prima.
+        rule.runOnUiThread { smart.saveCloud(CloudSettings("api.esempio.com/v1", "modello-piccolo", "chiave-segreta")) }
+        click("Servizio con la tua chiave")
+        waitForText("Mandare i testi a api.esempio.com?")
+        click("Annulla")
+        assertEquals(EngineKind.device, smart.effective)
+        // Mentre si scarica l'orario e la fine lo dicono.
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0.6f); smart.nano.testState = GeminiNano.State.unavailable }
+        settle()
+        click("Continua")
+        click("Prova la demo")
+        settle(3000)
+        click("No, grazie")
+        waitForText("Gemma 4 si sta ancora scaricando: per ora l'orario lo ricava BCW con le regole.")
+        shot("onboarding-model-7-timetable")
+        click("Lo farò dopo")
+        waitFor("fine") { rule.onAllNodesWithText("quando è pronto si accende da solo", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("onboarding-model-8-done")
+        rule.runOnUiThread { smart.gemma.testState = null; smart.nano.testState = null; smart.choose(EngineKind.rules) }
+    }
+
+    /** I due passaggi sugli schermi larghi. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun onboardingModelWide() {
+        capablePhone()
+        settle(3000)
+        click("Inizia")
+        text("Blu").performClick()
+        settle(1800)
+        repeat(5) { click("Continua") }
+        waitForText("BCW ti dà una mano")
+        shot("onboarding-smart-wide")
+        click("Continua")
+        waitForText("Vuoi aggiungere un modello?")
+        click("Gemma 4")
+        waitForText("Scarica Gemma 4")
+        shot("onboarding-model-wide")
+        rule.runOnUiThread { model.smart.choose(EngineKind.rules) }
+    }
+
+    /** Un telefono con Gemini Nano e abbastanza memoria per Gemma: si sceglie quale usare, e si scarica Gemma. */
+    @Test
+    fun deviceModels() {
+        capablePhone()
         startDemo()
         val smart = model.smart
         // Android dice a che punto è il download, ma non sempre: senza un totale niente percentuali inventate.

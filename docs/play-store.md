@@ -4,7 +4,7 @@ BCW per Android ha due build dalla stessa base di codice, come BCW per iOS:
 
 | | GitHub (`github`) | Play Store (`playStore`) |
 | --- | --- | --- |
-| Orario, widget, lezione in corso, modelli delle funzioni intelligenti | sbloccati | con BCW+, un acquisto unico |
+| Orario, funzioni intelligenti, widget, lezione in corso | sbloccati | con BCW+, un acquisto unico |
 | Tutto il resto | gratis | gratis |
 | Menu di debug | sì, nascosto di serie | no |
 | Versioni nuove | avviso e installazione dentro all'app | le installa il Play Store |
@@ -73,7 +73,7 @@ Le funzioni intelligenti (Impostazioni › Funzioni intelligenti) lavorano sul t
 Monetizza con Play › Prodotti › Prodotti una tantum:
 
 1. ID prodotto `bcw_plus`. È scritto nel codice (`PlayBilling.PRODUCT_ID`) e nella Console non si può cambiare né riusare.
-2. Nome "BCW+", descrizione "Orario, widget, lezione in corso e modelli AI, per sempre".
+2. Nome "BCW+", descrizione "Orario, funzioni intelligenti, widget e lezione in corso, per sempre" (fino alla 4.2 senza le funzioni intelligenti).
 3. Un'opzione di acquisto (non un noleggio), a 2,99 € in Italia.
 4. Attiva l'opzione di acquisto: finché non è attiva l'app dice che BCW+ non è disponibile.
 

@@ -87,6 +87,8 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     private var preferredModel by mutableStateOf(DeviceModel.of(defaults.getString(DEVICE_MODEL, null)))
     /** I modelli che questo telefono può usare. */
     val deviceModels: List<DeviceModel> get() = listOfNotNull(DeviceModel.nano.takeIf { nano.isSupported }, DeviceModel.gemma.takeIf { gemma.isSupported })
+    /** Quello da consigliare a chi sceglie: Gemini Nano, che è già di Android, o Gemma se il telefono la regge bene; `null` = bastano le regole. */
+    val recommended: DeviceModel? get() = DeviceModel.nano.takeIf { nano.isSupported } ?: DeviceModel.gemma.takeIf { gemma.isSupported && gemma.isComfortable }
     val deviceModel: DeviceModel? get() = preferredModel.takeIf { it in deviceModels } ?: deviceModels.firstOrNull()
 
     fun choose(model: DeviceModel) {

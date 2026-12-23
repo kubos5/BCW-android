@@ -110,6 +110,13 @@ class AppUiTest : AppUiHarness() {
         shot("onboarding-06e-notifications-private")
         model.preferences.set("notificationsHideDetails", false)
         click("Continua")
+        // 4.2: le funzioni intelligenti, con l'esempio che segue gli interruttori, e poi il modello.
+        waitForText("BCW ti dà una mano")
+        shot("onboarding-06f-smart")
+        click("Continua")
+        waitForText("Vuoi aggiungere un modello?")
+        shot("onboarding-06g-model")
+        click("Continua")
         shot("onboarding-07-classeviva")
         click("Prova la demo")
         settle(3000)
@@ -184,7 +191,7 @@ class AppUiTest : AppUiHarness() {
             settle(1800)
             repeat(4) { click("Continua") }
             waitForText("Non perderti le cose importanti")
-            click("Continua")
+            repeat(3) { click("Continua") }
             waitForText("Sei già dentro")
             shot("onboarding-signedin-01-accounts")
             click("Esci da Classeviva…")
@@ -212,7 +219,7 @@ class AppUiTest : AppUiHarness() {
             click("Inizia")
             text("Viola").performClick()
             settle(1800)
-            repeat(5) { click("Continua") }
+            repeat(7) { click("Continua") }
             waitForText("Sei già dentro")
             shot("onboarding-signedin-05-one")
         } finally {

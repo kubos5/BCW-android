@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.smart.engine.CloudModel
 import com.bcw.classeviva.data.smart.engine.CloudSettings
 import com.bcw.classeviva.data.smart.engine.DeviceModel
@@ -43,56 +41,42 @@ import com.bcw.classeviva.ui.components.WavyProgress
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalUi
-import com.bcw.classeviva.ui.shell.block
 import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.util.isMetered
 import kotlinx.coroutines.launch
 
 /** Impostazioni › Funzioni intelligenti › Motore: solo regole, un modello sul telefono o un servizio con la propria chiave. */
-internal fun LazyListScope.engineBlocks() {
-    block("engine") {
-        val smart = LocalModel.current.smart
-        val unlocked = PlusStore.isUnlocked
-        var asksCloud by remember { mutableStateOf(false) }
-        // Una colonna sola: con "Solo regole" sotto non c'è niente, e un blocco vuoto lascerebbe il suo spazio.
-        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            ListGroup(
-                header = "Motore",
-                footer = if (unlocked) "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano, cerca per significato, accorcia i nomi delle materie e ricava l'orario. La scelta vale solo per questo telefono."
-                else "Le regole sono gratis e fanno già tutto da sole. I modelli, che leggono gli avvisi scritti in modo strano e cercano anche per significato, si sbloccano con BCW+.",
-            ) {
-                for (kind in EngineKind.entries) item(kind.name) {
-                    val locked = !unlocked && kind != EngineKind.rules
-                    ListRow(
-                        kind.title,
-                        subtitle = when (kind) {
-                            EngineKind.rules -> "Nessun modello, niente da scaricare"
-                            EngineKind.device -> "I testi non escono dal telefono"
-                            EngineKind.cloud -> if (smart.cloud.isComplete) "${smart.cloud.host} · ${smart.cloud.model}" else "Un servizio online scelto da te"
-                        },
-                        leading = { FormIcon(when (kind) { EngineKind.rules -> "tune"; EngineKind.device -> "memory"; EngineKind.cloud -> "cloud" }) },
-                        trailing = { if (locked) Icon("lock", size = 20.dp, tint = Theme.scheme.onSurfaceVariant, contentDescription = "Richiede BCW+") else RadioButton(smart.effective == kind, onClick = null) },
-                        onClick = {
-                            when {
-                                locked -> PlusStore.presentPaywall()
-                                kind != EngineKind.cloud || smart.hasConsent -> smart.choose(kind)
-                                else -> asksCloud = true
-                            }
-                        },
-                    )
-                }
-            }
-            when (smart.effective) {
-                EngineKind.rules -> {}
-                EngineKind.device -> DeviceEngine()
-                EngineKind.cloud -> CloudEngine()
+@Composable
+internal fun EngineSection() {
+    val smart = LocalModel.current.smart
+    var asksCloud by remember { mutableStateOf(false) }
+    // Una colonna sola: con "Solo regole" sotto non c'è niente, e un blocco vuoto lascerebbe il suo spazio.
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        ListGroup(header = "Motore", footer = "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano, cerca per significato, accorcia i nomi delle materie e ricava l'orario. La scelta vale solo per questo telefono.") {
+            for (kind in EngineKind.entries) item(kind.name) {
+                ListRow(
+                    kind.title,
+                    subtitle = when (kind) {
+                        EngineKind.rules -> "Nessun modello, niente da scaricare"
+                        EngineKind.device -> "I testi non escono dal telefono"
+                        EngineKind.cloud -> if (smart.cloud.isComplete) "${smart.cloud.host} · ${smart.cloud.model}" else "Un servizio online scelto da te"
+                    },
+                    leading = { FormIcon(when (kind) { EngineKind.rules -> "tune"; EngineKind.device -> "memory"; EngineKind.cloud -> "cloud" }) },
+                    trailing = { RadioButton(smart.effective == kind, onClick = null) },
+                    onClick = { if (kind != EngineKind.cloud || smart.hasConsent) smart.choose(kind) else asksCloud = true },
+                )
             }
         }
-        if (asksCloud) CloudSetup(edits = !smart.cloud.isComplete) { asksCloud = false }
+        when (smart.effective) {
+            EngineKind.rules -> {}
+            EngineKind.device -> DeviceEngine()
+            EngineKind.cloud -> CloudEngine()
+        }
     }
+    if (asksCloud) CloudSetup(edits = !smart.cloud.isComplete) { asksCloud = false }
 }
 
-private fun size(bytes: Long) = if (bytes < 1_000_000_000) "${bytes / 1_000_000} MB" else String.format(java.util.Locale.ITALIAN, "%.1f GB", bytes / 1_000_000_000.0)
+internal fun size(bytes: Long) = if (bytes < 1_000_000_000) "${bytes / 1_000_000} MB" else String.format(java.util.Locale.ITALIAN, "%.1f GB", bytes / 1_000_000_000.0)
 
 /** I modelli che il telefono può usare: se ci sono Gemini Nano e Gemma si sceglie, altrimenti c'è solo il suo. */
 @Composable
@@ -127,25 +111,86 @@ private fun DeviceEngine() {
     }
 }
 
+/**
+ * A che punto è un modello del telefono: uguale nelle Impostazioni e nell'introduzione. Sono `data class` perché
+ * si ricalcolano a ogni disegno: due stati uguali devono risultare uguali, o la pagina si ridisegnerebbe senza fine.
+ */
+internal sealed interface Install {
+    /** Da scaricare; `detail` dice quanto pesa o, se è `failed`, perché l'ultima volta non è riuscito. */
+    data class Missing(val action: String, val detail: String, val failed: Boolean) : Install
+    data class Arriving(val title: String, val progress: Float?, val detail: String) : Install
+    data class Ready(val title: String, val detail: String?) : Install
+}
+
+@Composable
+internal fun installOf(model: DeviceModel): Install {
+    val smart = LocalModel.current.smart
+    val context = LocalContext.current
+    if (model == DeviceModel.nano) return when (smart.nano.state) {
+        GeminiNano.State.downloadable -> Install.Missing(if (smart.nano.failure != null) "Riprova" else "Scarica Gemini Nano", smart.nano.failure ?: "Lo scarica Android, una volta sola", smart.nano.failure != null)
+        GeminiNano.State.downloading -> smart.nano.progress.let { progress ->
+            Install.Arriving("Android scarica Gemini Nano…", progress.fraction, when {
+                progress.fraction != null -> "${size(progress.done)} di ${size(progress.total)}. Intanto puoi usare BCW."
+                progress.done > 0 -> "${size(progress.done)} finora: Android non dice quanto manca. Intanto puoi usare BCW."
+                else -> "Android non dice ancora a che punto è. Intanto puoi usare BCW."
+            })
+        }
+        else -> Install.Ready("Gemini Nano è pronto", null)
+    }
+    fun amount(progress: Float) = "${size((progress * ModelFile.BYTES).toLong())} di ${size(ModelFile.BYTES)}"
+    return when (val state = smart.gemma.state) {
+        is GemmaModel.State.Downloading -> Install.Arriving("Scarico Gemma 4…", state.progress, "${amount(state.progress)}. Puoi uscire da BCW: il download continua.")
+        is GemmaModel.State.Waiting -> Install.Arriving(if (state.needsWifi && isMetered(context)) "In attesa del Wi-Fi…" else "Riparte appena può…", state.progress, amount(state.progress))
+        GemmaModel.State.Checking -> Install.Arriving("Controllo il file…", 1f, "Ci vuole meno di un minuto.")
+        GemmaModel.State.Ready -> Install.Ready("Gemma 4 è pronto", "${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)} sul telefono")
+        else -> {
+            val failure = (state as? GemmaModel.State.Failed)?.message
+            Install.Missing(
+                if (failure != null) "Riprova" else if (smart.gemma.partialBytes > 0) "Riprendi il download" else "Scarica Gemma 4",
+                failure ?: "${size(ModelFile.BYTES - smart.gemma.partialBytes)} con il Wi-Fi, poi ne occupa ${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)}",
+                failure != null,
+            )
+        }
+    }
+}
+
+/** Scarica un modello del telefono; Gemma, senza Wi-Fi, solo dopo averlo chiesto. */
+@Composable
+internal fun rememberModelDownload(): (DeviceModel) -> Unit {
+    val smart = LocalModel.current.smart
+    val context = LocalContext.current
+    var asksMetered by remember { mutableStateOf(false) }
+    if (asksMetered) AlertDialog(
+        onDismissRequest = { asksMetered = false },
+        title = { Text("Scaricare con la rete mobile?") },
+        text = { Text("Gemma 4 pesa ${size(ModelFile.BYTES)} e questa connessione ha un limite di dati. Se aspetti, il download parte da solo con il Wi-Fi.") },
+        confirmButton = { Button(onClick = { asksMetered = false; smart.gemma.startDownload(wifiOnly = true) }) { Text("Aspetta il Wi-Fi") } },
+        dismissButton = { TextButton(onClick = { asksMetered = false; smart.gemma.startDownload(wifiOnly = false) }) { Text("Scarica ora") } },
+    )
+    return { model ->
+        when {
+            model == DeviceModel.nano -> smart.nano.download()
+            isMetered(context) -> asksMetered = true
+            else -> smart.gemma.startDownload(wifiOnly = true)
+        }
+    }
+}
+
+@Composable
+private fun InstallRow(model: DeviceModel) {
+    val download = rememberModelDownload()
+    when (val install = installOf(model)) {
+        is Install.Missing -> ButtonRow(install.action, "download", { download(model) }, subtitle = install.detail)
+        is Install.Arriving -> DownloadRow(install.title, install.progress, install.detail)
+        is Install.Ready -> ListRow(install.title, subtitle = install.detail, leading = { FormIcon("checkCircle", Theme.scheme.primary) })
+    }
+}
+
 @Composable
 private fun NanoEngine() {
     val smart = LocalModel.current.smart
     ListGroup(header = "Gemini Nano", footer = smart.errorOf(smart.nano) ?: "Lavora senza connessione, solo mentre BCW è aperta.") {
-        when (smart.nano.state) {
-            GeminiNano.State.downloadable -> item("download") {
-                val failure = smart.nano.failure
-                ButtonRow(if (failure != null) "Riprova" else "Scarica Gemini Nano", "download", { smart.nano.download() }, subtitle = failure ?: "Lo scarica Android, una volta sola")
-            }
-            GeminiNano.State.downloading -> item("progress") {
-                val progress = smart.nano.progress
-                DownloadRow("Android scarica Gemini Nano…", progress.fraction, when {
-                    progress.fraction != null -> "${size(progress.done)} di ${size(progress.total)}. Intanto puoi usare BCW."
-                    progress.done > 0 -> "${size(progress.done)} finora: Android non dice quanto manca. Intanto puoi usare BCW."
-                    else -> "Android non dice ancora a che punto è. Intanto puoi usare BCW."
-                })
-            }
-            else -> item("ready") { ListRow("Gemini Nano è pronto", leading = { FormIcon("checkCircle", Theme.scheme.primary) }) }
-        }
+        item("install") { InstallRow(DeviceModel.nano) }
         // Scaricato e poi non più scelto: occupa comunque il suo spazio.
         if (smart.gemma.state == GemmaModel.State.Ready) item("delete") { DeleteGemma() }
     }
@@ -154,42 +199,17 @@ private fun NanoEngine() {
 @Composable
 private fun GemmaEngine() {
     val smart = LocalModel.current.smart
-    val context = LocalContext.current
     val model = smart.gemma
-    var asksMetered by remember { mutableStateOf(false) }
     val note = smart.errorOf(model) ?: when {
         model.state == GemmaModel.State.Ready -> "Lavora senza connessione, solo mentre BCW è aperta. Al lavoro usa circa 1,2 GB di memoria."
         smart.nano.state == GeminiNano.State.ready -> "Un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Finché non è pronto lavora Gemini Nano."
         else -> "Un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Scaricato una volta, lavora senza connessione."
     }
     ListGroup(header = "Gemma 4", footer = note) {
-        fun amount(progress: Float) = "${size((progress * ModelFile.BYTES).toLong())} di ${size(ModelFile.BYTES)}"
-        when (val state = model.state) {
-            is GemmaModel.State.Downloading -> item("progress") { DownloadRow("Scarico Gemma 4…", state.progress, "${amount(state.progress)}. Puoi uscire da BCW: il download continua.") }
-            is GemmaModel.State.Waiting -> item("progress") { DownloadRow(if (state.needsWifi && isMetered(context)) "In attesa del Wi-Fi…" else "Riparte appena può…", state.progress, amount(state.progress)) }
-            GemmaModel.State.Checking -> item("progress") { DownloadRow("Controllo il file…", 1f, "Ci vuole meno di un minuto.") }
-            GemmaModel.State.Ready -> {
-                item("ready") { ListRow("Gemma 4 è pronto", subtitle = "${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)} sul telefono", leading = { FormIcon("checkCircle", Theme.scheme.primary) }) }
-                item("delete") { DeleteGemma() }
-            }
-            else -> item("download") {
-                val failure = (state as? GemmaModel.State.Failed)?.message
-                ButtonRow(
-                    if (failure != null) "Riprova" else if (model.partialBytes > 0) "Riprendi il download" else "Scarica Gemma 4", "download",
-                    { if (isMetered(context)) asksMetered = true else model.startDownload(wifiOnly = true) },
-                    subtitle = failure ?: "${size(ModelFile.BYTES - model.partialBytes)} con il Wi-Fi, poi ne occupa ${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)}",
-                )
-            }
-        }
+        item("install") { InstallRow(DeviceModel.gemma) }
+        if (model.state == GemmaModel.State.Ready) item("delete") { DeleteGemma() }
         if (model.state is GemmaModel.State.Downloading || model.state is GemmaModel.State.Waiting) item("cancel") { ButtonRow("Ferma", "x", { model.cancelDownload() }) }
     }
-    if (asksMetered) AlertDialog(
-        onDismissRequest = { asksMetered = false },
-        title = { Text("Scaricare con la rete mobile?") },
-        text = { Text("Gemma 4 pesa ${size(ModelFile.BYTES)} e questa connessione ha un limite di dati. Se aspetti, il download parte da solo con il Wi-Fi.") },
-        confirmButton = { Button(onClick = { asksMetered = false; model.startDownload(wifiOnly = true) }) { Text("Aspetta il Wi-Fi") } },
-        dismissButton = { TextButton(onClick = { asksMetered = false; model.startDownload(wifiOnly = false) }) { Text("Scarica ora") } },
-    )
 }
 
 @Composable
@@ -200,7 +220,7 @@ private fun DeleteGemma() {
 }
 
 @Composable
-private fun DownloadRow(title: String, progress: Float?, detail: String) {
+internal fun DownloadRow(title: String, progress: Float?, detail: String) {
     Cell {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = Theme.type.style(16, 500))
@@ -241,7 +261,7 @@ private fun CloudEngine() {
 
 /** Prima i dati del servizio, poi il consenso: cosa gli arriva e cosa no. */
 @Composable
-private fun CloudSetup(edits: Boolean, onDismiss: () -> Unit) {
+internal fun CloudSetup(edits: Boolean, onDismiss: () -> Unit) {
     val smart = LocalModel.current.smart
     var asksConsent by remember { mutableStateOf(!edits) }
     if (!asksConsent) {

@@ -92,20 +92,20 @@ fun NotificationMock(title: String, message: String, modifier: Modifier = Modifi
 
 /** Lo sfondo delle anteprime: come una schermata di blocco, una sfumatura nei colori del tema. */
 @Composable
-fun NotificationBackdrop(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun NotificationBackdrop(modifier: Modifier = Modifier, description: String = "Anteprima delle notifiche", content: @Composable ColumnScope.() -> Unit) {
     val s = Theme.scheme
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.xl))
             .background(Brush.linearGradient(listOf(s.primaryContainer, s.tertiaryContainer.mix(s.surfaceContainerHigh, 0.3f))))
             .padding(14.dp)
-            .semantics(mergeDescendants = false) { contentDescription = "Anteprima delle notifiche" },
+            .semantics(mergeDescendants = false) { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
     )
 }
 
 /** Una notifica di un tipo spento resta, sbiadita e in grigio: si capisce cosa si perde. */
 @Composable
-private fun Modifier.previewState(on: Boolean): Modifier {
+internal fun Modifier.previewState(on: Boolean): Modifier {
     val spec = Theme.motion.defaultEffectsSpec<Float>()
     val amount by animateFloatAsState(if (on) 1f else 0f, spec, label = "previewState")
     return this.graphicsLayer {

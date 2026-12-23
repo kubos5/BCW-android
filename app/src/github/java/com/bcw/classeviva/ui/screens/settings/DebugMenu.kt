@@ -104,10 +104,10 @@ private fun PlusSection() {
 
 // MARK: - Schermate
 
-/** I passaggi dell'introduzione, nello stesso ordine di iOS (`Step` in `Onboarding.kt`). */
+/** I passaggi dell'introduzione, nello stesso ordine di `Step` in `Onboarding.kt`. */
 private val ONBOARDING_STEPS = listOf(
     0 to "Benvenuto", 1 to "Colori", 2 to "Interfaccia", 3 to "Dashboard", 4 to "Funzioni",
-    5 to "Notifiche", 6 to "Classeviva", 7 to "Account BCW", 8 to "Orario", 9 to "Fine",
+    5 to "Notifiche", 6 to "Funzioni intelligenti", 7 to "Modello", 8 to "Classeviva", 9 to "Account BCW", 10 to "Orario", 11 to "Fine",
 )
 
 @Composable

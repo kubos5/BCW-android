@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.Subject
 import com.bcw.classeviva.data.smart.DaySummary
 import com.bcw.classeviva.data.smart.SubjectNames
@@ -103,7 +104,8 @@ fun SubjectNamesSheet(subjects: List<Subject>, proposals: Map<Long, String> = em
         },
     ) {
         if (!isSingle) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(
+            // Proporli è una funzione intelligente, di BCW+; scriverli a mano no.
+            if (PlusStore.isUnlocked) FilledTonalButton(
                 onClick = {
                     scope.launch {
                         searching = true
