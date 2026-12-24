@@ -15,6 +15,7 @@ import com.bcw.classeviva.data.smart.StudyPlan
 import com.bcw.classeviva.data.smart.StudyPlanner
 import com.bcw.classeviva.data.smart.SubjectNames
 import com.bcw.classeviva.data.smart.engine.SmartAssistant
+import com.bcw.classeviva.data.smart.engine.SmartReadings
 import com.bcw.classeviva.data.timetable.TimetableStore
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.StableID
@@ -784,6 +785,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             defaults.edit().remove(cloudActiveKey).apply()
             sync.reset()
             cloud = null
+            preferences.applyRemote(mapOf(SmartReadings.KEY to JsonObject(emptyMap())))
             accounts = readAccounts(localAccountsKey)
             val storedID = defaults.getString(activeKey, null)
             val next = accounts.firstOrNull { it.id == storedID } ?: accounts.firstOrNull()

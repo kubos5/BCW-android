@@ -12,10 +12,12 @@ import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.DiskCache
 import com.bcw.classeviva.data.Lesson
+import com.bcw.classeviva.data.News
 import com.bcw.classeviva.data.Notice
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.SecureStore
 import com.bcw.classeviva.data.Subject
+import com.bcw.classeviva.data.SyncCategory
 import com.bcw.classeviva.data.smart.EventPhrase
 import com.bcw.classeviva.data.smart.NoticeAction
 import com.bcw.classeviva.data.smart.NoticeDate
@@ -54,7 +56,8 @@ enum class MeaningSearch {
 /**
  * Il motore scelto dall'utente, al lavoro sui dati di BCW. Aggiunge soltanto: le regole funzionano sempre, e se
  * il modello non c'è, sbaglia formato o non risponde resta ciò che dicono loro. Ciò che il modello ha già letto si
- * salva nella cache dell'account e non si chiede due volte. Senza BCW+ vale "Solo regole".
+ * salva nella cache dell'account e non si chiede due volte; con l'account BCW arriva anche ai dispositivi senza modello
+ * (`SmartReadings`). Senza BCW+ vale "Solo regole".
  */
 class SmartAssistant(context: Context, private val model: AppModel, private val defaults: SharedPreferences, private val secure: SecureStore) {
     private val context = context.applicationContext
@@ -249,35 +252,65 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         // Solo le più recenti: quelle degli eventi passati non servono più.
         cache.store(JsonObject(answers.entries.toList().takeLast(400).associate { it.key to JsonPrimitive(it.value) }).toString(), path)
 
+    /** Con l'account BCW le risposte viaggiano tra i dispositivi, se la voce di "Da sincronizzare" è accesa. */
+    val shares: Boolean get() = model.isCloud && !model.isDemo && model.preferences.syncs(SyncCategory.smart)
+    /** Le risposte degli altri dispositivi: valgono dove il modello di questo non c'è o non ha ancora risposto. */
+    private fun shared(kind: ReadingKind): Map<Long, SmartReading> = if (shares) model.preferences.smartReadings.of(kind) else emptyMap()
+
+    /**
+     * Manda agli altri dispositivi le risposte appena avute (`fresh`) e quelle che non hanno. Una diversa già
+     * condivisa resta: due dispositivi con due modelli si correggerebbero a vicenda per sempre.
+     */
+    private fun share(task: SmartTask, kind: ReadingKind, own: Map<Long, SmartReading>, fresh: Set<Long>) {
+        // Le prove del menu di debug restano qui.
+        if (!shares || tuning.mark(task).isNotEmpty()) return
+        val readings = model.preferences.smartReadings
+        val news = own.filter { (id, r) -> id in fresh || readings.of(kind)[id]?.text != r.text }
+        if (news.isNotEmpty()) model.preferences.set(SmartReadings.KEY, readings.plus(kind, news, Dates.today()))
+    }
+
+    private fun guess(kinds: Map<Long, AgendaKind>) {
+        if (model.smartGuesses == kinds) return
+        model.smartGuesses = kinds
+        // Una verifica riconosciuta adesso vuole il suo promemoria.
+        model.remindersChanged()
+    }
+
     private suspend fun readAgenda() {
         val session = model.client ?: return
-        val generator = generator(SmartTask.events).takeIf { model.preferences.smartEvents } ?: run { model.smartGuesses = emptyMap(); return }
+        val generator = generator(SmartTask.events)
+        val shared = shared(ReadingKind.events)
+        if (!model.preferences.smartEvents || (generator == null && shared.isEmpty())) return guess(emptyMap())
         val today = Dates.today()
         val events = model.registerAgenda.filter { !it.day.isBefore(today.minusDays(tuning[SmartValue.pastDays].toLong())) }
         val context = SmartContext(today, model.subjects, corrections = model.preferences.eventCorrections, lessons = { model.lessonsByDay.values.flatten() })
-        val uncertain = withContext(Dispatchers.Default) { SmartAgenda.uncertain(events, context) }
-            .sortedBy { it.first.day }.take(tuning[SmartValue.maxEvents])
+        val uncertain = withContext(Dispatchers.Default) { SmartAgenda.uncertain(events, context) }.sortedBy { it.first.day }
         fun key(e: AgendaEvent) = "${e.id}:${fingerprint(e.notes)}"
-        val path = answersPath(SmartTask.events, generator.id)
-        val answers = answers(session.cache, path)
+        val path = generator?.let { answersPath(SmartTask.events, it.id) }
+        val answers = if (path == null) HashMap() else answers(session.cache, path)
+        fun own(e: AgendaEvent) = AgendaKind.entries.firstOrNull { it.name == answers[key(e)] }
         fun apply() {
             if (model.client !== session) return
-            model.smartGuesses = uncertain.mapNotNull { (e, doubtful) ->
-                val kind = AgendaKind.entries.firstOrNull { it.name == answers[key(e)] } ?: return@mapNotNull null
+            guess(uncertain.mapNotNull { (e, doubtful) ->
+                val kind = own(e) ?: shared[e.id]?.takeIf { it.text == fingerprint(e.notes) }?.let { SmartReadings.kind(it.answer) } ?: return@mapNotNull null
                 // Un avviso che non nomina una prova può essere solo un compito: una verifica deve essere scritta.
                 if (doubtful || kind == AgendaKind.homework) e.id to kind else null
-            }.toMap()
+            }.toMap())
         }
         apply()
-        val missing = uncertain.map { it.first }.filter { key(it) !in answers }
-        if (missing.isEmpty() || !canWork()) return
-        for (batch in missing.chunked(tuning[SmartValue.batch])) {
+        if (generator == null || path == null) return News.markFirstGuesses(model, defaults)
+        val asked = uncertain.map { it.first }.take(tuning[SmartValue.maxEvents])
+        val missing = asked.filter { key(it) !in answers }
+        if (canWork()) for (batch in missing.chunked(tuning[SmartValue.batch])) {
             val kinds = SmartPrompts.readClasses(ask(generator, SmartTask.events, SmartPrompts.classify(batch.map { SmartPrompts.event(it, generator.isRemote) })), batch.size)
             // Anche "non lo so" si ricorda, altrimenti si chiederebbe a ogni aggiornamento.
             for ((i, e) in batch.withIndex()) answers[key(e)] = kinds[i]?.name ?: UNKNOWN
             save(session.cache, path, answers)
             apply()
         }
+        if (model.client !== session) return
+        News.markFirstGuesses(model, defaults)
+        share(SmartTask.events, ReadingKind.events, asked.mapNotNull { e -> own(e)?.let { e.id to SmartReading(fingerprint(e.notes), e.day, SmartReadings.letter(it)) } }.toMap(), missing.mapTo(HashSet()) { it.id })
     }
 
     /** Gli eventi dei prossimi giorni che le regole non sanno raccontare ("Autore in biblioteca, Aula Magna"). */
@@ -350,16 +383,22 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
      */
     suspend fun readNoticeDates(notice: Notice, doubts: List<NoticeDate>): Map<Int, NoticeAction> {
         val session = model.client ?: return emptyMap()
-        val generator = generator(SmartTask.notices) ?: return emptyMap()
+        val text = fingerprint(doubts.joinToString("\n") { it.quote })
+        val shared = shared(ReadingKind.notices)[notice.id]?.takeIf { it.text == text }?.let { SmartReadings.actions(it.answer, doubts.size) }.orEmpty()
+        val generator = generator(SmartTask.notices) ?: return shared
         val path = answersPath(SmartTask.notices, generator.id)
-        val key = "${notice.id}:${fingerprint(doubts.joinToString("\n") { it.quote })}"
+        val key = "${notice.id}:$text"
         return try {
             val answers = answers(session.cache, path)
-            val answer = answers[key] ?: ask(generator, SmartTask.notices, SmartPrompts.noticeDates(notice.title, doubts.map { it.quote })).also { answers[key] = it.take(200); save(session.cache, path, answers) }
-            SmartPrompts.readNoticeDates(answer, doubts.size)
+            val saved = answers[key]
+            val answer = saved ?: ask(generator, SmartTask.notices, SmartPrompts.noticeDates(notice.title, doubts.map { it.quote })).also { answers[key] = it.take(200); save(session.cache, path, answers) }
+            SmartPrompts.readNoticeDates(answer, doubts.size).also { actions ->
+                val reading = SmartReading(text, doubts.maxOf { it.to ?: it.day }, SmartReadings.letters(actions, doubts.size))
+                if (model.client === session) share(SmartTask.notices, ReadingKind.notices, mapOf(notice.id to reading), if (saved == null) setOf(notice.id) else emptySet())
+            }
         } catch (e: EngineException) {
             failed(e)
-            emptyMap()
+            shared
         }
     }
 
@@ -370,27 +409,36 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
      */
     private suspend fun findSimilarGrades() {
         val session = model.client ?: return
-        val generator = generator(SmartTask.similar) ?: run { similarGrades = emptyMap(); return }
+        val generator = generator(SmartTask.similar)
+        val shared = shared(ReadingKind.similar)
+        if (generator == null && shared.isEmpty()) { similarGrades = emptyMap(); return }
         val today = Dates.today()
         val tests = model.agenda.filter { it.isActiveTest && !it.day.isBefore(today) && !it.day.isAfter(today.plusDays(tuning[SmartValue.testDays].toLong())) && it.subjectId != null }.sortedBy { it.day }.take(tuning[SmartValue.maxTests])
+        val found = HashMap<Long, Set<Long>>()
+        for (test in tests) shared[test.id]?.takeIf { it.text == fingerprint(test.notes) }?.let { found[test.id] = it.ids }
+        similarGrades = found.toMap()
+        if (generator == null) return
         val path = answersPath(SmartTask.similar, generator.id)
         val answers = answers(session.cache, path)
-        val found = HashMap<Long, Set<Long>>()
+        val own = HashMap<Long, SmartReading>()
+        val fresh = HashSet<Long>()
         for (test in tests) {
             val topic = TestTopic.of(test.notes) ?: continue
             val past = pastTopics(test)
             if (past.size < 2) continue
             val key = "${test.id}:${fingerprint(topic + past.joinToString { "${it.first} ${it.second}" })}"
-            val saved = answers[key]
-            val ids = if (saved != null) saved.split(' ').mapNotNull { it.toLongOrNull() }.toSet() else {
-                if (!canWork()) continue
-                SmartPrompts.readNumbers(ask(generator, SmartTask.similar, SmartPrompts.similar(topic, test.subjectName.orEmpty(), past.map { it.second })), past.size).map { past[it].first }.toSet()
-                    .also { answers[key] = it.joinToString(" "); save(session.cache, path, answers) }
-            }
-            found[test.id] = ids
-            if (model.client === session) similarGrades = found.toMap()
+            val answer = answers[key] ?: run {
+                if (!canWork()) return@run null
+                val numbers = SmartPrompts.readNumbers(ask(generator, SmartTask.similar, SmartPrompts.similar(topic, test.subjectName.orEmpty(), past.map { it.second })), past.size)
+                numbers.joinToString(" ") { past[it].first.toString() }.also { answers[key] = it; save(session.cache, path, answers); fresh += test.id }
+            } ?: continue
+            if (model.client !== session) return
+            val reading = SmartReading(fingerprint(test.notes), test.day, answer)
+            own[test.id] = reading
+            found[test.id] = reading.ids
+            similarGrades = found.toMap()
         }
-        if (model.client === session) similarGrades = found
+        share(SmartTask.similar, ReadingKind.similar, own, fresh)
     }
 
     /** Gli argomenti delle prove già fatte nella materia di una verifica, con l'id del voto. */

@@ -63,6 +63,7 @@ Senza un account BCW l'app parla solo con Classeviva. Con un account BCW (facolt
 - nome e identificativo utente: nome del profilo, scuola, codice, nome utente
 - credenziali di Classeviva, cifrate
 - impostazioni e orario, con le foto e i file allegati
+- ciò che il modello ha capito degli avvisi (verifica, compito o altro, con il codice dell'evento), senza i testi
 
 Tutto serve solo al funzionamento dell'app e alla gestione dell'account, viaggia cifrato (HTTPS), non è condiviso con terzi e si può eliminare dall'app. Non ci sono analisi né pubblicità. La libreria di Google Play Billing, solo in questa build, può mandare a Google dati tecnici sul proprio funzionamento.
 

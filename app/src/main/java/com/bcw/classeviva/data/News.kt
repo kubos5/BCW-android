@@ -190,8 +190,22 @@ object News {
     fun markRecognizedSeen(model: AppModel, store: SharedPreferences) {
         val owner = model.activeAccountID ?: return
         val stored = store.getString(key(owner, NewsKind.agenda), null)?.let { parseJson(it) as? JsonArray }?.mapNotNull { (it as? JsonPrimitive)?.content } ?: return
-        val recognized = model.agenda.filter { it.smart?.registerKind == AgendaKind.event }.map { it.id.toString() }.filter { it !in stored }
+        val read = model.agenda.filter { it.smart?.registerKind == AgendaKind.event }.mapTo(HashSet()) { it.id.toString() }
+        // Un avviso ancora in dubbio resta fuori: se poi si capisce che è una verifica, è una novità.
+        val recognized = items(model, NewsKind.agenda).map { it.id }.filter { it in read && it !in stored }
         if (recognized.isNotEmpty()) write(store, owner, NewsKind.agenda, (stored + recognized).takeLast(MAX_SEEN))
+    }
+
+    /**
+     * Le prime risposte di un modello, di questo dispositivo o arrivate con l'account BCW, parlano di eventi che c'erano
+     * già (una volta per account). Quelle dopo valgono come novità: il docente ha appena scritto quell'avviso.
+     */
+    fun markFirstGuesses(model: AppModel, store: SharedPreferences) {
+        val owner = model.activeAccountID ?: return
+        val flag = "bcw.smartGuessBaseline.$owner"
+        if (model.isDemo || model.smartGuesses.isEmpty() || store.getBoolean(flag, false) || store.getString(key(owner, NewsKind.agenda), null) == null) return
+        store.edit().putBoolean(flag, true).apply()
+        markRecognizedSeen(model, store)
     }
 
     /**

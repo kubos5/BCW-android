@@ -52,7 +52,8 @@ internal fun EngineSection() {
     var asksCloud by remember { mutableStateOf(false) }
     // Una colonna sola: con "Solo regole" sotto non c'è niente, e un blocco vuoto lascerebbe il suo spazio.
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        ListGroup(header = "Motore", footer = "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano, cerca per significato, accorcia i nomi delle materie e ricava l'orario. La scelta vale solo per questo telefono.") {
+        ListGroup(header = "Motore", footer = "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano, cerca per significato, accorcia i nomi delle materie e ricava l'orario. " +
+            if (smart.shares) "Ciò che capisce arriva agli altri dispositivi del tuo account BCW, senza i testi." else "La scelta vale solo per questo telefono.") {
             for (kind in EngineKind.entries) item(kind.name) {
                 ListRow(
                     kind.title,

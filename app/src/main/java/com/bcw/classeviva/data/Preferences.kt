@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bcw.classeviva.data.smart.EventCorrection
 import com.bcw.classeviva.data.smart.SubjectNaming
+import com.bcw.classeviva.data.smart.engine.SmartReadings
 import com.bcw.classeviva.util.parseJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -126,6 +127,8 @@ class Preferences(private val store: SharedPreferences) {
             // fatte (id della verifica → giorni).
             "studyDaysOff" to JsonArray(emptyList()),
             "studyLog" to JsonObject(emptyMap()),
+            // Ciò che ha capito il modello di un dispositivo, per quelli che non ne hanno uno (`SmartReadings`).
+            SmartReadings.KEY to JsonObject(emptyMap()),
         )
         val appearanceKeys = listOf("accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText")
         /** Chiavi solo di Android che non servono più (Impostazioni › Smartwatch, tolta con l'app Wear OS). */
@@ -378,6 +381,16 @@ class Preferences(private val store: SharedPreferences) {
         while (log.size > MAX_CORRECTIONS) log.remove(log.keys.first())
         set("studyLog", JsonObject(log))
     }
+
+    private var readingsCache: Pair<JsonElement?, SmartReadings>? = null
+
+    /** Le risposte dei modelli arrivate con l'account BCW, e quelle date qui. Si usano solo passando da `SmartAssistant`. */
+    val smartReadings: SmartReadings
+        get() {
+            val raw = values[SmartReadings.KEY]
+            readingsCache?.takeIf { it.first === raw }?.let { return it.second }
+            return SmartReadings((raw as? JsonObject) ?: JsonObject(emptyMap())).also { readingsCache = raw to it }
+        }
 
     private var correctionsCache: Pair<JsonElement?, Map<Long, EventCorrection>>? = null
 

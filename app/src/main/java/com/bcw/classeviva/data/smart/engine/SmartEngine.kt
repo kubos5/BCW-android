@@ -1,7 +1,5 @@
 package com.bcw.classeviva.data.smart.engine
 
-import java.security.MessageDigest
-
 /** Chi aiuta le regole di BCW (Impostazioni › Funzioni intelligenti › Motore). Vale solo per questo telefono. */
 enum class EngineKind(val title: String) {
     rules("Solo regole"), device("Sul telefono"), cloud("Servizio con la tua chiave");
@@ -32,5 +30,12 @@ interface TextGenerator {
 /** Il modello non ha risposto; il messaggio è per l'utente. */
 class EngineException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-/** Il nome breve di un testo, per ritrovare ciò che un modello ne ha già detto. */
-internal fun fingerprint(text: String): String = MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).take(9).joinToString("") { "%02x".format(it) }
+/**
+ * Il nome breve di un testo, per ritrovare ciò che un modello ne ha già detto: FNV-1a a 64 bit del testo in UTF-8, in
+ * esadecimale senza zeri davanti. Viaggia in `smartReadings`, quindi iOS e web devono calcolarlo allo stesso modo.
+ */
+internal fun fingerprint(text: String): String {
+    var hash = -0x340d631b7bdddcdbL
+    for (byte in text.toByteArray()) hash = (hash xor (byte.toLong() and 0xff)) * 0x100000001b3L
+    return java.lang.Long.toHexString(hash)
+}

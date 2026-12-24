@@ -38,6 +38,7 @@ object SmartPrompts {
 
     fun classify(notes: List<String>): String = ask(SmartTask.events, "avvisi" to numbered(notes))
 
+    internal val eventLetters = mapOf("V" to AgendaKind.test, "C" to AgendaKind.homework, "E" to AgendaKind.event)
     private val answerLine = Regex("^\\W*(\\d{1,2})\\W+([VCE])\\b", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
     /** Le lettere, per posizione (da 0). Un numero ripetuto con due lettere diverse non vale. */
@@ -46,7 +47,7 @@ object SmartPrompts {
         for (m in answerLine.findAll(answer)) {
             val i = m.groupValues[1].toInt() - 1
             if (i !in 0 until count) continue
-            found.getOrPut(i) { HashSet() } += when (m.groupValues[2].uppercase()) { "V" -> AgendaKind.test; "C" -> AgendaKind.homework; else -> AgendaKind.event }
+            found.getOrPut(i) { HashSet() } += eventLetters.getValue(m.groupValues[2].uppercase())
         }
         return found.filterValues { it.size == 1 }.mapValues { it.value.first() }
     }
@@ -55,13 +56,14 @@ object SmartPrompts {
         SmartTask.notices, "titolo" to if (tuning.shows(SmartDetail.noticeTitle)) clean(title).replace('"', '\'') else "…", "frasi" to numbered(sentences),
     )
 
+    internal val noticeLetters = mapOf("P" to NoticeAction.pay, "C" to NoticeAction.handIn, "I" to NoticeAction.join, "E" to NoticeAction.event)
     private val noticeLine = Regex("^\\W*(\\d{1,2})\\W+([PCIEN])\\b", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
     /** Che cosa chiede ogni frase, per posizione; "N" e le risposte doppie restano fuori. */
     fun readNoticeDates(answer: String, count: Int): Map<Int, NoticeAction> =
         noticeLine.findAll(answer).map { it.groupValues[1].toInt() - 1 to it.groupValues[2].uppercase() }.filter { it.first in 0 until count }
             .groupBy({ it.first }, { it.second }).mapNotNull { (i, letters) ->
-                when (letters.distinct().singleOrNull()) { "P" -> NoticeAction.pay; "C" -> NoticeAction.handIn; "I" -> NoticeAction.join; "E" -> NoticeAction.event; else -> null }?.let { i to it }
+                letters.distinct().singleOrNull()?.let(noticeLetters::get)?.let { i to it }
             }.toMap()
 
     fun related(query: String): String = ask(SmartTask.search, "ricerca" to clean(query).replace('"', '\''))
