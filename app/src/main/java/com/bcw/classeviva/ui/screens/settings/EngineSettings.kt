@@ -1,14 +1,22 @@
 package com.bcw.classeviva.ui.screens.settings
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -20,10 +28,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.smart.engine.CloudModel
 import com.bcw.classeviva.data.smart.engine.CloudSettings
 import com.bcw.classeviva.data.smart.engine.DeviceModel
@@ -32,85 +44,133 @@ import com.bcw.classeviva.data.smart.engine.EngineKind
 import com.bcw.classeviva.data.smart.engine.GeminiNano
 import com.bcw.classeviva.data.smart.engine.GemmaModel
 import com.bcw.classeviva.data.smart.engine.ModelFile
+import com.bcw.classeviva.data.smart.engine.SmartAssistant
 import com.bcw.classeviva.ui.components.ButtonRow
 import com.bcw.classeviva.ui.components.Cell
+import com.bcw.classeviva.ui.components.ChipFlow
+import com.bcw.classeviva.ui.components.Collapsible
 import com.bcw.classeviva.ui.components.FormIcon
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
+import com.bcw.classeviva.ui.components.ModelGains
+import com.bcw.classeviva.ui.components.Pill
 import com.bcw.classeviva.ui.components.WavyProgress
-import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalUi
+import com.bcw.classeviva.ui.shell.PageScaffold
+import com.bcw.classeviva.ui.shell.Transitions
+import com.bcw.classeviva.ui.shell.block
 import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.util.isMetered
 import kotlinx.coroutines.launch
 
-/** Impostazioni › Funzioni intelligenti › Motore: solo regole, un modello sul telefono o un servizio con la propria chiave. */
+/** Chi può leggere il registro, in un elenco solo: le regole, i modelli che questo telefono regge e il servizio dell'utente. */
+internal enum class EngineChoice(val title: String, val icon: String) {
+    rules("Solo regole", "tune"), nano("Gemini Nano", "android"), gemma("Gemma 4", "memory"), cloud("Servizio con la tua chiave", "cloud");
+
+    val model: DeviceModel? get() = when (this) { nano -> DeviceModel.nano; gemma -> DeviceModel.gemma; else -> null }
+}
+
+/** Quello scelto. Su un telefono che non regge più nessun modello lavorano le regole. */
+internal val SmartAssistant.choice: EngineChoice
+    get() = when (effective) {
+        EngineKind.rules -> EngineChoice.rules
+        EngineKind.device -> when (deviceModel) { DeviceModel.nano -> EngineChoice.nano; DeviceModel.gemma -> EngineChoice.gemma; null -> EngineChoice.rules }
+        EngineKind.cloud -> EngineChoice.cloud
+    }
+
+/** La scelta di chi legge il registro, nelle Impostazioni e nell'introduzione. Il servizio online chiede prima i suoi dati e il consenso. */
 @Composable
-internal fun EngineSection() {
+internal fun EngineChoices(footer: String? = null) {
     val smart = LocalModel.current.smart
+    val haptics = LocalHapticFeedback.current
     var asksCloud by remember { mutableStateOf(false) }
-    // Una colonna sola: con "Solo regole" sotto non c'è niente, e un blocco vuoto lascerebbe il suo spazio.
-    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        ListGroup(header = "Motore", footer = "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano, cerca per significato, accorcia i nomi delle materie e ricava l'orario. " +
-            if (smart.shares) "Ciò che capisce arriva agli altri dispositivi del tuo account BCW, senza i testi." else "La scelta vale solo per questo telefono.") {
-            for (kind in EngineKind.entries) item(kind.name) {
-                ListRow(
-                    kind.title,
-                    subtitle = when (kind) {
-                        EngineKind.rules -> "Nessun modello, niente da scaricare"
-                        EngineKind.device -> "I testi non escono dal telefono"
-                        EngineKind.cloud -> if (smart.cloud.isComplete) "${smart.cloud.host} · ${smart.cloud.model}" else "Un servizio online scelto da te"
-                    },
-                    leading = { FormIcon(when (kind) { EngineKind.rules -> "tune"; EngineKind.device -> "memory"; EngineKind.cloud -> "cloud" }) },
-                    trailing = { RadioButton(smart.effective == kind, onClick = null) },
-                    onClick = { if (kind != EngineKind.cloud || smart.hasConsent) smart.choose(kind) else asksCloud = true },
-                )
-            }
-        }
-        when (smart.effective) {
-            EngineKind.rules -> {}
-            EngineKind.device -> DeviceEngine()
-            EngineKind.cloud -> CloudEngine()
+    LaunchedEffect(Unit) { smart.nano.check() }
+    val recommended = when (smart.recommended) { DeviceModel.nano -> EngineChoice.nano; DeviceModel.gemma -> EngineChoice.gemma; null -> EngineChoice.rules }
+    ListGroup(footer = footer) {
+        for (choice in EngineChoice.entries) if (choice.model == null || choice.model in smart.deviceModels) item(choice.name) {
+            ListRow(
+                choice.title,
+                subtitle = when (choice) {
+                    EngineChoice.rules -> "Niente da scaricare"
+                    EngineChoice.nano -> "È di Android, i testi restano sul telefono"
+                    EngineChoice.gemma -> if (smart.gemma.state == GemmaModel.State.Ready) "Sul telefono, da dove i testi non escono" else "${size(ModelFile.BYTES)}, i testi restano sul telefono"
+                    EngineChoice.cloud -> if (smart.cloud.isComplete) "${smart.cloud.host} · ${smart.cloud.model}" else "Un servizio online scelto da te"
+                },
+                leading = { FormIcon(choice.icon) },
+                trailing = {
+                    if (choice == recommended) Pill("Consigliato", color = Theme.scheme.tertiary)
+                    RadioButton(smart.choice == choice, onClick = null)
+                },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    when {
+                        choice.model != null -> smart.choose(choice.model!!)
+                        choice == EngineChoice.rules -> smart.choose(EngineKind.rules)
+                        smart.hasConsent -> smart.choose(EngineKind.cloud)
+                        else -> asksCloud = true
+                    }
+                },
+            )
         }
     }
     if (asksCloud) CloudSetup(edits = !smart.cloud.isComplete) { asksCloud = false }
 }
 
-internal fun size(bytes: Long) = if (bytes < 1_000_000_000) "${bytes / 1_000_000} MB" else String.format(java.util.Locale.ITALIAN, "%.1f GB", bytes / 1_000_000_000.0)
-
-/** I modelli che il telefono può usare: se ci sono Gemini Nano e Gemma si sceglie, altrimenti c'è solo il suo. */
+/**
+ * Impostazioni › Funzioni intelligenti › Modello: chi legge il registro, come sta quello scelto con i suoi comandi, e che cosa
+ * cambia con un modello. Tutto ciò che riguarda i modelli sta qui, così la pagina prima parla solo di ciò che BCW fa.
+ */
 @Composable
-private fun DeviceEngine() {
-    val smart = LocalModel.current.smart
-    LaunchedEffect(Unit) { smart.nano.check() }
-    if (smart.nano.state == GeminiNano.State.unknown) return
-    val models = smart.deviceModels
-    if (models.isEmpty()) {
-        ListGroup(header = "Sul telefono") {
-            item("unsupported") { ListRow("Questo telefono non può usare un modello", subtitle = "Non ha Gemini Nano, e per Gemma 4 servono 4 GB di memoria e un processore a 64 bit. BCW continua con le regole.", multiline = true, leading = { FormIcon("info") }) }
+fun SmartModelScreen() {
+    PageScaffold(title = "Modello", gap = 24.dp) {
+        block("choices") {
+            val smart = LocalModel.current.smart
+            LockedOptions(!PlusStore.isUnlocked) {
+                Column {
+                    EngineChoices(
+                        listOfNotNull(
+                            "Questo telefono non può usare un modello suo: non ha Gemini Nano, e per Gemma 4 servono 4 GB di memoria e un processore a 64 bit."
+                                .takeIf { smart.deviceModels.isEmpty() && smart.nano.state != GeminiNano.State.unknown },
+                            "Ciò che capisce un modello sugli altri dispositivi del tuo account BCW arriva anche qui.".takeIf { smart.shares && smart.choice == EngineChoice.rules },
+                        ).joinToString(" ").ifEmpty { null },
+                    )
+                    // Quella di prima resta mentre si chiude.
+                    var shown by remember { mutableStateOf(smart.choice) }
+                    if (smart.choice != EngineChoice.rules) shown = smart.choice
+                    Collapsible(smart.choice != EngineChoice.rules) {
+                        Spacer(Modifier.height(16.dp))
+                        ListGroup(footer = engineFooter(shown)) { item("status") { shown.model?.let { DeviceStatus(it, actions = true) } ?: CloudStatus() } }
+                    }
+                    // Con le regole o il servizio Gemma resta sul telefono: chi non lo vuole più riprende lo spazio da qui.
+                    Collapsible(smart.choice.model == null && smart.gemma.state == GemmaModel.State.Ready) {
+                        val ui = LocalUi.current
+                        Spacer(Modifier.height(16.dp))
+                        ListGroup { item("delete") {
+                            ButtonRow("Elimina Gemma 4", "trash", { smart.gemma.delete(); ui.toast("Gemma 4 eliminato.") }, destructive = true, subtitle = "Non lo usi e occupa ${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)}")
+                        } }
+                    }
+                }
+            }
         }
-        return
-    }
-    if (models.size > 1) ListGroup(header = "Modello sul telefono", footer = "Fanno le stesse cose e nessuno dei due manda i testi fuori dal telefono.") {
-        for (choice in models) item(choice.name) {
-            ListRow(
-                choice.title,
-                subtitle = when (choice) {
-                    DeviceModel.nano -> "Fa parte di Android, che lo tiene aggiornato"
-                    DeviceModel.gemma -> if (smart.gemma.state == GemmaModel.State.Ready) "Scaricato sul telefono" else "Da scaricare, ${size(ModelFile.BYTES)}"
-                },
-                leading = { FormIcon(if (choice == DeviceModel.nano) "android" else "download") },
-                trailing = { RadioButton(smart.deviceModel == choice, onClick = null) },
-                onClick = { smart.choose(choice) },
-            )
-        }
-    }
-    when (smart.deviceModel) {
-        DeviceModel.nano -> NanoEngine()
-        else -> GemmaEngine()
+        block("gains") { ModelGains(withModel = LocalModel.current.smart.choice != EngineChoice.rules) }
     }
 }
+
+@Composable
+private fun engineFooter(choice: EngineChoice): String {
+    val smart = LocalModel.current.smart
+    return listOfNotNull(
+        when (choice) {
+            EngineChoice.cloud -> "Valgono le condizioni, l'età minima e i prezzi del servizio. La chiave resta cifrata su questo telefono; la prova manda una frase d'esempio, non i tuoi dati."
+            EngineChoice.gemma -> "È un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Lavora solo mentre BCW è aperta, con circa 1,2 GB di memoria."
+            else -> "Lavora senza connessione, solo mentre BCW è aperta."
+        },
+        "Ciò che capisce arriva agli altri dispositivi del tuo account BCW, senza i testi.".takeIf { smart.shares },
+    ).joinToString(" ")
+}
+
+internal fun size(bytes: Long) = if (bytes < 1_000_000_000) "${bytes / 1_000_000} MB" else String.format(java.util.Locale.ITALIAN, "%.1f GB", bytes / 1_000_000_000.0)
 
 /**
  * A che punto è un modello del telefono: uguale nelle Impostazioni e nell'introduzione. Sono `data class` perché
@@ -177,87 +237,105 @@ internal fun rememberModelDownload(): (DeviceModel) -> Unit {
     }
 }
 
+/** Chi lavora mentre il modello scelto non può. */
 @Composable
-private fun InstallRow(model: DeviceModel) {
-    val download = rememberModelDownload()
-    when (val install = installOf(model)) {
-        is Install.Missing -> ButtonRow(install.action, "download", { download(model) }, subtitle = install.detail)
-        is Install.Arriving -> DownloadRow(install.title, install.progress, install.detail)
-        is Install.Ready -> ListRow(install.title, subtitle = install.detail, leading = { FormIcon("checkCircle", Theme.scheme.primary) })
+internal fun meanwhile(): String = LocalModel.current.smart.let { smart ->
+    when {
+        smart.isPaused -> "intanto lavorano le regole"
+        smart.generator() === smart.nano -> "intanto lavora Gemini Nano"
+        smart.generator() === smart.gemma -> "intanto lavora Gemma 4"
+        else -> "intanto lavorano le regole"
     }
 }
 
+/** Come sta un modello del telefono; nelle Impostazioni con i suoi comandi, nell'introduzione li ha la pagina. */
 @Composable
-private fun NanoEngine() {
-    val smart = LocalModel.current.smart
-    ListGroup(header = "Gemini Nano", footer = smart.errorOf(smart.nano) ?: "Lavora senza connessione, solo mentre BCW è aperta.") {
-        item("install") { InstallRow(DeviceModel.nano) }
-        // Scaricato e poi non più scelto: occupa comunque il suo spazio.
-        if (smart.gemma.state == GemmaModel.State.Ready) item("delete") { DeleteGemma() }
-    }
-}
-
-@Composable
-private fun GemmaEngine() {
-    val smart = LocalModel.current.smart
-    val model = smart.gemma
-    val note = smart.errorOf(model) ?: when {
-        model.state == GemmaModel.State.Ready -> "Lavora senza connessione, solo mentre BCW è aperta. Al lavoro usa circa 1,2 GB di memoria."
-        smart.nano.state == GeminiNano.State.ready -> "Un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Finché non è pronto lavora Gemini Nano."
-        else -> "Un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Scaricato una volta, lavora senza connessione."
-    }
-    ListGroup(header = "Gemma 4", footer = note) {
-        item("install") { InstallRow(DeviceModel.gemma) }
-        if (model.state == GemmaModel.State.Ready) item("delete") { DeleteGemma() }
-        if (model.state is GemmaModel.State.Downloading || model.state is GemmaModel.State.Waiting) item("cancel") { ButtonRow("Ferma", "x", { model.cancelDownload() }) }
-    }
-}
-
-@Composable
-private fun DeleteGemma() {
+internal fun DeviceStatus(model: DeviceModel, actions: Boolean) {
     val smart = LocalModel.current.smart
     val ui = LocalUi.current
-    ButtonRow("Elimina Gemma 4", "trash", { smart.gemma.delete(); ui.toast("Gemma 4 eliminato.") }, destructive = true, subtitle = "Libera ${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)}")
-}
-
-@Composable
-internal fun DownloadRow(title: String, progress: Float?, detail: String) {
-    Cell {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = Theme.type.style(16, 500))
-            WavyProgress(progress, Modifier.fillMaxWidth())
-            Text(detail, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
+    val reduced = Theme.reducedMotion
+    val download = rememberModelDownload()
+    val error = smart.errorOf(if (model == DeviceModel.nano) smart.nano else smart.gemma)
+    AnimatedContent(installOf(model), contentKey = { it::class to model }, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "install") { install ->
+        when (install) {
+            is Install.Missing -> StatusCell(if (install.failed) "alertCircle" else "download", if (install.failed) "Non si è scaricato" else "Da scaricare", install.detail, problem = install.failed, buttons = if (actions) ({
+                Button(onClick = { download(model) }) { Text(install.action) }
+            }) else null)
+            is Install.Arriving -> StatusCell("download", install.title, install.detail, progress = { WavyProgress(install.progress, Modifier.fillMaxWidth()) },
+                buttons = if (actions && model == DeviceModel.gemma && smart.gemma.state != GemmaModel.State.Checking) ({
+                    FilledTonalButton(onClick = { smart.gemma.cancelDownload() }) { Text("Ferma") }
+                }) else null)
+            is Install.Ready -> {
+                // Anche quando se ne usa un altro: scaricato, occupa comunque il suo spazio.
+                val delete: (@Composable () -> Unit)? = if (actions && smart.gemma.state == GemmaModel.State.Ready) ({
+                    TextButton(
+                        onClick = { smart.gemma.delete(); ui.toast("Gemma 4 eliminato.") }, colors = ButtonDefaults.textButtonColors(contentColor = Theme.scheme.error),
+                    ) { Text("Elimina Gemma 4") }
+                }) else null
+                val paused = smart.isPaused
+                StatusCell(
+                    if (paused) "leaf" else if (error != null) "alertCircle" else "checkCircle",
+                    if (paused) "In pausa" else if (error != null) "Non ha risposto" else install.title,
+                    if (paused) "Il telefono è in risparmio energetico: ${model.title} riprende da solo quando finisce, ${meanwhile()}." else error ?: install.detail,
+                    problem = !paused && error != null, buttons = delete,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun CloudEngine() {
+private fun CloudStatus() {
     val smart = LocalModel.current.smart
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     var edits by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var asksConsent by remember { mutableStateOf(false) }
-    ListGroup(
-        header = "Il tuo servizio",
-        footer = smart.errorOf(CloudModel(smart.cloud)) ?: "BCW parla direttamente con ${smart.cloud.host}: valgono le sue condizioni, la sua età minima e i suoi prezzi. La chiave resta cifrata su questo telefono.",
-    ) {
-        // Il consenso di una versione che mandava meno cose non basta più: finché non lo rivedi lavorano le regole.
-        if (!smart.hasConsent) item("consent") { ButtonRow("Rivedi cosa esce dal telefono", "info", { asksConsent = true }, subtitle = "È cambiato: fino ad allora lavorano le regole") }
-        item("edit") { ListRow("Indirizzo, modello e chiave", subtitle = "${smart.cloud.host} · ${smart.cloud.model}", leading = { FormIcon("key") }, onClick = { edits = true }) }
-        item("test") {
-            ButtonRow(if (testing) "Provo il servizio…" else "Prova il servizio", "send", {
-                testing = true
-                scope.launch {
-                    try { smart.testCloud(); ui.toast("Funziona.") } catch (e: EngineException) { ui.toast(e.message.orEmpty()) } finally { testing = false }
-                }
-            }, enabled = !testing, subtitle = "Manda una frase d'esempio, non i tuoi dati")
-        }
-        item("delete") { ButtonRow("Elimina la chiave", "trash", { smart.deleteCloud(); ui.toast("Chiave eliminata.") }, destructive = true) }
+    val error = smart.errorOf(CloudModel(smart.cloud))
+    val buttons = @Composable {
+        if (!smart.hasConsent) Button(onClick = { asksConsent = true }) { Text("Rivedi cosa esce") }
+        FilledTonalButton(onClick = { edits = true }, contentPadding = COMPACT) { Text("Modifica") }
+        FilledTonalButton(onClick = {
+            testing = true
+            scope.launch {
+                try { smart.testCloud(); ui.toast("Funziona.") } catch (e: EngineException) { ui.toast(e.message.orEmpty()) } finally { testing = false }
+            }
+        }, enabled = !testing, contentPadding = COMPACT) { Text(if (testing) "Provo…" else "Prova") }
+        TextButton(onClick = { smart.deleteCloud(); ui.toast("Chiave eliminata.") }, contentPadding = COMPACT, colors = ButtonDefaults.textButtonColors(contentColor = Theme.scheme.error)) { Text("Elimina la chiave") }
     }
+    // Una cella sola per i tre casi: se un errore arriva mentre si tocca un pulsante, il pulsante resta quello.
+    val consent = smart.hasConsent
+    StatusCell(
+        if (!consent) "info" else if (error != null) "alertCircle" else "cloud",
+        // Il consenso di una versione che mandava meno cose non basta più.
+        if (!consent) "È cambiato cosa esce dal telefono" else if (error != null) "Il servizio non ha risposto" else smart.cloud.host,
+        if (!consent) "Finché non lo rivedi lavorano le regole." else error ?: "I testi che servono vanno lì, senza passare da BCW.",
+        problem = !consent || error != null, buttons = buttons,
+    )
     if (edits) CloudSetup(edits = true) { edits = false }
     if (asksConsent) CloudSetup(edits = false) { asksConsent = false }
+}
+
+/** I tre pulsanti del servizio stanno su una riga anche sui telefoni comuni. */
+private val COMPACT = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+
+/** Lo stato del motore scelto e, sotto, ciò che si può fare. */
+@Composable
+private fun StatusCell(icon: String, title: String, detail: String?, problem: Boolean = false, progress: (@Composable () -> Unit)? = null, buttons: (@Composable () -> Unit)? = null) {
+    Cell {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = if (detail == null) Alignment.CenterVertically else Alignment.Top) {
+                FormIcon(icon, if (problem) Theme.scheme.error else Theme.scheme.primary)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, style = Theme.type.style(16, 600), color = Theme.scheme.onSurface)
+                    if (detail != null) Text(detail, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
+                }
+            }
+            if (progress != null) Box(Modifier.padding(top = 12.dp)) { progress() }
+            if (buttons != null) ChipFlow(Modifier.padding(top = 8.dp)) { buttons() }
+        }
+    }
 }
 
 /** Prima i dati del servizio, poi il consenso: cosa gli arriva e cosa no. */

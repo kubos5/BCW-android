@@ -676,8 +676,8 @@ fun SubjectsScreen() {
     val hidden = model.preferences.subjectProposalsHidden
     var proposals by remember(sorted, hidden) { mutableStateOf(if (hidden) emptyMap() else SubjectNames.proposals(sorted)) }
     val listState = rememberLazyListState()
-    LaunchedEffect(sorted, hidden, model.smart.canWrite) {
-        if (hidden || !model.smart.canWrite) return@LaunchedEffect
+    LaunchedEffect(sorted, hidden, model.smart.hasAnswers, model.smart.canWrite) {
+        if (hidden || !model.smart.hasAnswers) return@LaunchedEffect
         val found = model.shortSubjectNames()
         // Se la card compare solo adesso la pagina resta in cima, senza nasconderla sotto la barra.
         if (proposals.isEmpty() && !listState.canScrollBackward) listState.requestScrollToItem(0)

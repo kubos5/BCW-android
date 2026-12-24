@@ -1,6 +1,6 @@
 package com.bcw.classeviva.data.smart.engine
 
-/** Chi aiuta le regole di BCW (Impostazioni › Funzioni intelligenti › Motore). Vale solo per questo telefono. */
+/** Chi aiuta le regole di BCW (Impostazioni › Funzioni intelligenti › Modello). Vale solo per questo telefono. */
 enum class EngineKind(val title: String) {
     rules("Solo regole"), device("Sul telefono"), cloud("Servizio con la tua chiave");
 
@@ -28,7 +28,10 @@ interface TextGenerator {
 }
 
 /** Il modello non ha risposto; il messaggio è per l'utente. */
-class EngineException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class EngineException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** Il telefono è in risparmio energetico: il suo modello non lavora finché non finisce. */
+class EnginePaused : EngineException("Il telefono è in risparmio energetico: il modello è in pausa.")
 
 /**
  * Il nome breve di un testo, per ritrovare ciò che un modello ne ha già detto: FNV-1a a 64 bit del testo in UTF-8, in

@@ -38,6 +38,7 @@ fun PageContent(page: Page) {
         is Page.SettingsPane -> SettingsPaneScreen(page.pane)
         Page.Reminders -> ReminderSettingsScreen()
         Page.LiveUpdates -> com.bcw.classeviva.ui.screens.settings.LiveUpdateSettingsScreen()
+        Page.SmartModel -> com.bcw.classeviva.ui.screens.settings.SmartModelScreen()
         Page.Account -> AccountScreen()
         Page.HiddenTests -> HiddenTestsScreen()
         is Page.Study -> StudyScreen(page.event)

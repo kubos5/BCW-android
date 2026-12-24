@@ -1,12 +1,18 @@
 package com.bcw.classeviva.data.smart.engine
 
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.core.content.ContextCompat
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.AppModel
@@ -34,10 +40,11 @@ import com.bcw.classeviva.data.timetable.TimetableEvidence
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.parseJson
 import com.bcw.classeviva.util.str
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,7 +81,10 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     private var failure by mutableStateOf<Pair<String, String>?>(null)
     /** L'errore di un motore, per le Impostazioni: mentre Gemma si scarica può essere quello di Gemini Nano. */
     fun errorOf(engine: TextGenerator): String? = failure?.takeIf { it.first == engine.id }?.second
-    private fun failed(e: EngineException) { failure = generator()?.let { it.id to e.message.orEmpty() } }
+    /** Il motore dell'ultima domanda: mentre rispondeva la scelta può essere cambiata. */
+    private var asked: String? = null
+    /** Il risparmio energetico non è un errore: la pagina lo dice da sé. */
+    private fun failed(e: EngineException) { if (e !is EnginePaused) failure = asked?.let { it to e.message.orEmpty() } }
 
     /** Voti su argomenti simili a quelli di una prova (id della prova → id dei voti), secondo il modello. */
     var similarGrades by mutableStateOf<Map<Long, Set<Long>>>(emptyMap())
@@ -152,7 +162,8 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     // MARK: Motore al lavoro
 
-    internal fun generator(): TextGenerator? = testGenerator ?: when (effective) {
+    /** Il motore scelto e pronto, anche se in pausa: ciò che ha già letto vale sempre. Per fargli domande c'è `generator()`. */
+    private fun engine(): TextGenerator? = testGenerator ?: when (effective) {
         EngineKind.rules -> null
         // Finché quello scelto non è pronto può lavorare l'altro: anche lui è sul telefono.
         EngineKind.device -> deviceModels.sortedBy { it != deviceModel }.firstNotNullOfOrNull {
@@ -164,13 +175,44 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         EngineKind.cloud -> cloud.takeIf { hasConsent }?.let(::CloudModel)
     }
 
+    /** Il motore a cui si possono fare domande adesso. */
+    internal fun generator(): TextGenerator? = engine()?.takeUnless(::isPaused)
+
     private val tuning get() = SmartDebug.tuning
-    /** Il motore per una domanda, se non è spenta nel menu di debug. */
-    private fun generator(task: SmartTask) = generator()?.takeIf { task !in tuning.off }
+    /** Gli stessi due per una domanda, se non è spenta nel menu di debug. */
+    private fun engine(task: SmartTask) = engine()?.takeIf { task !in tuning.off }
+    private fun generator(task: SmartTask) = engine(task)?.takeUnless(::isPaused)
+
+    // MARK: Risparmio energetico
+
+    private val power = this.context.getSystemService(PowerManager::class.java)
+    private var savesPower by mutableStateOf(power.isPowerSaveMode)
+    private fun isPaused(engine: TextGenerator) = savesPower && !engine.isRemote
+
+    /**
+     * Con il risparmio energetico i modelli del telefono non lavorano (richiesta dell'utente): restano le regole e ciò che
+     * è già stato letto. Le regole e il servizio online non c'entrano.
+     */
+    val isPaused: Boolean get() = engine()?.let(::isPaused) == true
+
+    init {
+        ContextCompat.registerReceiver(this.context, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = powerChanged()
+        }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    private fun powerChanged() {
+        if (savesPower == power.isPowerSaveMode) return
+        savesPower = !savesPower
+        if (engine()?.isRemote != false) return
+        if (savesPower && gemma.isLoaded) gemma.unloadSoon()
+        // Finito il risparmio, il modello legge ciò che nel frattempo era rimasto indietro.
+        refresh()
+    }
 
     /** Una domanda al motore che lavora adesso (menu di debug). */
     suspend fun ask(task: SmartTask?, prompt: String, maxTokens: Int): String =
-        ask(generator() ?: throw EngineException("Nessun modello al lavoro: sceglilo e aspetta che sia pronto."), task, prompt, maxTokens)
+        ask(engine() ?: throw EngineException("Nessun modello al lavoro: sceglilo e aspetta che sia pronto."), task, prompt, maxTokens)
 
     private suspend fun ask(generator: TextGenerator, task: SmartTask, prompt: String) = ask(generator, task, prompt, tuning.maxTokens(task))
 
@@ -179,10 +221,21 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         val start = SystemClock.elapsedRealtime()
         fun record(answer: String?, error: String?) = SmartDebug.record(task, generator.id, prompt, answer, error, SystemClock.elapsedRealtime() - start)
         return try {
-            generator.generate(prompt, maxTokens).also { record(it, null) }
+            answer(generator, prompt, maxTokens).also { record(it, null) }
         } catch (e: EngineException) {
             record(null, e.message)
             throw e
+        }
+    }
+
+    /** Se il risparmio energetico comincia a metà, un modello del telefono si ferma subito. */
+    private suspend fun answer(generator: TextGenerator, prompt: String, maxTokens: Int): String {
+        asked = generator.id
+        if (generator.isRemote) return generator.generate(prompt, maxTokens)
+        if (isPaused(generator)) throw EnginePaused()
+        return coroutineScope {
+            val watch = launch { snapshotFlow { isPaused(generator) }.first { it }; throw EnginePaused() }
+            generator.generate(prompt, maxTokens).also { watch.cancel() }
         }
     }
 
@@ -196,6 +249,8 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     /** C'è un modello che scrive: può proporre i nomi delle materie e ricavare l'orario. */
     val canWrite: Boolean get() = generator() != null
+    /** C'è un modello, anche in pausa: ciò che ha già risposto si può usare. */
+    val hasAnswers: Boolean get() = engine() != null
 
     val meaningSearch: MeaningSearch
         get() = when {
@@ -234,6 +289,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     /** Android non lascia lavorare Gemini Nano in secondo piano, e Gemma consumerebbe batteria e memoria senza che nessuno guardi. */
     private fun canWork(): Boolean {
+        if (isPaused) return false
         if (testGenerator != null) return true
         val state = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
         return state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
@@ -278,7 +334,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
 
     private suspend fun readAgenda() {
         val session = model.client ?: return
-        val generator = generator(SmartTask.events)
+        val generator = engine(SmartTask.events)
         val shared = shared(ReadingKind.events)
         if (!model.preferences.smartEvents || (generator == null && shared.isEmpty())) return guess(emptyMap())
         val today = Dates.today()
@@ -316,7 +372,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     /** Gli eventi dei prossimi giorni che le regole non sanno raccontare ("Autore in biblioteca, Aula Magna"). */
     private suspend fun describeEvents() {
         val session = model.client ?: return
-        val generator = generator(SmartTask.phrases).takeIf { model.preferences.smartSummary } ?: run { phrases = emptyMap(); return }
+        val generator = engine(SmartTask.phrases).takeIf { model.preferences.smartSummary } ?: run { phrases = emptyMap(); return }
         val today = Dates.today()
         val events = model.agenda.filter {
             it.kind == AgendaKind.event && it.notice == null && it.smart?.change == null && !it.day.isBefore(today) && !it.day.isAfter(today.plusDays(tuning[SmartValue.phraseDays].toLong())) &&
@@ -347,7 +403,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
      */
     suspend fun subjectNames(subjects: List<Subject>): Map<Long, String> {
         val session = model.client ?: return emptyMap()
-        val generator = generator(SmartTask.subjects) ?: return emptyMap()
+        val generator = engine(SmartTask.subjects) ?: return emptyMap()
         val long = subjects.filter { SubjectNames.short(it.registerName) == it.registerName && it.registerName.length >= LONG_NAME }.take(20)
         if (long.isEmpty()) return emptyMap()
         val names = long.map { it.registerName }
@@ -385,7 +441,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         val session = model.client ?: return emptyMap()
         val text = fingerprint(doubts.joinToString("\n") { it.quote })
         val shared = shared(ReadingKind.notices)[notice.id]?.takeIf { it.text == text }?.let { SmartReadings.actions(it.answer, doubts.size) }.orEmpty()
-        val generator = generator(SmartTask.notices) ?: return shared
+        val generator = engine(SmartTask.notices) ?: return shared
         val path = answersPath(SmartTask.notices, generator.id)
         val key = "${notice.id}:$text"
         return try {
@@ -409,7 +465,7 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
      */
     private suspend fun findSimilarGrades() {
         val session = model.client ?: return
-        val generator = generator(SmartTask.similar)
+        val generator = engine(SmartTask.similar)
         val shared = shared(ReadingKind.similar)
         if (generator == null && shared.isEmpty()) { similarGrades = emptyMap(); return }
         val today = Dates.today()

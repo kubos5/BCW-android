@@ -1065,6 +1065,13 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         hooks?.dataChanged()
     }
 
+    /** Accende o spegne una funzione intelligente: cambiano l'agenda, i suoi promemoria e ciò che il modello legge. */
+    fun setSmartFeature(key: String, on: Boolean) {
+        preferences.set(key, on)
+        remindersChanged()
+        smart.refresh()
+    }
+
     /** BCW+ è arrivata o non c'è più: le funzioni intelligenti si accendono o si spengono, con i loro promemoria. */
     fun plusChanged() {
         if (!isDemo) News.markRecognizedSeen(this, defaults)

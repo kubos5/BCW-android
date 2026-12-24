@@ -145,7 +145,7 @@ private fun EngineState() {
     val generator = smart.generator()
     ListGroup(
         header = "Al lavoro",
-        footer = generator?.let(smart::errorOf) ?: if (PlusStore.isUnlocked) "Download, consenso e chiave si gestiscono in Funzioni intelligenti." else "Senza BCW+ i modelli non lavorano.",
+        footer = generator?.let(smart::errorOf) ?: if (PlusStore.isUnlocked) if (smart.isPaused) "Con il risparmio energetico i modelli del telefono non lavorano." else "Download, consenso e chiave si gestiscono in Funzioni intelligenti › Modello." else "Senza BCW+ i modelli non lavorano.",
     ) {
         item("kind") {
             ListRow("Motore", leading = { FormIcon("tune") }, trailing = {
@@ -156,7 +156,7 @@ private fun EngineState() {
         if (smart.effective == EngineKind.device && smart.deviceModels.size > 1) item("model") {
             ListRow("Modello", leading = { FormIcon("memory") }, trailing = { SelectButton(smart.deviceModels.map { it to it.title }, smart.deviceModel!!, smart::choose) })
         }
-        item("generator") { ValueRow("Risponde adesso", engineName(generator?.id, smart), icon = "sparkles") }
+        item("generator") { ValueRow("Risponde adesso", if (smart.isPaused) "In pausa" else engineName(generator?.id, smart), icon = "sparkles") }
         item("nano") {
             ValueRow("Gemini Nano", when (smart.nano.state) {
                 GeminiNano.State.unknown -> "Controllo…"

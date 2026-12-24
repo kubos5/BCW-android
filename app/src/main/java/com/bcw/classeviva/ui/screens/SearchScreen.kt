@@ -119,7 +119,7 @@ fun SearchScreen(onClose: () -> Unit) {
         try { model.loadYearLessons() } finally { loadingLessons = false }
     }
 
-    // La ricerca per significato (Impostazioni › Funzioni intelligenti › Motore) si aggiunge a quella per parole. Se tutto
+    // La ricerca per significato (Impostazioni › Funzioni intelligenti › Modello) si aggiunge a quella per parole. Se tutto
     // resta sul telefono parte da sola quando si smette di scrivere, altrimenti la chiede l'utente.
     val mode = model.smart.meaningSearch
     val meaning = asked?.meaning.orEmpty()

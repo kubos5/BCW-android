@@ -39,6 +39,8 @@ sealed interface Page {
     data object Reminders : Page
     /** Impostazioni › Orario › Lezione in corso (come "Attività in diretta" di iOS 4.1). */
     data object LiveUpdates : Page
+    /** Impostazioni › Funzioni intelligenti › Modello (4.2). */
+    data object SmartModel : Page
     data object Account : Page
     data object HiddenTests : Page
     /** "Cosa studiare" per una verifica (id dell'evento) e il piano di studio (4.2). */

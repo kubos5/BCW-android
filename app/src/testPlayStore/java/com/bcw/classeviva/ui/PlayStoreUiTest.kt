@@ -278,16 +278,16 @@ class PlayStoreUiTest : AppUiHarness() {
         openSettings()
         scrollTo("Funzioni intelligenti")
         click("Funzioni intelligenti")
-        waitForText("Le funzioni intelligenti richiedono BCW+")
+        waitForText("Si sbloccano con")
         shot("play-smart-settings-locked")
-        check(!shows("Solo regole")) { "Le opzioni bloccate si leggono con TalkBack" }
-        val list = rule.onAllNodes(hasScrollToIndexAction()).onLast()
-        for (step in 5..8) {
-            list.performTouchInput { click(Offset(width * 0.85f, height * step / 10f)) }
-            settle(300)
-        }
-        check(model.smart.chosen == EngineKind.rules) { "Le opzioni bloccate si toccano" }
-        click("Le funzioni intelligenti richiedono BCW+")
+        check(!shows("Legge il registro")) { "Il motore si sceglie senza BCW+" }
+        // Le funzioni si vedono, ma toccandone una si apre BCW+ e la scelta non cambia.
+        click("Verifiche e compiti")
+        waitForText(unlock)
+        check(model.preferences.bool("smartEvents")) { "Una funzione bloccata si spegne" }
+        rule.runOnUiThread { PlusStore.isPaywallPresented = false }
+        settle()
+        click("Scopri BCW+")
         waitForText(unlock)
         rule.runOnUiThread { billing.arrive() }
         waitForText("Grazie!")
@@ -295,8 +295,8 @@ class PlayStoreUiTest : AppUiHarness() {
         settle()
 
         // Con BCW+ sono accese come scelto e il motore si può cambiare.
-        waitForText("Solo regole")
-        check(!shows("Le funzioni intelligenti richiedono BCW+"))
+        waitForText("Legge il registro")
+        check(!shows("Si sbloccano con"))
         check(smartOn().all { it }) { "Con BCW+ le funzioni intelligenti restano spente" }
         waitFor("eventi riconosciuti") { model.agenda.any { it.smart != null } }
         rule.runOnUiThread { model.smart.choose(EngineKind.device) }

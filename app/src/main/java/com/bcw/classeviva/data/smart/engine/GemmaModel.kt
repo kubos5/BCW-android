@@ -166,7 +166,7 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
         val memory = memory(context)
         if (memory.lowMemory || memory.availMem < FREE_MEMORY) throw EngineException("Il telefono ha poca memoria libera: Gemma riproverà più tardi.")
         // Se la libreria nativa si blocca, o Android chiude BCW per la memoria, succederebbe di nuovo a ogni apertura.
-        if (files.starts >= 2) throw EngineException("Gemma ha fatto chiudere BCW due volte mentre partiva, e ora è fermo. Per riprovare scegli di nuovo \"Sul telefono\".")
+        if (files.starts >= 2) throw EngineException("Gemma ha fatto chiudere BCW due volte mentre partiva, e ora è fermo. Per riprovare sceglilo di nuovo.")
         files.addStart()
         return GemmaBridge(files.model.path, files.cache.apply { mkdirs() }.path, contextTokens = settings.first, threads = settings.second).also { bridge = it; loaded = settings; isLoaded = true }
     }

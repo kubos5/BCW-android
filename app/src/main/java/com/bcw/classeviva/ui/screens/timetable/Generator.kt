@@ -314,6 +314,10 @@ private fun GenerationSentence(g: GenerationSettings, onChange: (GenerationSetti
                 MenuItem("I nomi del registro", checked = !p.timetableShortNames, subtitle = "Per esempio Lingua e letteratura italiana") { p.set("timetableShortNames", false) },
             ),
         )
+        if (model.smart.isPaused) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon("leaf", size = 20.dp, tint = Theme.scheme.onSurfaceVariant)
+            Text("Con il risparmio energetico il modello è in pausa: l'orario lo ricavano le regole.", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
+        }
     }
 }
 

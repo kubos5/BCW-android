@@ -25,6 +25,7 @@ import com.bcw.classeviva.data.smart.engine.EngineKind
 import com.bcw.classeviva.data.smart.engine.GeminiNano
 import com.bcw.classeviva.data.smart.engine.GemmaModel
 import com.bcw.classeviva.data.smart.engine.SmartDebug
+import com.bcw.classeviva.data.smart.engine.SmartTask
 import com.bcw.classeviva.data.smart.engine.TextGenerator
 import com.bcw.classeviva.data.smart.forecastReport
 import com.bcw.classeviva.data.smart.hasAllLessons
@@ -32,6 +33,7 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.launch
 
 /** Le funzioni intelligenti della 4.2 con la demo (che ha qualche evento segnato male apposta). */
 class SmartUiTest : AppUiHarness() {
@@ -53,7 +55,14 @@ class SmartUiTest : AppUiHarness() {
         click("Tu")
         clickDescription("Impostazioni")
         click("Funzioni intelligenti")
-        waitForText("Motore")
+        waitForText("Legge il registro")
+    }
+
+    /** La pagina del modello: nel riquadro in cima, con le sole regole "Aggiungi un modello", altrimenti "Cambia". */
+    private fun openModel() {
+        openSmartSettings()
+        click(if (shows("Cambia")) "Cambia" else "Aggiungi un modello")
+        waitForText("Solo regole")
     }
 
     @Test
@@ -113,8 +122,21 @@ class SmartUiTest : AppUiHarness() {
         startDemo()
         rule.runOnUiThread { model.correct(example(5), com.bcw.classeviva.data.smart.EventCorrection(kind = AgendaKind.test)) }
         openSmartSettings()
-        scrollTo("Togli le tue correzioni")
         shot("smart-settings")
+        // Un tocco sul riquadro accende o spegne la funzione, e l'agenda la segue subito.
+        check(model.agenda.any { it.smart != null })
+        click("Verifiche e compiti")
+        check(!model.preferences.smartEvents && model.agenda.none { it.smart != null })
+        click("Media prevista")
+        check(!model.preferences.smartForecast)
+        shot("smart-settings-off")
+        dark(true)
+        shot("smart-settings-off-dark")
+        dark(false)
+        click("Verifiche e compiti")
+        check(model.preferences.smartEvents && model.agenda.any { it.smart != null })
+        scrollTo("Togli le tue correzioni")
+        shot("smart-settings-corrections")
         click("Togli le tue correzioni")
         assertEquals(0, model.preferences.eventCorrections.size)
         check(rule.onAllNodesWithText("Togli le tue correzioni").fetchSemanticsNodes().isEmpty())
@@ -591,32 +613,35 @@ class SmartUiTest : AppUiHarness() {
     @Test
     fun engineSettings() {
         startDemo()
-        openSmartSettings()
-        shot("engine-10-settings")
-        // Robolectric non ha Gemini Nano né il processore di un telefono.
-        click("Sul telefono")
-        waitForText("Questo telefono non può usare un modello")
+        openModel()
+        // Robolectric non ha Gemini Nano né il processore di un telefono: restano le regole e il servizio.
+        waitFor("telefono senza modelli") { shows("Questo telefono non può usare un modello suo", substring = true) }
+        check(!shows("Gemini Nano") && !shows("Gemma 4"))
         shot("engine-11-unsupported")
         // I dialoghi con i campi di testo non si possono aprire con Robolectric (AGENTS.md, sezione 4): il servizio si
         // salva direttamente, e toccandolo senza consenso si vede solo la scelta di prima.
         rule.runOnUiThread { model.smart.saveCloud(CloudSettings(" api.esempio.com/v1/ ", "modello-piccolo", "chiave-segreta")) }
         settle(800)
         waitForText("api.esempio.com · modello-piccolo")
-        assertEquals(EngineKind.device, model.smart.effective, "Senza consenso il servizio non si usa")
+        assertEquals(EngineKind.rules, model.smart.effective, "Senza consenso il servizio non si usa")
         click("Servizio con la tua chiave")
         waitForText("Mandare i testi a api.esempio.com?")
         shot("engine-13-consent")
-        assertEquals(EngineKind.device, model.smart.effective)
+        assertEquals(EngineKind.rules, model.smart.effective)
         click("Accetto")
         settle(1000)
         assertEquals(EngineKind.cloud, model.smart.effective)
-        waitForText("Il tuo servizio")
+        waitForText("I testi che servono vanno lì, senza passare da BCW.")
         shot("engine-14-cloud")
-        check(rule.onAllNodesWithText("Rivedi cosa esce dal telefono").fetchSemanticsNodes().isEmpty()) { "Il consenso c'è già" }
+        check(!shows("Rivedi cosa esce")) { "Il consenso c'è già" }
+        clickDescription("Indietro")
+        waitForText("I testi che servono vanno a api.esempio.com")
+        shot("engine-14b-cloud-page")
+        click("Cambia")
+        waitForText("Elimina la chiave")
         dark(true)
         shot("engine-15-cloud-dark")
         check(rule.onAllNodesWithText("chiave-segreta", substring = true).fetchSemanticsNodes().isEmpty())
-        scrollTo("Elimina la chiave")
         click("Elimina la chiave")
         settle(800)
         assertEquals(EngineKind.rules, model.smart.effective)
@@ -742,9 +767,9 @@ class SmartUiTest : AppUiHarness() {
         val smart = model.smart
         // Android dice a che punto è il download, ma non sempre: senza un totale niente percentuali inventate.
         rule.runOnUiThread { smart.nano.testState = GeminiNano.State.downloading }
-        openSmartSettings()
-        click("Sul telefono")
-        scrollTo("Android scarica Gemini Nano…")
+        openModel()
+        click("Gemini Nano")
+        waitForText("Android scarica Gemini Nano…")
         waitForText("Android non dice ancora a che punto è. Intanto puoi usare BCW.")
         rule.runOnUiThread { smart.nano.progress = GeminiNano.Progress(done = 640_000_000) }
         waitForText("640 MB finora: Android non dice quanto manca. Intanto puoi usare BCW.")
@@ -753,7 +778,6 @@ class SmartUiTest : AppUiHarness() {
         waitForText("640 MB di 1,9 GB. Intanto puoi usare BCW.")
         shot("engine-19-nano-downloading")
         rule.runOnUiThread { smart.nano.testState = GeminiNano.State.ready }
-        scrollTo("Modello sul telefono")
         waitForText("Gemini Nano è pronto")
         assertEquals(listOf(DeviceModel.nano, DeviceModel.gemma), smart.deviceModels)
         assertEquals(DeviceModel.nano, smart.deviceModel, "Dove c'è Gemini Nano non serve scaricare niente")
@@ -763,11 +787,16 @@ class SmartUiTest : AppUiHarness() {
         waitForText("Scarica Gemma 4")
         assertEquals(DeviceModel.gemma, smart.deviceModel)
         check(smart.generator() === smart.nano) { "Finché Gemma non è pronto lavora Gemini Nano" }
-        scrollTo("Scarica Gemma 4")
         // Qui Gemini Nano non c'è davvero, quindi le domande falliscono: l'errore sta solo sotto di lui.
         waitFor("errore di Gemini Nano") { smart.errorOf(smart.nano) != null }
-        waitForText("Un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Finché non è pronto lavora Gemini Nano.")
+        check(!shows("Non ha risposto"))
         shot("engine-21-gemma")
+        clickDescription("Indietro")
+        waitForText("Da scaricare: intanto lavora Gemini Nano")
+        shot("engine-21b-gemma-page")
+        click("Cambia")
+        waitForText("Scarica Gemma 4")
+        quiet()
         // Senza Wi-Fi si chiede prima.
         val network = org.robolectric.Shadows.shadowOf(rule.activity.getSystemService(android.net.ConnectivityManager::class.java))
         network.setDefaultNetworkActive(true)
@@ -778,18 +807,24 @@ class SmartUiTest : AppUiHarness() {
             shot("engine-22-metered")
             click("Aspetta il Wi-Fi")
         }
-        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0.42f) }
+        // Il download vero qui non parte: si toglie, o resterebbe in coda per le prove dopo.
+        rule.runOnUiThread { smart.gemma.cancelDownload(); smart.gemma.testState = GemmaModel.State.Downloading(0.42f) }
         waitForText("403 MB di 960 MB. Puoi uscire da BCW: il download continua.")
-        scrollTo("Ferma")
+        check(shows("Ferma"))
         dark(true)
         shot("engine-23-downloading-dark")
+        clickDescription("Indietro")
+        waitForText("Si sta scaricando: intanto lavora Gemini Nano")
+        shot("engine-23b-downloading-page-dark")
+        click("Cambia")
+        waitForText("Ferma")
         dark(false)
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Failed("Il file scaricato è rovinato. Riprova.") }
         waitForText("Il file scaricato è rovinato. Riprova.")
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Ready }
         waitForText("Gemma 4 è pronto")
         check(smart.generator() === smart.gemma)
-        scrollTo("Elimina Gemma 4")
+        check(shows("Elimina Gemma 4"))
         shot("engine-24-ready")
         // Tornando a Gemini Nano il file si può togliere anche da lì.
         click("Gemini Nano")
@@ -801,8 +836,131 @@ class SmartUiTest : AppUiHarness() {
         rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unavailable }
         waitForText("Gemma 4 è pronto")
         assertEquals(DeviceModel.gemma, smart.deviceModel)
-        check(rule.onAllNodesWithText("Modello sul telefono").fetchSemanticsNodes().isEmpty())
+        check(!shows("Gemini Nano"))
         shot("engine-25-only-gemma")
-        rule.runOnUiThread { smart.nano.testState = null; smart.gemma.testState = null; smart.choose(EngineKind.rules) }
+        // Con le sole regole il modello scaricato si può togliere senza doverlo scegliere di nuovo.
+        click("Solo regole")
+        waitForText("Non lo usi e occupa 1,7 GB")
+        shot("engine-26-unused-gemma")
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Missing }
+        waitFor("riga tolta") { !shows("Elimina Gemma 4") }
+        rule.runOnUiThread { smart.nano.testState = null; smart.gemma.testState = null; smart.choose(EngineKind.rules); SmartDebug.reset() }
+    }
+
+    /** I modelli finti dicono di essere pronti ma non rispondono: senza domande le pagine non mostrano il loro errore. */
+    private fun quiet() = rule.runOnUiThread { for (task in SmartTask.entries) SmartDebug[task] = false; model.smart.refresh() }
+
+    private fun savePower(on: Boolean) = rule.runOnUiThread {
+        org.robolectric.Shadows.shadowOf(rule.activity.getSystemService(android.os.PowerManager::class.java)).setIsPowerSaveMode(on)
+        rule.activity.sendBroadcast(android.content.Intent(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+    }
+
+    /**
+     * Con il risparmio energetico un modello del telefono non riceve domande (richiesta dell'utente): restano le regole e ciò
+     * che ha già letto, e riprende da solo quando finisce. Il servizio online e le regole vanno avanti.
+     */
+    @Test
+    fun powerSaving() {
+        capablePhone()
+        startDemo()
+        waitFor("materie") { model.subjects.isNotEmpty() && model.lastUpdated != null }
+        val smart = model.smart
+        savePower(true)
+        settle()
+        check(!smart.isPaused) { "Le sole regole non vanno in pausa" }
+
+        val local = FakeGenerator(false)
+        rule.runOnUiThread { smart.testGenerator = local; smart.refresh() }
+        settle(1500)
+        check(smart.isPaused && smart.generator() == null && !smart.canWrite && smart.meaningSearch == com.bcw.classeviva.data.smart.engine.MeaningSearch.off)
+        assertEquals(SmartQuestion.IsTest, example(5).smart!!.question, "Chiedono ancora le regole")
+        kotlinx.coroutines.runBlocking {
+            assertEquals(emptyMap(), smart.timetable(model.lessonsByDay.values.flatten()))
+            assertEquals(emptyMap(), smart.subjectNames(listOf(com.bcw.classeviva.data.Subject(900, "TECNOLOGIE E PROGETTAZIONE DI SISTEMI", 0, emptyList()))))
+            check(runCatching { smart.ask(null, "Prova", 20) }.exceptionOrNull() is com.bcw.classeviva.data.smart.engine.EnginePaused)
+        }
+        assertEquals(emptyList(), local.prompts.toList(), "Il modello del telefono ha lavorato con il risparmio energetico")
+        assertNull(smart.errorOf(local), "Una pausa non è un errore")
+
+        // Il servizio online risponde come sempre.
+        val cloud = FakeGenerator(true)
+        rule.runOnUiThread { smart.testGenerator = cloud; smart.refresh() }
+        waitFor("risposta del servizio") { cloud.prompts.isNotEmpty() && example(5).smart?.source == SmartSource.model }
+        check(!smart.isPaused)
+
+        // Finito il risparmio il modello legge ciò che era rimasto indietro, senza che nessuno glielo chieda.
+        rule.runOnUiThread { smart.testGenerator = local; smart.refresh() }
+        settle(1000)
+        assertEquals(SmartQuestion.IsTest, example(5).smart!!.question)
+        savePower(false)
+        waitFor("risposta del modello") { example(5).smart?.source == SmartSource.model }
+        // Ricomincia: ciò che ha già letto resta, e non legge altro.
+        savePower(true)
+        waitFor("pausa") { smart.isPaused }
+        val asked = local.prompts.size
+        rule.runOnUiThread { smart.refresh() }
+        settle(1500)
+        assertEquals(SmartSource.model, example(5).smart?.source, "Le risposte già avute spariscono")
+        assertEquals(asked, local.prompts.size)
+        savePower(false)
+        settle(1500)
+
+        // A metà di una risposta si ferma subito.
+        var stopped = false
+        val slow = object : TextGenerator {
+            override val id = "slow"
+            override val isRemote = false
+            override suspend fun generate(prompt: String, maxTokens: Int): String = try { kotlinx.coroutines.awaitCancellation() } finally { stopped = true }
+        }
+        rule.runOnUiThread { smart.testGenerator = slow }
+        var paused: Throwable? = null
+        val question = model.scope.launch { paused = runCatching { smart.ask(null, "Prova", 20) }.exceptionOrNull() }
+        settle(500)
+        check(!stopped)
+        savePower(true)
+        waitFor("risposta interrotta") { stopped && question.isCompleted }
+        check(paused is com.bcw.classeviva.data.smart.engine.EnginePaused) { paused.toString() }
+
+        // La pagina e quella del modello lo dicono; la generazione dell'orario anche.
+        rule.runOnUiThread { smart.testGenerator = null; smart.nano.testState = GeminiNano.State.ready; smart.choose(DeviceModel.nano) }
+        openSmartSettings()
+        waitForText("In pausa con il risparmio energetico: intanto lavorano le regole")
+        shot("power-01-page")
+        click("Cambia")
+        waitForText("In pausa")
+        shot("power-02-model")
+        dark(true)
+        shot("power-02b-model-dark")
+        dark(false)
+        savePower(false)
+        waitFor("fine della pausa") { !shows("In pausa") }
+        rule.runOnUiThread { smart.nano.testState = null; smart.choose(EngineKind.rules) }
+    }
+
+    /** Le due pagine su un tablet: tre funzioni per riga. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun smartSettingsWide() {
+        capablePhone()
+        startDemo()
+        quiet()
+        rule.runOnUiThread { model.smart.gemma.testState = GemmaModel.State.Ready; model.smart.choose(DeviceModel.gemma) }
+        openSmartSettings()
+        waitForText("Pronto. I testi non escono dal telefono")
+        shot("smart-settings-wide")
+        click("Cambia")
+        waitForText("Gemma 4 è pronto")
+        shot("smart-model-wide")
+        rule.runOnUiThread { model.smart.gemma.testState = null; model.smart.choose(EngineKind.rules); SmartDebug.reset() }
+    }
+
+    /** Con il testo molto grande le funzioni sono una per riga. */
+    @Test
+    fun smartSettingsLargeText() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.6f)
+        startDemo()
+        openSmartSettings()
+        shot("smart-settings-large-text")
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
 }

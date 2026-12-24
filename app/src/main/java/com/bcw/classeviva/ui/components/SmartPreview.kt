@@ -32,7 +32,24 @@ import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.util.Dates
 
-// MARK: - Anteprime delle funzioni intelligenti (introduzione)
+// MARK: - Le funzioni
+
+/**
+ * Una funzione intelligente (`key` è la sua preferenza). L'introduzione la spiega con `title` e `detail`; nelle Impostazioni
+ * ha un nome breve e un esempio di ciò che si ottiene, etichetta e testo.
+ */
+internal class SmartFeature(val key: String, val icon: String, val title: String, val detail: String, val name: String, val label: String, val example: String)
+
+internal val SMART_FEATURES = listOf(
+    SmartFeature("smartEvents", "test", "Riconosci verifiche e compiti", "Anche se il docente li segna come eventi", "Verifiche e compiti", "Verifica", "Orale su Dante"),
+    SmartFeature("smartSummary", "sparkles", "Riassunto della giornata", "Verifiche, compiti, eventi e voti in poche frasi", "Riassunto del giorno", "Domani", "Solo due compiti"),
+    SmartFeature("smartSearch", "search", "Ricerca con le frasi", "Per esempio \"voti sotto il 6\"", "Ricerca con le frasi", "Cerca", "voti sotto il 6"),
+    SmartFeature("smartNotices", "hourglass", "Scadenze delle comunicazioni", "Moduli, pagamenti e appuntamenti da ricordare", "Scadenze in Bacheca", "Entro venerdì", "Modulo firmato"),
+    SmartFeature("smartStudy", "target", "Cosa studiare", "Lezioni, materiale e un piano fino alla verifica", "Cosa studiare", "Oggi", "Ripassa Dante"),
+    SmartFeature("smartForecast", "trendingUp", "Previsione della media", "Dove può arrivare a fine periodo", "Media prevista", "A giugno", "da 7,2 a 7,6"),
+)
+
+// MARK: - Anteprime
 
 /** Due avvisi finti di domani, letti dalle regole vere di BCW: le anteprime mostrano ciò che farebbe davvero. */
 internal object SmartSample {
@@ -106,5 +123,20 @@ internal fun ModelReadingPreview(withModel: Boolean) {
             PreviewLabel(if (it) "Con un modello capisce da sola" else "Con le sole regole, se ha un dubbio chiede", if (it) "sparkles" else "tune")
         }
         PreviewEvent(read)
+    }
+}
+
+/** Dove un modello aggiunge qualcosa alle regole. */
+private val MODEL_EXTRAS = listOf("Avvisi ambigui" to "test", "Ricerca estesa" to "search", "Orario preciso" to "timetable", "Nomi più corti" to "library")
+
+/** Che cosa cambia con un modello: un avviso letto da chi si è scelto e le altre cose che fa meglio. Nelle Impostazioni e nell'introduzione. */
+@Composable
+internal fun ModelGains(withModel: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    ModelReadingPreview(withModel)
+    // Due per riga, larghe uguali: etichette corte, che ci stiano anche sui telefoni stretti.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in MODEL_EXTRAS.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, icon) in row) StatusChip(label, icon, modifier = Modifier.weight(1f))
+        }
     }
 }

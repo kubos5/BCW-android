@@ -177,8 +177,10 @@ class SmartSyncTest : AppUiHarness() {
         clickDescription("Impostazioni")
         scrollTo("Funzioni intelligenti")
         click("Funzioni intelligenti")
-        waitFor("spiegazione") { shows("agli altri dispositivi del tuo account BCW", substring = true) }
+        click("Aggiungi un modello")
+        waitFor("spiegazione") { shows("altri dispositivi del tuo account BCW", substring = true) }
         shot("smart-sync-1-engine")
+        clickDescription("Indietro")
         clickDescription("Indietro")
         scrollTo("Account")
         click("Account")
