@@ -336,7 +336,8 @@ class SmartUiTest : AppUiHarness() {
         rule.runOnUiThread { model.smart.testGenerator = local; model.smart.refresh() }
         waitFor("risposta del modello") { example(5).smart?.source == SmartSource.model }
         assertEquals(AgendaKind.test, example(5).kind)
-        // Dopo l'agenda tocca alle frasi del riassunto e agli argomenti delle prove.
+        // Dopo l'agenda tocca alle frasi del riassunto e agli argomenti delle prove: con il computer carico possono tardare.
+        waitFor("argomenti delle prove") { local.prompts.any { it.startsWith("La prossima verifica") } }
         settle(1500)
         val asked = local.prompts.size
         rule.runOnUiThread { model.smart.refresh() }
@@ -686,6 +687,20 @@ class SmartUiTest : AppUiHarness() {
         assertEquals(DeviceModel.gemma, smart.recommended)
         check(shows("Consigliato") && !shows("Gemini Nano"))
         shot("onboarding-model-0-gemma")
+        // Su un Galaxy S24, sotto il selettore, anche come averlo.
+        val phone = android.os.Build.MODEL
+        org.robolectric.shadows.ShadowBuild.setModel("SM-S928B")
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unknown }
+        settle()
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unavailable }
+        waitForText("Scopri come usare Gemini Nano su questo Galaxy")
+        shot("onboarding-model-0c-enable-nano")
+        org.robolectric.shadows.ShadowBuild.setModel(phone)
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unknown }
+        settle()
+        rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unavailable }
+        settle()
+        check(!shows("Scopri come usare Gemini Nano su questo Galaxy"))
         // Che cosa aggiunge un modello: in fondo, due etichette per riga.
         rule.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.3f) }
         shot("onboarding-model-0b-extras")
@@ -890,16 +905,17 @@ class SmartUiTest : AppUiHarness() {
             val smart = model.smart
             rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unavailable }
             openModel()
-            waitForText("Vuoi usare Gemini Nano?")
+            waitForText("Scopri come usare Gemini Nano su questo Galaxy")
             check(!shows("Gemini Nano"))
             shot("engine-27-enable-nano")
-            click("Vuoi usare Gemini Nano?")
+            click("Scopri come usare Gemini Nano su questo Galaxy")
             val opened = org.robolectric.Shadows.shadowOf(rule.activity.application).nextStartedActivity
             assertEquals("https://bcw.kubos5.com/support/#gemini-nano-s24", opened.dataString)
             // Attivato, al posto del collegamento c'è l'opzione.
             rule.runOnUiThread { smart.nano.testPreview = true; smart.nano.testState = GeminiNano.State.ready }
             waitForText("In prova su questo telefono, da dove i testi non escono")
-            check(!shows("Vuoi usare Gemini Nano?"))
+            settle()
+            check(!shows("Scopri come usare Gemini Nano su questo Galaxy"))
             // Sugli altri telefoni non si promette niente.
             for ((name, can) in listOf("SM-S921B" to true, "SM-S926B" to true, "SM-S721B" to true, "SM-S938B" to false, "SM-A556B" to false, "Pixel 8" to false)) {
                 phone(name)

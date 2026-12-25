@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,7 +20,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bcw.classeviva.data.APIError
 import com.bcw.classeviva.data.CloudError
 import com.bcw.classeviva.ui.icons.Icon
@@ -95,6 +105,28 @@ fun SupportHelpButton(topic: SupportTopic, modifier: Modifier = Modifier, title:
     ) {
         Icon("help", size = 18.dp)
         Text(title, style = Theme.type.style(14, 600), modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** Collegamento a una domanda del sito di supporto sotto una lista, piccolo come la sua nota (`ListFooter`), con la freccia verso l'esterno. */
+@Composable
+fun SupportFooterLink(topic: SupportTopic, title: String, modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    TextButton(
+        onClick = { ui.openUrl(topic.url) },
+        // 4 + 12 punti: il testo comincia dove comincia quello della nota.
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier.padding(horizontal = 4.dp).heightIn(min = 32.dp),
+    ) {
+        // La freccia sta nel testo: se il titolo va a capo resta attaccata all'ultima parola.
+        Text(
+            buildAnnotatedString { append("$title\u00A0"); appendInlineContent("arrow") },
+            inlineContent = mapOf("arrow" to InlineTextContent(Placeholder(16.sp, 16.sp, PlaceholderVerticalAlign.TextCenter)) {
+                Icon("arrowOutward", Modifier.fillMaxSize())
+            }),
+            style = Theme.type.style(12, 500, tracking = 0.1),
+            modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(title) },
+        )
     }
 }
 

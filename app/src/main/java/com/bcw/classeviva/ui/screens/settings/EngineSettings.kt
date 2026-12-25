@@ -54,6 +54,7 @@ import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.ModelGains
 import com.bcw.classeviva.ui.components.Pill
+import com.bcw.classeviva.ui.components.SupportFooterLink
 import com.bcw.classeviva.ui.components.SupportTopic
 import com.bcw.classeviva.ui.components.WavyProgress
 import com.bcw.classeviva.ui.shell.LocalModel
@@ -85,7 +86,6 @@ internal val SmartAssistant.choice: EngineChoice
 internal fun EngineChoices(footer: String? = null) {
     val smart = LocalModel.current.smart
     val haptics = LocalHapticFeedback.current
-    val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     var asksCloud by remember { mutableStateOf(false) }
     // Anche tornando a BCW: Gemini Nano può essere stato acceso nel frattempo.
@@ -120,13 +120,8 @@ internal fun EngineChoices(footer: String? = null) {
                 },
             )
         }
-        if (smart.nano.canBeEnabled) item("enable-nano") {
-            ListRow(
-                "Vuoi usare Gemini Nano?", subtitle = "Su questo Galaxy si può attivare: ecco come", titleColor = Theme.scheme.primary,
-                leading = { FormIcon("help", Theme.scheme.primary) }, onClick = { ui.openUrl(SupportTopic.geminiNano.url) },
-            )
-        }
     }
+    Collapsible(smart.nano.canBeEnabled) { SupportFooterLink(SupportTopic.geminiNano, "Scopri come usare Gemini Nano su questo Galaxy") }
     if (asksCloud) CloudSetup(edits = !smart.cloud.isComplete) { asksCloud = false }
 }
 
