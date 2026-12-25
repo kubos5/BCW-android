@@ -141,7 +141,9 @@ private fun ModelPage() {
 @Composable
 private fun EngineState() {
     val smart = LocalModel.current.smart
+    var android by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { smart.nano.check() }
+    LaunchedEffect(smart.nano.state) { android = smart.nano.describe() }
     val generator = smart.generator()
     ListGroup(
         header = "Al lavoro",
@@ -163,9 +165,10 @@ private fun EngineState() {
                 GeminiNano.State.unavailable -> "Non c'è"
                 GeminiNano.State.downloadable -> "Da scaricare"
                 GeminiNano.State.downloading -> "In arrivo"
-                GeminiNano.State.ready -> "Pronto"
+                GeminiNano.State.ready -> if (smart.nano.isPreview) "In prova" else "Pronto"
             }, icon = "android")
         }
+        item("nano-android") { ListRow("Gemini Nano secondo Android", subtitle = android ?: "Controllo…", leading = { FormIcon("info") }) }
         item("gemma") {
             ValueRow("Gemma 4", when (smart.gemma.state) {
                 GemmaModel.State.Missing -> if (smart.gemma.isSupported) "Da scaricare" else "Non supportato"

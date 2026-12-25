@@ -850,6 +850,14 @@ class SmartUiTest : AppUiHarness() {
         check(smart.generator() === smart.nano)
         check(rule.onAllNodesWithText("Elimina Gemma 4").fetchSemanticsNodes().isNotEmpty())
 
+        // Un Gemini Nano in prova (Galaxy S24 con l'anteprima di AICore): si può scegliere, ma si consiglia Gemma.
+        rule.runOnUiThread { smart.nano.testPreview = true }
+        waitForText("È un modello in prova di Google: può essere più lento e sbagliare di più.")
+        assertEquals(DeviceModel.gemma, smart.recommended)
+        assertEquals(DeviceModel.nano, smart.deviceModel, "Chi l'ha scelto lo tiene")
+        shot("engine-24b-nano-preview")
+        rule.runOnUiThread { smart.nano.testPreview = null }
+
         // Un telefono senza Gemini Nano: niente scelta, solo Gemma.
         rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unavailable }
         waitForText("Gemma 4 è pronto")

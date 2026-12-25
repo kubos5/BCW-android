@@ -93,7 +93,7 @@ internal fun EngineChoices(footer: String? = null) {
                 choice.title,
                 subtitle = when (choice) {
                     EngineChoice.rules -> "Niente da scaricare"
-                    EngineChoice.nano -> "È di Android, i testi restano sul telefono"
+                    EngineChoice.nano -> if (smart.nano.isPreview) "In prova su questo telefono, da dove i testi non escono" else "È di Android, i testi restano sul telefono"
                     EngineChoice.gemma -> if (smart.gemma.state == GemmaModel.State.Ready) "Sul telefono, da dove i testi non escono" else "${size(ModelFile.BYTES)}, i testi restano sul telefono"
                     EngineChoice.cloud -> if (smart.cloud.isComplete) "${smart.cloud.host} · ${smart.cloud.model}" else "Un servizio online scelto da te"
                 },
@@ -196,7 +196,7 @@ internal fun installOf(model: DeviceModel): Install {
                 else -> "Android non dice ancora a che punto è. Intanto puoi usare BCW."
             })
         }
-        else -> Install.Ready("Gemini Nano è pronto", null)
+        else -> Install.Ready("Gemini Nano è pronto", if (smart.nano.isPreview) "È un modello in prova di Google: può essere più lento e sbagliare di più." else null)
     }
     fun amount(progress: Float) = "${size((progress * ModelFile.BYTES).toLong())} di ${size(ModelFile.BYTES)}"
     return when (val state = smart.gemma.state) {

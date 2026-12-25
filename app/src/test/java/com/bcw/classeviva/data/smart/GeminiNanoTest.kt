@@ -3,6 +3,7 @@ package com.bcw.classeviva.data.smart
 import com.bcw.classeviva.data.smart.engine.GeminiNano
 import com.bcw.classeviva.data.smart.engine.GeminiNano.State
 import com.bcw.classeviva.data.smart.engine.GeminiNano.Step
+import com.bcw.classeviva.data.smart.engine.GeminiNano.Variant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -14,7 +15,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,8 +32,11 @@ class GeminiNanoTest {
     private class FakeSystem(var state: State) : GeminiNano.System {
         var steps: Flow<Step> = flow { awaitCancellation() }
         var asked = 0
-        override suspend fun status() = state
-        override fun download(): Flow<Step> { asked++; return steps }
+        /** I modelli in prova: di solito non ci sono. */
+        val previews = mutableMapOf<Variant, State>()
+        val downloads = mutableListOf<Variant>()
+        override suspend fun status(variant: Variant) = if (variant == Variant.stable) state else previews[variant] ?: throw IllegalStateException("606")
+        override fun download(variant: Variant): Flow<Step> { asked++; downloads += variant; return steps }
     }
 
     private var ready = 0
@@ -88,14 +94,51 @@ class GeminiNanoTest {
     fun lateAnswer() = runTest {
         val answer = CompletableDeferred<Unit>()
         val nano = GeminiNano(RuntimeEnvironment.getApplication(), backgroundScope, object : GeminiNano.System {
-            override suspend fun status(): State { answer.await(); return State.downloadable }
-            override fun download(): Flow<Step> = flow { emit(Step.Started(1_000)); emit(Step.Downloaded(100)); awaitCancellation() }
+            override suspend fun status(variant: Variant): State { answer.await(); return State.downloadable }
+            override fun download(variant: Variant): Flow<Step> = flow { emit(Step.Started(1_000)); emit(Step.Downloaded(100)); awaitCancellation() }
         }) { ready++ }
         launch { nano.check() }; runCurrent()
         nano.download(); runCurrent()
         answer.complete(Unit); runCurrent()
         assertEquals(State.downloading, nano.state)
         assertEquals(0.1f, nano.progress.fraction)
+    }
+
+    /** Un Galaxy S24 con l'anteprima per sviluppatori di AICore: il modello definitivo non c'è, ma ce n'è uno in prova. */
+    @Test
+    fun previewModel() = runTest {
+        val system = FakeSystem(State.unavailable)
+        val nano = nano(system)
+        nano.check()
+        assertEquals("Senza anteprima non cambia niente", State.unavailable, nano.state)
+        assertFalse(nano.isPreview)
+
+        system.previews[Variant.previewFast] = State.downloadable
+        nano.check()
+        assertEquals(State.downloadable, nano.state)
+        assertTrue(nano.isPreview)
+        // Quello già scaricato dall'app di AICore vale più di uno da scaricare.
+        system.previews[Variant.previewFull] = State.ready
+        nano.check()
+        assertEquals(State.ready, nano.state)
+        system.previews[Variant.previewFull] = State.unavailable
+        nano.check()
+        val end = CompletableDeferred<Unit>()
+        system.steps = flow { emit(Step.Started(1_000)); emit(Step.Downloaded(500)); end.await(); system.previews[Variant.previewFast] = State.ready; emit(Step.Done) }
+        nano.download(); runCurrent()
+        assertEquals(0.5f, nano.progress.fraction)
+        end.complete(Unit); runCurrent()
+        assertEquals(listOf(Variant.previewFast), system.downloads)
+        assertEquals(State.ready, nano.state)
+        assertEquals("gemini-nano-preview", nano.id)
+        assertTrue(nano.describe().startsWith("Definitivo: non c'è\nIn prova, veloce: pronto"))
+
+        // Appena Android ha quello definitivo si torna a lui, anche se è da scaricare.
+        system.state = State.downloadable
+        nano.check()
+        assertEquals(State.downloadable, nano.state)
+        assertFalse(nano.isPreview)
+        assertEquals("gemini-nano", nano.id)
     }
 
     @Test

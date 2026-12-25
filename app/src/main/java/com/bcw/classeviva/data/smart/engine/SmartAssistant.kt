@@ -100,7 +100,10 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
     /** Il modello scelto dove il telefono ne ha più di uno. */
     private var preferredModel by mutableStateOf(DeviceModel.of(defaults.getString(DEVICE_MODEL, null)))
     /** I modelli che questo telefono può usare. */
-    val deviceModels: List<DeviceModel> get() = listOfNotNull(DeviceModel.nano.takeIf { nano.isSupported }, DeviceModel.gemma.takeIf { gemma.isSupported })
+    val deviceModels: List<DeviceModel>
+        get() = listOfNotNull(DeviceModel.nano.takeIf { nano.isSupported }, DeviceModel.gemma.takeIf { gemma.isSupported })
+            // Uno in prova si può scegliere, ma non viene prima di Gemma.
+            .let { if (nano.isPreview) it.reversed() else it }
     /** Quello da consigliare a chi sceglie (richiesta dell'utente): Gemini Nano dove c'è, altrimenti Gemma; `null` = il telefono non ne regge nessuno. */
     val recommended: DeviceModel? get() = deviceModels.firstOrNull()
     val deviceModel: DeviceModel? get() = preferredModel.takeIf { it in deviceModels } ?: deviceModels.firstOrNull()

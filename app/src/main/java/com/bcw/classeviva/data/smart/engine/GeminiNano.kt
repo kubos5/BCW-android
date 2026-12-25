@@ -10,8 +10,12 @@ import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
+import com.google.mlkit.genai.prompt.ModelPreference
+import com.google.mlkit.genai.prompt.ModelReleaseStage
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
+import com.google.mlkit.genai.prompt.generationConfig
+import com.google.mlkit.genai.prompt.modelConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,6 +33,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * dal telefono. ML Kit si avvia solo qui, non all'apertura di BCW, e le sue statistiche per Google sono spente
  * nel manifest.
  *
+ * Alcuni telefoni (i Galaxy S24, segnalato dall'utente) hanno Gemini Nano ma Google non lo apre alle altre app. Se chi li usa
+ * accende l'anteprima per sviluppatori di AICore può esserci un modello in prova: si usa quello, ma solo se il definitivo manca.
+ *
  * `scope` vive quanto l'app: il download si segue anche uscendo dalle Impostazioni.
  */
 class GeminiNano internal constructor(private val context: Context, private val scope: CoroutineScope, system: System?, private val onReady: () -> Unit) : TextGenerator {
@@ -36,7 +43,16 @@ class GeminiNano internal constructor(private val context: Context, private val 
 
     enum class State { unknown, unavailable, downloadable, downloading, ready }
 
-    override val id = "gemini-nano"
+    /** Il modello definitivo e i due in prova dell'anteprima per sviluppatori di AICore. */
+    internal enum class Variant { stable, previewFast, previewFull }
+
+    private var variant by mutableStateOf(Variant.stable)
+    /** Al lavoro c'è un modello in prova: può essere più lento e sbagliare di più. */
+    val isPreview: Boolean get() = testPreview ?: (variant != Variant.stable)
+    internal var testPreview: Boolean? by mutableStateOf(null)
+
+    // Le risposte di un modello in prova non valgono per quello definitivo.
+    override val id get() = if (isPreview) "gemini-nano-preview" else "gemini-nano"
     override val isRemote = false
 
     private var current by mutableStateOf(State.unknown)
@@ -59,9 +75,9 @@ class GeminiNano internal constructor(private val context: Context, private val 
 
     /** Ciò che BCW chiede ad Android, a parte per le prove. */
     internal interface System {
-        suspend fun status(): State
+        suspend fun status(variant: Variant): State
         /** Fa partire il download o si aggancia a quello in corso; finisce quando finisce lui. */
-        fun download(): Flow<Step>
+        fun download(variant: Variant): Flow<Step>
     }
 
     internal sealed interface Step {
@@ -72,14 +88,14 @@ class GeminiNano internal constructor(private val context: Context, private val 
     }
 
     private inner class AndroidSystem : System {
-        override suspend fun status() = when (client().checkStatus()) {
+        override suspend fun status(variant: Variant) = when (client(variant).checkStatus()) {
             FeatureStatus.AVAILABLE -> State.ready
             FeatureStatus.DOWNLOADABLE -> State.downloadable
             FeatureStatus.DOWNLOADING -> State.downloading
             else -> State.unavailable
         }
 
-        override fun download() = client().download().map { status ->
+        override fun download(variant: Variant) = client(variant).download().map { status ->
             when (status) {
                 is DownloadStatus.DownloadStarted -> Step.Started(status.bytesToDownload)
                 is DownloadStatus.DownloadProgress -> Step.Downloaded(status.totalBytesDownloaded)
@@ -90,13 +106,18 @@ class GeminiNano internal constructor(private val context: Context, private val 
     }
 
     private val system: System = system ?: AndroidSystem()
-    private var model: GenerativeModel? = null
+    private val models = mutableMapOf<Variant, GenerativeModel>()
     private val mutex = Mutex()
     private var following: Job? = null
 
-    private fun client(): GenerativeModel = model ?: run {
+    private fun client(variant: Variant): GenerativeModel = models.getOrPut(variant) {
         runCatching { MlKit.initialize(context) }
-        Generation.getClient().also { model = it }
+        if (variant == Variant.stable) Generation.getClient() else Generation.getClient(generationConfig {
+            modelConfig = modelConfig {
+                releaseStage = ModelReleaseStage.PREVIEW
+                preference = if (variant == Variant.previewFast) ModelPreference.FAST else ModelPreference.FULL
+            }
+        })
     }
 
     /** Chiede ad Android se il telefono ha Gemini Nano. */
@@ -109,13 +130,41 @@ class GeminiNano internal constructor(private val context: Context, private val 
         if (state == State.downloading) download() else current = state
     }
 
-    private suspend fun status(): State = try {
-        system.status()
+    /** Il definitivo, se Android ce l'ha; altrimenti quello in prova più avanti: pronto, in arrivo o da scaricare. */
+    private suspend fun status(): State {
+        val stable = status(Variant.stable)
+        val preview = if (stable != State.unavailable) null else
+            listOf(Variant.previewFast, Variant.previewFull).map { it to status(it) }.filter { it.second != State.unavailable }.maxByOrNull { it.second }
+        variant = preview?.first ?: Variant.stable
+        return preview?.second ?: stable
+    }
+
+    // Dove un modello non c'è, a volte Android risponde con un errore.
+    private suspend fun status(variant: Variant): State = try {
+        system.status(variant)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
         State.unavailable
     }
+
+    /** Che cosa dice Android di ogni modello, con le sue parole (menu di debug). */
+    suspend fun describe(): String = Variant.entries.map { variant ->
+        val name = when (variant) { Variant.stable -> "Definitivo"; Variant.previewFast -> "In prova, veloce"; Variant.previewFull -> "In prova, completo" }
+        val answer = try {
+            when (system.status(variant)) {
+                State.ready -> "pronto" + runCatching { client(variant).getBaseModelName() }.getOrNull()?.let { " ($it)" }.orEmpty()
+                State.downloading -> "in arrivo"
+                State.downloadable -> "da scaricare"
+                else -> "non c'è"
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            "errore: ${e.message ?: e.javaClass.simpleName}"
+        }
+        "$name: $answer"
+    }.joinToString("\n")
 
     /** Lo scarica Android, non BCW: serve una volta sola e vale per tutte le app. */
     fun download() {
@@ -153,7 +202,7 @@ class GeminiNano internal constructor(private val context: Context, private val 
     /** Ascolta Android e intanto gli chiede a che punto è: a volte finisce senza dirlo. */
     private suspend fun collect() = coroutineScope {
         val steps = launch {
-            system.download().collect { step ->
+            system.download(variant).collect { step ->
                 when (step) {
                     is Step.Started -> progress = Progress(total = step.total)
                     is Step.Downloaded -> progress = progress.copy(done = step.bytes)
@@ -173,7 +222,7 @@ class GeminiNano internal constructor(private val context: Context, private val 
                 topK = SmartDebug.tuning[SmartValue.topK]
                 maxOutputTokens = maxTokens.coerceAtMost(256)
             }
-            client().generateContent(request).candidates.firstOrNull()?.text.orEmpty()
+            client(variant).generateContent(request).candidates.firstOrNull()?.text.orEmpty()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
