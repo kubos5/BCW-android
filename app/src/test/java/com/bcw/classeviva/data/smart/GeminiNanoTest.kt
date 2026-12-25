@@ -83,6 +83,21 @@ class GeminiNanoTest {
         assertEquals(1, ready)
     }
 
+    /** La pagina, aprendosi, chiede ad Android come sta: se intanto si tocca "Scarica" la sua risposta è vecchia e non deve togliere la barra. */
+    @Test
+    fun lateAnswer() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        val nano = GeminiNano(RuntimeEnvironment.getApplication(), backgroundScope, object : GeminiNano.System {
+            override suspend fun status(): State { answer.await(); return State.downloadable }
+            override fun download(): Flow<Step> = flow { emit(Step.Started(1_000)); emit(Step.Downloaded(100)); awaitCancellation() }
+        }) { ready++ }
+        launch { nano.check() }; runCurrent()
+        nano.download(); runCurrent()
+        answer.complete(Unit); runCurrent()
+        assertEquals(State.downloading, nano.state)
+        assertEquals(0.1f, nano.progress.fraction)
+    }
+
     @Test
     fun interruptions() = runTest {
         val system = FakeSystem(State.downloading)

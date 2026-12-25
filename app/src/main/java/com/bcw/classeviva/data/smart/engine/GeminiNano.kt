@@ -103,6 +103,8 @@ class GeminiNano internal constructor(private val context: Context, private val 
     suspend fun check() {
         if (testState != null || following?.isActive == true) return
         val state = status()
+        // Mentre Android rispondeva può essere partito il download: quello che ha detto non vale più.
+        if (following?.isActive == true) return
         // Un download già in corso, anche se l'ha chiesto un'altra app: si segue anche quello.
         if (state == State.downloading) download() else current = state
     }

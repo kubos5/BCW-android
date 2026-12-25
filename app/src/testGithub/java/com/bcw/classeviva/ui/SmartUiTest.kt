@@ -771,11 +771,13 @@ class SmartUiTest : AppUiHarness() {
         click("Gemini Nano")
         waitForText("Android scarica Gemini Nano…")
         waitForText("Android non dice ancora a che punto è. Intanto puoi usare BCW.")
+        assertEquals(moving, bar())
         rule.runOnUiThread { smart.nano.progress = GeminiNano.Progress(done = 640_000_000) }
         waitForText("640 MB finora: Android non dice quanto manca. Intanto puoi usare BCW.")
         shot("engine-18-nano-unknown")
         rule.runOnUiThread { smart.nano.progress = GeminiNano.Progress(done = 640_000_000, total = 1_900_000_000) }
         waitForText("640 MB di 1,9 GB. Intanto puoi usare BCW.")
+        waitFor("la barra di Gemini Nano") { bar()?.let { it.current in 0.33f..0.34f } == true }
         shot("engine-19-nano-downloading")
         rule.runOnUiThread { smart.nano.testState = GeminiNano.State.ready }
         waitForText("Gemini Nano è pronto")
@@ -808,17 +810,33 @@ class SmartUiTest : AppUiHarness() {
             click("Aspetta il Wi-Fi")
         }
         // Il download vero qui non parte: si toglie, o resterebbe in coda per le prove dopo.
-        rule.runOnUiThread { smart.gemma.cancelDownload(); smart.gemma.testState = GemmaModel.State.Downloading(0.42f) }
+        // La barra c'è dal primo momento: finché non arriva niente si muove da sola.
+        rule.runOnUiThread { smart.gemma.cancelDownload(); smart.gemma.testState = GemmaModel.State.Waiting(0f, needsWifi = false) }
+        waitForText("Sta per partire…")
+        assertEquals(moving, bar())
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0f) }
+        waitForText("0 MB di 960 MB. Puoi uscire da BCW: il download continua.")
+        assertEquals(moving, bar())
+        shot("engine-22b-starting")
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0.02f) }
+        waitForText("19 MB di 960 MB. Puoi uscire da BCW: il download continua.")
+        shot("engine-22c-first")
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0.42f) }
         waitForText("403 MB di 960 MB. Puoi uscire da BCW: il download continua.")
+        waitFor("la barra di Gemma") { bar()?.let { it.current in 0.41f..0.43f } == true }
         check(shows("Ferma"))
         dark(true)
         shot("engine-23-downloading-dark")
         clickDescription("Indietro")
         waitForText("Si sta scaricando: intanto lavora Gemini Nano")
+        check(bar() != null)
         shot("engine-23b-downloading-page-dark")
         click("Cambia")
         waitForText("Ferma")
         dark(false)
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Checking }
+        waitForText("Controllo il file…")
+        assertEquals(moving, bar())
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Failed("Il file scaricato è rovinato. Riprova.") }
         waitForText("Il file scaricato è rovinato. Riprova.")
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Ready }
@@ -846,6 +864,11 @@ class SmartUiTest : AppUiHarness() {
         waitFor("riga tolta") { !shows("Elimina Gemma 4") }
         rule.runOnUiThread { smart.nano.testState = null; smart.gemma.testState = null; smart.choose(EngineKind.rules); SmartDebug.reset() }
     }
+
+    /** La barra di un download in vista: `null` se non c'è, `Indeterminate` se si muove senza una percentuale. */
+    private fun bar(): androidx.compose.ui.semantics.ProgressBarRangeInfo? = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo))
+        .fetchSemanticsNodes().firstOrNull { it.boundsInRoot.width > 0 }?.config?.get(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
+    private val moving = androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate
 
     /** I modelli finti dicono di essere pronti ma non rispondono: senza domande le pagine non mostrano il loro errore. */
     private fun quiet() = rule.runOnUiThread { for (task in SmartTask.entries) SmartDebug[task] = false; model.smart.refresh() }

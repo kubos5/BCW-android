@@ -127,7 +127,7 @@ class SmartEngineTest {
         assertArrayEquals(content, files.model.readBytes())
         assertFalse(files.part.exists())
 
-        files.deleteAll()
+        files.deleteModel()
         served = content.copyOf().also { it[5] = 0 }
         assertThrows("Un file diverso non si usa", EngineException::class.java) { runBlocking { download() } }
         assertFalse(files.model.exists() || files.part.exists())

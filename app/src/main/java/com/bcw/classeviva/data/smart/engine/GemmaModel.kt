@@ -72,9 +72,11 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
     /** Quanto è già scaricato di un download interrotto. */
     val partialBytes: Long get() = files.part.length()
 
+    private var watching: Job? = null
+
     init {
         // Un download può essere andato avanti, o finito, con BCW chiusa.
-        if (current != State.Ready) scope.launch { work.getWorkInfosForUniqueWorkFlow(WORK).collect { infos -> infos.lastOrNull()?.let(::follow) } }
+        if (current != State.Ready) watch()
         scope.launch(Dispatchers.IO) { files.deleteOthers() }
         this.context.registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) unloadSoon() }
@@ -85,6 +87,11 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
 
     // MARK: Scaricare
 
+    /** Segue il download. Con il modello già pronto non serve finché non lo si elimina e lo si scarica di nuovo. */
+    private fun watch() {
+        if (watching == null) watching = scope.launch { work.getWorkInfosForUniqueWorkFlow(WORK).collect { infos -> infos.lastOrNull()?.let(::follow) } }
+    }
+
     /** Lo scarica Android anche con BCW chiusa. Se deve aspettare il Wi-Fi non passa mai alla rete mobile. */
     fun startDownload(wifiOnly: Boolean) {
         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
@@ -92,15 +99,20 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
             .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
             .build()
         files.clearStarts()
+        current = State.Waiting(fraction, needsWifi = wifiOnly)
         work.enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request)
+        watch()
     }
 
     /** Si ferma, ma ciò che è già scaricato resta per la prossima volta. */
     fun cancelDownload() { work.cancelUniqueWork(WORK) }
 
+    /** La parte già sul telefono. */
+    private val fraction: Float get() = partialBytes.toFloat() / ModelFile.BYTES
+
     private fun follow(info: WorkInfo) {
         val before = current
-        val done = partialBytes.toFloat() / ModelFile.BYTES
+        val done = fraction
         current = when {
             files.isReady -> State.Ready
             info.state == WorkInfo.State.RUNNING -> {
@@ -116,8 +128,10 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
 
     fun delete() {
         cancelDownload()
+        // Subito: tolto dopo, insieme al resto, si porterebbe via anche un download ricominciato nel frattempo.
+        files.deleteModel()
         current = State.Missing
-        worker.execute { unload(); files.deleteAll() }
+        worker.execute { unload(); files.deleteCache() }
     }
 
     // MARK: Usare
@@ -211,7 +225,8 @@ internal class ModelFile(private val folder: File) {
     fun addStart() = attempts.appendBytes(byteArrayOf(1))
     fun clearStarts() { attempts.delete() }
 
-    fun deleteAll() { folder.deleteRecursively() }
+    fun deleteModel() { model.delete(); part.delete(); clearStarts() }
+    fun deleteCache() { cache.deleteRecursively() }
 
     /** I modelli delle versioni di prima (EmbeddingGemma e Gemma 4 intero nelle prove della 4.2). */
     fun deleteOthers() { folder.listFiles()?.filterNot { it.name.startsWith("$ID.") }?.forEach { it.deleteRecursively() } }

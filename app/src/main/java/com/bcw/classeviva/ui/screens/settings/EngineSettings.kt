@@ -200,9 +200,14 @@ internal fun installOf(model: DeviceModel): Install {
     }
     fun amount(progress: Float) = "${size((progress * ModelFile.BYTES).toLong())} di ${size(ModelFile.BYTES)}"
     return when (val state = smart.gemma.state) {
-        is GemmaModel.State.Downloading -> Install.Arriving("Scarico Gemma 4…", state.progress, "${amount(state.progress)}. Puoi uscire da BCW: il download continua.")
-        is GemmaModel.State.Waiting -> Install.Arriving(if (state.needsWifi && isMetered(context)) "In attesa del Wi-Fi…" else "Riparte appena può…", state.progress, amount(state.progress))
-        GemmaModel.State.Checking -> Install.Arriving("Controllo il file…", 1f, "Ci vuole meno di un minuto.")
+        // Finché non arriva niente la barra si muove da sola: ferma a zero sembrerebbe che non sia partito.
+        is GemmaModel.State.Downloading -> Install.Arriving("Scarico Gemma 4…", state.progress.takeIf { it > 0 }, "${amount(state.progress)}. Puoi uscire da BCW: il download continua.")
+        is GemmaModel.State.Waiting -> when {
+            state.needsWifi && isMetered(context) -> Install.Arriving("In attesa del Wi-Fi…", state.progress, amount(state.progress))
+            state.progress > 0 -> Install.Arriving("Riparte appena può…", state.progress, amount(state.progress))
+            else -> Install.Arriving("Sta per partire…", null, amount(0f))
+        }
+        GemmaModel.State.Checking -> Install.Arriving("Controllo il file…", null, "Ci vuole meno di un minuto.")
         GemmaModel.State.Ready -> Install.Ready("Gemma 4 è pronto", "${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)} sul telefono")
         else -> {
             val failure = (state as? GemmaModel.State.Failed)?.message
@@ -261,7 +266,7 @@ internal fun DeviceStatus(model: DeviceModel, actions: Boolean) {
             is Install.Missing -> StatusCell(if (install.failed) "alertCircle" else "download", if (install.failed) "Non si è scaricato" else "Da scaricare", install.detail, problem = install.failed, buttons = if (actions) ({
                 Button(onClick = { download(model) }) { Text(install.action) }
             }) else null)
-            is Install.Arriving -> StatusCell("download", install.title, install.detail, progress = { WavyProgress(install.progress, Modifier.fillMaxWidth()) },
+            is Install.Arriving -> StatusCell("download", install.title, install.detail, progress = { WavyProgress(install.progress, Modifier.fillMaxWidth(), trackColor = Theme.scheme.primary.copy(alpha = 0.24f)) },
                 buttons = if (actions && model == DeviceModel.gemma && smart.gemma.state != GemmaModel.State.Checking) ({
                     FilledTonalButton(onClick = { smart.gemma.cancelDownload() }) { Text("Ferma") }
                 }) else null)
