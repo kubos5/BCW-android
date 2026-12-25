@@ -1,6 +1,7 @@
 package com.bcw.classeviva.data.smart.engine
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -61,6 +62,8 @@ class GeminiNano internal constructor(private val context: Context, private val 
     val state: State get() = testState ?: current
     /** Il telefono ce l'ha, anche se va ancora scaricato. */
     val isSupported: Boolean get() = state != State.unknown && state != State.unavailable
+    /** Qui non compare, ma si può accendere dalle impostazioni di Android: il procedimento è in `SupportTopic.geminiNano`. */
+    val canBeEnabled: Boolean get() = state == State.unavailable && PREVIEW_PHONES.any(Build.MODEL::startsWith)
     var progress by mutableStateOf(Progress())
         internal set
     /** Perché l'ultimo download non è riuscito. */
@@ -239,5 +242,10 @@ class GeminiNano internal constructor(private val context: Context, private val 
 
     private companion object {
         const val CHECK = 4_000L
+        /**
+         * Galaxy S24, S24+, S24 Ultra e S24 FE: Gemini Nano si apre alle altre app solo con l'anteprima di AICore. Google non dà un
+         * elenco di questi telefoni; il metodo è confermato su un S24 Ultra (dicembre 2026).
+         */
+        val PREVIEW_PHONES = listOf("SM-S921", "SM-S926", "SM-S928", "SM-S721")
     }
 }

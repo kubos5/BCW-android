@@ -48,7 +48,9 @@ enum class SupportTopic(val anchor: String) {
     bcwLocked("account-bloccato"),
     bcwServer("server-bcw"),
     /** Le notifiche arrivano in ritardo, o non arrivano. */
-    lateNotifications("notifiche-ritardo");
+    lateNotifications("notifiche-ritardo"),
+    /** Gemini Nano sui Galaxy S24, con l'anteprima di AICore (dalla 4.2). */
+    geminiNano("gemini-nano-s24");
 
     val url: String get() = "https://bcw.kubos5.com/support/#$anchor"
 

@@ -878,6 +878,40 @@ class SmartUiTest : AppUiHarness() {
         .fetchSemanticsNodes().firstOrNull { it.boundsInRoot.width > 0 }?.config?.get(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
     private val moving = androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate
 
+    /** Un Galaxy S24 senza Gemini Nano: al posto dell'opzione c'è il collegamento al procedimento per attivarlo (richiesta dell'utente). */
+    @Test
+    fun enableNano() {
+        val phone = android.os.Build.MODEL
+        fun phone(model: String) = org.robolectric.shadows.ShadowBuild.setModel(model)
+        try {
+            capablePhone()
+            phone("SM-S928B")
+            startDemo()
+            val smart = model.smart
+            rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unavailable }
+            openModel()
+            waitForText("Vuoi usare Gemini Nano?")
+            check(!shows("Gemini Nano"))
+            shot("engine-27-enable-nano")
+            click("Vuoi usare Gemini Nano?")
+            val opened = org.robolectric.Shadows.shadowOf(rule.activity.application).nextStartedActivity
+            assertEquals("https://bcw.kubos5.com/support/#gemini-nano-s24", opened.dataString)
+            // Attivato, al posto del collegamento c'è l'opzione.
+            rule.runOnUiThread { smart.nano.testPreview = true; smart.nano.testState = GeminiNano.State.ready }
+            waitForText("In prova su questo telefono, da dove i testi non escono")
+            check(!shows("Vuoi usare Gemini Nano?"))
+            // Sugli altri telefoni non si promette niente.
+            for ((name, can) in listOf("SM-S921B" to true, "SM-S926B" to true, "SM-S721B" to true, "SM-S938B" to false, "SM-A556B" to false, "Pixel 8" to false)) {
+                phone(name)
+                rule.runOnUiThread { smart.nano.testState = GeminiNano.State.unavailable }
+                assertEquals(can, smart.nano.canBeEnabled, name)
+            }
+        } finally {
+            phone(phone)
+            rule.runOnUiThread { model.smart.nano.testState = null; model.smart.nano.testPreview = null }
+        }
+    }
+
     /** I modelli finti dicono di essere pronti ma non rispondono: senza domande le pagine non mostrano il loro errore. */
     private fun quiet() = rule.runOnUiThread { for (task in SmartTask.entries) SmartDebug[task] = false; model.smart.refresh() }
 

@@ -22,7 +22,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.smart.engine.CloudModel
 import com.bcw.classeviva.data.smart.engine.CloudSettings
@@ -54,6 +54,7 @@ import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.ModelGains
 import com.bcw.classeviva.ui.components.Pill
+import com.bcw.classeviva.ui.components.SupportTopic
 import com.bcw.classeviva.ui.components.WavyProgress
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalUi
@@ -84,8 +85,14 @@ internal val SmartAssistant.choice: EngineChoice
 internal fun EngineChoices(footer: String? = null) {
     val smart = LocalModel.current.smart
     val haptics = LocalHapticFeedback.current
+    val ui = LocalUi.current
+    val scope = rememberCoroutineScope()
     var asksCloud by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { smart.nano.check() }
+    // Anche tornando a BCW: Gemini Nano può essere stato acceso nel frattempo.
+    LifecycleResumeEffect(Unit) {
+        val check = scope.launch { smart.nano.check() }
+        onPauseOrDispose { check.cancel() }
+    }
     val recommended = when (smart.recommended) { DeviceModel.nano -> EngineChoice.nano; DeviceModel.gemma -> EngineChoice.gemma; null -> EngineChoice.rules }
     ListGroup(footer = footer) {
         for (choice in EngineChoice.entries) if (choice.model == null || choice.model in smart.deviceModels) item(choice.name) {
@@ -111,6 +118,12 @@ internal fun EngineChoices(footer: String? = null) {
                         else -> asksCloud = true
                     }
                 },
+            )
+        }
+        if (smart.nano.canBeEnabled) item("enable-nano") {
+            ListRow(
+                "Vuoi usare Gemini Nano?", subtitle = "Su questo Galaxy si può attivare: ecco come", titleColor = Theme.scheme.primary,
+                leading = { FormIcon("help", Theme.scheme.primary) }, onClick = { ui.openUrl(SupportTopic.geminiNano.url) },
             )
         }
     }
