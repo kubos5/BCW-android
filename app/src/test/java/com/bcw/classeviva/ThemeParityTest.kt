@@ -41,12 +41,15 @@ class ThemeParityTest {
         assertEquals("", mismatches.joinToString("\n"))
     }
 
-    /** Il colore di serie è il primo dei proposti, senza doppioni, ed è tra quelli confrontati con il web. */
+    /** Il colore di serie è il viola, al suo posto tra i proposti, ed è tra quelli confrontati con il web. */
     @Test fun defaultAccentIsViolet() {
         assertEquals("#6750a4", DEFAULT_ACCENT)
-        assertEquals(DEFAULT_ACCENT to "Viola (BCW)", AccentPresets.first())
+        assertEquals(
+            listOf("Mattone", "Arancio", "Oro", "Verde", "Petrolio", "Blu", "Indaco", "Viola (BCW)", "Rosa", "Ardesia"),
+            AccentPresets.map { it.second },
+        )
+        assertEquals("Viola (BCW)", AccentPresets.single { it.first == DEFAULT_ACCENT }.second)
         assertEquals(10, AccentPresets.map { it.first }.toSet().size)
-        assertEquals(10, AccentPresets.map { it.second }.toSet().size)
         assertTrue("$DEFAULT_ACCENT|tonalSpot|standard" in ref)
     }
 }

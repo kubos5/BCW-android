@@ -37,10 +37,11 @@ enum class NewsKind(val title: String, val icon: String) {
 
 /**
  * Il colore d'accento di serie. Dalla 4.2 è il viola degli screenshot della pagina di BCW (richiesta
- * dell'utente), prima era Mattone (`#a23e2f`). Chi aggiorna tiene il colore salvato: nell'introduzione si
- * sceglie toccandolo, e con l'account BCW il cambio arriverebbe anche al web e all'app iOS.
+ * dell'utente): chi aveva ancora Mattone, quello di prima, passa al viola una volta sola
+ * (`accentColorDefaults42`).
  */
 const val DEFAULT_ACCENT = "#6750a4"
+private const val DEFAULT_ACCENT_41 = "#a23e2f"
 
 /**
  * Impostazioni dell'app: un documento JSON con le stesse chiavi del web e dell'app iOS, così si
@@ -165,6 +166,11 @@ class Preferences(private val store: SharedPreferences) {
         // fatte dopo restano. La sincronizzazione lo vede come una modifica fatta qui.
         if (markDefaultsUpdate("averageModeDefaults412") && text != null && (stored["averageMode"] as? JsonPrimitive)?.content == "allGrades") {
             values = values + ("averageMode" to JsonPrimitive("subjectAverages"))
+            changed = true
+        }
+        // Mattone si salvava anche senza sceglierlo, quindi chi lo aveva scelto di proposito non si distingue.
+        if (markDefaultsUpdate("accentColorDefaults42") && text != null && (stored["accentColor"] as? JsonPrimitive)?.content?.trim()?.lowercase() == DEFAULT_ACCENT_41) {
+            values = values + ("accentColor" to JsonPrimitive(DEFAULT_ACCENT))
             changed = true
         }
         if (changed) persist()

@@ -30,10 +30,13 @@ enum class ColorStyle(val title: String, val subtitle: String) {
 
 enum class ContrastLevel(val title: String, val level: Double) { standard("Standard", 0.0), medium("Medio", 0.5), high("Alto", 1.0) }
 
-/** Colori proposti (il primo è quello di BCW). Il viola di serie ha preso il posto di quello di prima, `#8a4fb0`. */
+/**
+ * Colori proposti, nell'ordine del web e di iOS. Quello di serie è il viola, che ha preso il posto di
+ * quello di prima (`#8a4fb0`) e resta al suo posto nell'elenco (richiesta dell'utente).
+ */
 val AccentPresets = listOf(
-    DEFAULT_ACCENT to "Viola (BCW)", "#a23e2f" to "Mattone", "#c0661b" to "Arancio", "#9a7b12" to "Oro",
-    "#2f7d55" to "Verde", "#1f7a80" to "Petrolio", "#2f6db5" to "Blu", "#5b5bb0" to "Indaco",
+    "#a23e2f" to "Mattone", "#c0661b" to "Arancio", "#9a7b12" to "Oro", "#2f7d55" to "Verde",
+    "#1f7a80" to "Petrolio", "#2f6db5" to "Blu", "#5b5bb0" to "Indaco", DEFAULT_ACCENT to "Viola (BCW)",
     "#b8456f" to "Rosa", "#5f6b7a" to "Ardesia",
 )
 
