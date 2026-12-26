@@ -63,7 +63,6 @@ interface PlatformHooks {
 data class ReminderPlanItem(val id: String, val fireAt: LocalDateTime, val title: String, val body: String)
 
 private const val OFFLINE_MESSAGE = "Sei offline: stai vedendo gli ultimi dati salvati."
-private const val IDENTITY_NEEDS_LOCAL = "Gli account con SPID o CIE non si possono ancora abbinare a un account BCW."
 private val gradePaths = listOf("grades", "grades2324", "grades2")
 
 fun accountInitials(account: SavedAccount): String {
@@ -312,7 +311,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     fun bootstrap(refresh: Boolean = true) {
         if (phase != Phase.launching) return
         cloud = readSession()
-        accounts = if (cloud != null) readAccounts(cloudAccountsKey) else readAccounts(localAccountsKey)
+        accounts = if (cloud != null) readAccounts(cloudAccountsKey) + onDeviceAccounts() else readAccounts(localAccountsKey)
         val storedID = storedActiveID()
         if (cloud != null) scope.launch { refreshCloud(force = true) }
         if (defaults.getBoolean(demoKey, false)) {
@@ -337,9 +336,24 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         if (cloud != null) scope.launch { refreshCloud() }
     }
 
+    /**
+     * Con l'account BCW gli account abbinati hanno il loro archivio; quelli con SPID o CIE restano tra gli
+     * account del dispositivo, insieme a quelli con la password, che sono da parte finché non si esce da BCW.
+     */
     private fun saveAccounts() {
-        if (cloud != null) writeAccounts(cloudAccountsKey, accounts) else writeAccounts(localAccountsKey, accounts)
+        if (cloud == null) {
+            writeAccounts(localAccountsKey, accounts)
+            return
+        }
+        val (onDevice, linked) = accounts.partition { it.staysOnDevice }
+        writeAccounts(cloudAccountsKey, linked)
+        val stored = readAccounts(localAccountsKey)
+        val next = stored.map { s -> onDevice.firstOrNull { it.id == s.id } ?: s } + onDevice.filter { a -> stored.none { it.id == a.id } }
+        if (next != stored) writeAccounts(localAccountsKey, next)
     }
+
+    /** Gli account con SPID o CIE, che si vedono con e senza l'account BCW. */
+    private fun onDeviceAccounts(): List<SavedAccount> = readAccounts(localAccountsKey).filter { it.staysOnDevice }
 
     private fun storedActiveID(): String? = defaults.getString(if (cloud != null) cloudActiveKey else activeKey, null)
 
@@ -372,15 +386,13 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     /**
      * Accede con SPID o CIE: `pa` è il token che la pagina di Classeviva dà alla fine dell'accesso
-     * (`IdentityLoginActivity`). Entra in un solo profilo, quello scelto sul sito. Senza una password
-     * l'account resta solo su questo dispositivo: BCW-api non può verificarlo né usarlo altrove.
+     * (`IdentityLoginActivity`). Entra in un solo profilo, quello scelto sul sito. L'account resta solo su
+     * questo dispositivo, anche con l'account BCW ([SavedAccount.staysOnDevice]).
      */
     suspend fun signInWithIdentity(pa: String) {
-        if (cloud != null) throw APIError.Unavailable(IDENTITY_NEEDS_LOCAL)
         val probe = ClassevivaClient(transport(), "login", null)
         val response = probe.loginWithIdentity(pa)
         val stored = probe.credentials ?: throw APIError.NotAuthenticated
-        if (cloud != null) throw APIError.Unavailable(IDENTITY_NEEDS_LOCAL)
         val account = upsertLocalAccount(stored, response)
         saveAccounts()
         // La pagina dell'accesso si chiude subito: i dati arrivano mentre si torna a BCW.
@@ -390,36 +402,31 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     /**
      * Aggiunge o aggiorna un account del dispositivo. Passando da password a SPID o CIE (o viceversa) lo
-     * stesso profilo resta lo stesso account, con il suo orario.
+     * stesso profilo resta lo stesso account, con il suo orario. Con l'account BCW si cerca tra gli account
+     * del dispositivo, non tra quelli abbinati: un profilo abbinato con la password resta com'è.
      */
     private fun upsertLocalAccount(stored: Credentials, response: LoginResponse): SavedAccount {
         val name = listOfNotNull(response.firstName, response.lastName).joinToString(" ").nameCased()
-        val existing = accounts.firstOrNull { matches(it, stored) }
-            ?: accounts.firstOrNull { (it.credentials.identity != null || stored.identity != null) && sameProfile(it.credentials, stored) }
+        val local = if (cloud != null) readAccounts(localAccountsKey) else accounts
+        val existing = local.firstOrNull { matches(it, stored) }
+            ?: local.firstOrNull { (it.credentials.identity != null || stored.identity != null) && sameProfile(it.credentials, stored) }
         if (existing == null) {
             val created = SavedAccount(newUUID(), stored, name.ifEmpty { stored.username }, null)
             accounts = accounts + created
             return created
         }
         val updated = existing.copy(credentials = stored, name = name.ifEmpty { existing.name })
-        accounts = accounts.map { if (it.id == existing.id) updated else it }
+        accounts = if (accounts.any { it.id == existing.id }) accounts.map { if (it.id == existing.id) updated else it } else accounts + updated
         return updated
     }
 
     /** Classeviva ha rinnovato un accesso con SPID o CIE: quello vecchio può non valere più, quindi si salva subito. */
     private fun identityRenewed(id: String, identity: DigitalIdentity, from: ClassevivaClient) {
-        // Con l'account BCW gli account del dispositivo sono da parte, ma il rinnovo può essere partito prima.
-        val list = if (cloud != null) readAccounts(localAccountsKey) else accounts
-        val account = list.firstOrNull { it.id == id } ?: return
+        val account = accounts.firstOrNull { it.id == id } ?: return
         // Nel frattempo l'utente può aver rifatto l'accesso: vale quello.
         if (account.credentials.identity?.pa != identity.pa) return
         val updated = account.copy(credentials = account.credentials.copy(identity = identity))
-        val next = list.map { if (it.id == id) updated else it }
-        if (cloud != null) {
-            writeAccounts(localAccountsKey, next)
-            return
-        }
-        accounts = next
+        accounts = accounts.map { if (it.id == id) updated else it }
         saveAccounts()
         if (client !== from && activeAccountID == id && !isDemo) client?.credentials = updated.credentials
     }
@@ -504,7 +511,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         client = c
         timetable.load(account.id)
         noticeDates.load(account.id)
-        if (cloud != null) sync.pullTimetable(account.id)
+        sync.pullTimetable(account.id)
         phase = Phase.signedIn
         scope.launch {
             loadFromCache(c)
@@ -593,7 +600,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         if (cloud != null) {
             // L'orario di un account abbinato è sul server: su questo dispositivo se ne va con l'account.
             timetable.removeData(account.id)
-            sync.forgetTimetable(account.id)
+            if (account.staysOnDevice) writeAccounts(localAccountsKey, readAccounts(localAccountsKey).filter { it.id != id })
+            else sync.forgetTimetable(account.id)
         }
         accounts = accounts.filter { it.id != id }
         saveAccounts()
@@ -641,7 +649,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val updated = account.copy(name = name.ifEmpty { account.name }, school = school)
         accounts = accounts.map { if (it.id == account.id) updated else it }
         saveAccounts()
-        val session = cloud ?: return
+        val session = cloud?.takeIf { isLinked(account) } ?: return
         scope.launch {
             runCatching { CloudAPI.json("PATCH", "/accounts/${account.id}", session.token, obj("name" to updated.name, "school" to school)) }
         }
@@ -672,6 +680,10 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     val isCloud: Boolean get() = cloud != null
     val cloudUser: BCWUser? get() = cloud?.user
 
+    /** L'account è abbinato all'account BCW, che ne sincronizza l'orario (quelli con SPID o CIE non lo sono mai). */
+    fun isLinked(account: SavedAccount?): Boolean = cloud != null && account != null && !account.staysOnDevice
+    val isActiveLinked: Boolean get() = isLinked(activeAccount)
+
     /** Accede (o crea l'account) e passa agli account Classeviva abbinati. Restituisce quelli locali da abbinare. */
     suspend fun cloudSignIn(username: String, password: String, register: Boolean = false): List<SavedAccount> {
         val response = CloudAPI.json("POST", if (register) "/auth/register" else "/auth/login",
@@ -684,8 +696,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         val remote = CloudAPI.json("GET", "/accounts", session.token)
         val list = (remote["accounts"] as? JsonArray)?.mapNotNull { accountFromServer(it as? JsonObject) } ?: emptyList()
         val local = if (cloud != null) emptyList() else readAccounts(localAccountsKey)
-        // Senza password (SPID o CIE) un account non si può abbinare: resta su questo dispositivo e torna uscendo da BCW.
-        val candidates = local.filter { l -> l.credentials.identity == null && list.none { sameProfile(it.credentials, l.credentials) } }
+        val candidates = local.filter { l -> !l.staysOnDevice && list.none { sameProfile(it.credentials, l.credentials) } }
         cloudNotice = null
         cloudRefreshedAt = System.currentTimeMillis()
         changeSession {
@@ -693,9 +704,11 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             sync.reset()
             cloud = session
             secure.put(sessionKey, session.toJson().toString())
-            accounts = list
+            // Gli account con SPID o CIE non si abbinano, ma restano qui insieme a quelli abbinati.
+            val onDevice = onDeviceAccounts()
+            accounts = list + onDevice
             saveAccounts()
-            val first = list.firstOrNull()
+            val first = list.firstOrNull() ?: onDevice.firstOrNull { it.id == activeAccountID } ?: onDevice.firstOrNull()
             if (first != null) activate(first) else endSession()
             sync.pullSettings()
         }
@@ -774,11 +787,12 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     /** Allinea gli account abbinati a quelli del server (aggiunti o tolti da un altro dispositivo). */
     private fun applyRemoteAccounts(list: List<SavedAccount>) {
         val active = if (isDemo) null else activeAccount
-        val removed = accounts.filter { a -> list.none { it.id == a.id } }
+        val (onDevice, linked) = accounts.partition { it.staysOnDevice }
+        val removed = linked.filter { a -> list.none { it.id == a.id } }
         val next = list.map { r ->
             val existing = accounts.firstOrNull { it.id == r.id } ?: return@map r
             existing.copy(credentials = r.credentials, name = r.name.ifEmpty { existing.name }, school = r.school ?: existing.school)
-        }
+        } + onDevice
         accounts = next
         saveAccounts()
         for (account in removed) {
@@ -788,7 +802,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         }
         // Password cambiata da un altro dispositivo: il prossimo accesso usa quella nuova.
         val fresh = active?.let { a -> next.firstOrNull { it.id == a.id } }
-        if (fresh != null && client?.credentials != null) client?.credentials = fresh.credentials
+        if (fresh != null && !fresh.staysOnDevice && client?.credentials != null) client?.credentials = fresh.credentials
         if (isDemo) return
         if (active != null && fresh == null) {
             val first = next.firstOrNull()
@@ -798,10 +812,10 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         }
     }
 
-    /** Scollega un account Classeviva dall'account BCW (con il suo orario sul server). */
+    /** Scollega un account Classeviva dall'account BCW (con il suo orario sul server); uno non abbinato si toglie e basta. */
     suspend fun unlinkAccount(id: String) {
         val session = cloud
-        if (session == null) {
+        if (session == null || accounts.any { it.id == id && it.staysOnDevice }) {
             removeAccount(id)
             return
         }
@@ -817,7 +831,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
         removeAccount(id)
     }
 
-    /** Esce dall'account BCW: account abbinati, cache e orari spariscono da questo dispositivo. */
+    /** Esce dall'account BCW: account abbinati, cache e orari spariscono da questo dispositivo (non quelli con SPID o CIE). */
     suspend fun cloudSignOut() {
         val session = cloud ?: return
         // Le ultime modifiche in attesa partono prima di uscire (al massimo 3 secondi).
@@ -833,11 +847,12 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
 
     private fun leaveCloud(notice: String? = null) {
         if (cloud == null) return
-        val cloudAccounts = accounts
+        val cloudAccounts = accounts.filter { !it.staysOnDevice }
         cloudNotice = notice
         lastCloudUsername = cloud?.user?.username
         changeSession {
             if (cloud == null) return@changeSession
+            val current = activeAccountID
             if (isDemo) leaveDemo() else resetData()
             for (account in cloudAccounts) {
                 removeCaches(account.id)
@@ -851,7 +866,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             preferences.applyRemote(mapOf(SmartReadings.KEY to JsonObject(emptyMap())))
             accounts = readAccounts(localAccountsKey)
             val storedID = defaults.getString(activeKey, null)
-            val next = accounts.firstOrNull { it.id == storedID } ?: accounts.firstOrNull()
+            // Da un account con SPID o CIE, che c'era già, si resta lì.
+            val next = accounts.firstOrNull { it.id == current } ?: accounts.firstOrNull { it.id == storedID } ?: accounts.firstOrNull()
             if (next != null) activate(next) else endSession()
         }
     }

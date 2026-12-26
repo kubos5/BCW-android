@@ -311,8 +311,8 @@ class SmartAssistant(context: Context, private val model: AppModel, private val 
         // Solo le più recenti: quelle degli eventi passati non servono più.
         cache.store(JsonObject(answers.entries.toList().takeLast(400).associate { it.key to JsonPrimitive(it.value) }).toString(), path)
 
-    /** Con l'account BCW le risposte viaggiano tra i dispositivi, se la voce di "Da sincronizzare" è accesa. */
-    val shares: Boolean get() = model.isCloud && !model.isDemo && model.preferences.syncs(SyncCategory.smart)
+    /** Le risposte di un account abbinato viaggiano tra i dispositivi, se la voce di "Da sincronizzare" è accesa. */
+    val shares: Boolean get() = model.isActiveLinked && !model.isDemo && model.preferences.syncs(SyncCategory.smart)
     /** Le risposte degli altri dispositivi: valgono dove il modello di questo non c'è o non ha ancora risposto. */
     private fun shared(kind: ReadingKind): Map<Long, SmartReading> = if (shares) model.preferences.smartReadings.of(kind) else emptyMap()
 

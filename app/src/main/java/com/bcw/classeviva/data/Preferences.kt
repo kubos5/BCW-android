@@ -35,7 +35,12 @@ enum class NewsKind(val title: String, val icon: String) {
     agenda("Nuovi compiti e verifiche", "checklist"),
 }
 
-const val DEFAULT_ACCENT = "#a23e2f"
+/**
+ * Il colore d'accento di serie. Dalla 4.2 è il viola degli screenshot della pagina di BCW (richiesta
+ * dell'utente), prima era Mattone (`#a23e2f`). Chi aggiorna tiene il colore salvato: nell'introduzione si
+ * sceglie toccandolo, e con l'account BCW il cambio arriverebbe anche al web e all'app iOS.
+ */
+const val DEFAULT_ACCENT = "#6750a4"
 
 /**
  * Impostazioni dell'app: un documento JSON con le stesse chiavi del web e dell'app iOS, così si

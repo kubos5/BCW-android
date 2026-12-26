@@ -574,7 +574,7 @@ private fun TimetablePane() {
     val nav = LocalNavigator.current
     val p = model.preferences
     val store = model.timetable
-    val synced = model.isCloud && p.syncs(SyncCategory.timetable)
+    val synced = model.isActiveLinked && p.syncs(SyncCategory.timetable)
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         // Build del Play Store senza BCW+: attivi solo l'invito e la scheda; il resto si vede, spento (come iOS).
         val locked = !com.bcw.classeviva.data.PlusStore.isUnlocked
@@ -635,6 +635,12 @@ private fun TimetableSyncSection() {
     if (!model.isCloud) {
         ListGroup(header = "Sincronizzazione", footer = "Con un account BCW l'orario, con i file, si sincronizza su tutti i tuoi dispositivi e sul web.") {
             item { ButtonRow("Accedi con un account BCW…", "cloud", { nav.push(Page.Account) }) }
+        }
+        return
+    }
+    if (!model.isDemo && !model.isActiveLinked) {
+        ListGroup(header = "Sincronizzazione") {
+            item { ListRow("Solo su questo telefono", subtitle = "Un account con SPID o CIE non è abbinato all'account BCW, quindi il suo orario non si sincronizza.", multiline = true, leading = { FormIcon("cloud") }) }
         }
         return
     }

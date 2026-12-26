@@ -5,14 +5,17 @@ import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import androidx.compose.ui.test.onAllNodesWithText
+import com.bcw.classeviva.data.BCWServer
 import com.bcw.classeviva.data.DemoTransport
 import com.bcw.classeviva.data.HttpResult
 import com.bcw.classeviva.data.IdentityLogin
 import com.bcw.classeviva.data.Phase
 import com.bcw.classeviva.data.Transport
+import com.bcw.classeviva.data.timetable.Alignment
 import com.bcw.classeviva.ui.screens.login.IdentityLoginActivity
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -169,6 +172,84 @@ class IdentityLoginUiTest : AppUiHarness() {
         run { model.signIn("S1234567X", "password-di-prova") }
         waitFor("la password") { model.accounts.single().credentials.identity == null }
         assertEquals(id, model.accounts.single().id)
+    }
+
+    /**
+     * Con l'account BCW il pulsante c'è lo stesso. L'account che ne esce resta sul telefono accanto a quelli
+     * abbinati: il server non ne sa nulla, un aggiornamento non lo toglie e uscendo da BCW c'è ancora.
+     */
+    @Test
+    fun withBCWAccountStaysOnThisPhone() {
+        val bcw = FakeBCW()
+        val keyStore = FakeKeyStore().apply { install() }
+        BCWServer.set(bcw.url)
+        try {
+            settle(3000)
+            skipIntro()
+            rule.runOnUiThread { model.transport = { server } }
+            run { model.cloudSignIn("prova", "prova") }
+            waitFor("l'account abbinato") { model.isCloud && model.accounts.size == 1 && model.lastUpdated != null && !model.isChangingSession }
+
+            click("Tu")
+            click("Gestisci account")
+            click("Aggiungi un account Classeviva")
+            waitForText("Entra con SPID o CIE")
+            shot("identity-cloud-sheet")
+            click("Entra con SPID o CIE")
+            waitForText("Continua")
+            shot("identity-cloud-dialog")
+            click("Annulla")
+
+            run { model.signInWithIdentity(pa) }
+            waitFor("l'accesso con SPID") { model.accounts.size == 2 && model.activeAccount?.staysOnDevice == true && model.lastUpdated != null && !model.isChangingSession }
+            val id = model.activeAccountID!!
+            val refresh = model.activeAccount?.credentials?.identity?.refresh
+            settle()
+            assertTrue("Il foglio si chiude", rule.onAllNodesWithText("Entra con SPID o CIE").fetchSemanticsNodes().isEmpty())
+            shot("identity-cloud-signed-in")
+            click("Tu")
+            settle()
+            click("Gestisci account")
+            waitFor("la nota sugli account con SPID") { shows("Quelli con SPID o CIE restano solo su questo telefono.", substring = true) }
+            shot("identity-cloud-accounts")
+            assertTrue(model.isLinked(model.accounts.first()))
+            assertFalse(model.isActiveLinked)
+
+            // Aggiornando gli account abbinati resta, e le sue modifiche non partono.
+            rule.runOnUiThread { model.timetable.setAlignment(Alignment.free) }
+            run { model.refreshCloud(force = true) }
+            settle(4000)
+            assertEquals(listOf("a1", id), model.accounts.map { it.id })
+            assertEquals(emptyList<String>(), bcw.requests.filter { id in it || it.startsWith("POST /accounts") })
+
+            // Un account scollegato altrove sparisce, quello con SPID no.
+            bcw.accounts = "[]"
+            run { model.refreshCloud(force = true) }
+            waitFor("lo scollegamento") { model.accounts.map { it.id } == listOf(id) }
+
+            // Uscendo da BCW si resta lì, con l'orario.
+            run { model.cloudSignOut() }
+            waitFor("l'uscita da BCW") { !model.isCloud && !model.isChangingSession }
+            assertEquals(id, model.activeAccountID)
+            assertEquals(refresh, model.activeAccount?.credentials?.identity?.refresh)
+            assertTrue(model.timetable.storedText(id) != null)
+
+            // Rientrando c'è ancora; togliendolo dall'elenco non torna più.
+            run { model.cloudSignIn("prova", "prova") }
+            waitFor("di nuovo in BCW") { model.isCloud && !model.isChangingSession }
+            assertEquals(listOf(id), model.accounts.map { it.id })
+            assertEquals(Phase.signedIn, model.phase)
+            run { model.unlinkAccount(id) }
+            waitFor("l'account tolto") { model.accounts.isEmpty() }
+            assertTrue(bcw.requests.none { it.startsWith("DELETE") })
+            run { model.cloudSignOut() }
+            waitFor("l'uscita da BCW") { !model.isCloud && !model.isChangingSession }
+            assertTrue(model.accounts.isEmpty())
+        } finally {
+            BCWServer.set("")
+            bcw.close()
+            keyStore.remove()
+        }
     }
 
     private fun run(block: suspend () -> Unit) = rule.runOnUiThread { model.scope.launch { block() } }

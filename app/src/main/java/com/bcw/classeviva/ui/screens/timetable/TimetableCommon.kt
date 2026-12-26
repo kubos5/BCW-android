@@ -244,7 +244,7 @@ fun TimetableBackupSection() {
     val scope = rememberCoroutineScope()
     val store = model.timetable
     val hasOwner = store.owner != null
-    val synced = model.isCloud && model.preferences.syncs(com.bcw.classeviva.data.SyncCategory.timetable)
+    val synced = model.isActiveLinked && model.preferences.syncs(com.bcw.classeviva.data.SyncCategory.timetable)
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {

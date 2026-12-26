@@ -84,16 +84,19 @@ class ShellState {
  * Un gesto "indietro" predittivo: dove è il dito ([progress] grezzo e [touchY] in px) e com'è finito.
  * Si legge nel disegno, così il gesto muove le pagine senza ricomporle. [peek]: c'è una pagina sotto
  * nella pila della scheda (altrimenti si rimpicciolisce tutto il contenuto). [corner]: raggio degli
- * angoli dello schermo in px.
+ * angoli dello schermo in px. [fromRight]: il dito è partito dal bordo destro (la scheda resta al
+ * centro); dal sinistro, o senza un bordo, la scheda va anche verso destra.
  */
 @Stable
-class BackGesture(val peek: Boolean, val startY: Float, val corner: Float) {
+class BackGesture(val peek: Boolean, val startY: Float, val corner: Float, val fromRight: Boolean) {
     var progress by mutableFloatStateOf(0f)
     var touchY by mutableFloatStateOf(startY)
     /** Gesto completato: [progress] e [touchY] restano quelli del rilascio. */
     var committed by mutableStateOf(false)
     /** Tempo lineare (0..1) dell'animazione dopo il rilascio, che parte appena il gesto è completato. */
     var release by mutableFloatStateOf(0f)
+    /** Scala in più del rimbalzo dopo un gesto veloce (1 = nessuna). */
+    var fling by mutableFloatStateOf(1f)
 }
 
 val LocalShell = compositionLocalOf { ShellState() }

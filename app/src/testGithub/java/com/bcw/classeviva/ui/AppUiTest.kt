@@ -33,6 +33,7 @@ import androidx.compose.ui.test.onLast
 import com.bcw.classeviva.data.isAwaitingApproval
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.io.File
@@ -825,6 +826,62 @@ class AppUiTest : AppUiHarness() {
         val search = rule.onAllNodesWithText("Cerca nel registro")
         check(search.fetchSemanticsNodes().indices.any { search[it].isDisplayed() }) {
             "Il gesto completato dalla scheda Voti non è tornato alla Dashboard"
+        }
+    }
+
+    /**
+     * Il gesto indietro dai due bordi, come su Android: dal destro la scheda resta al centro, dal sinistro
+     * va a destra fino a 8 dp dal bordo, con e senza una pagina sotto. Salva `backgesture-left-*` e
+     * `backgesture-right-*`.
+     */
+    @Test
+    fun backGestureEdges() {
+        startDemo()
+        val dispatcher = rule.activity.onBackPressedDispatcher
+        val density = rule.activity.resources.displayMetrics.density
+        fun hold(edge: Int) {
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread { dispatcher.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f, 900f, 0f, edge)) }
+            for (step in 1..10) {
+                rule.runOnUiThread { dispatcher.dispatchOnBackProgressed(androidx.activity.BackEventCompat(step * 40f, 900f, step * 0.1f, edge)) }
+                rule.mainClock.advanceTimeByFrame()
+            }
+        }
+        // Quanto sfondo si vede a destra della scheda, a metà altezza, in dp.
+        fun gap(b: Bitmap): Float {
+            val y = b.height / 2
+            val outside = b.getPixel(b.width - 1, y)
+            var x = b.width - 1
+            while (x > 0 && b.getPixel(x, y) == outside) x--
+            return (b.width - 1 - x) / density
+        }
+        val centered = 411f * 0.15f / 2f
+        for ((name, edge, expected) in listOf(
+            Triple("right", androidx.activity.BackEventCompat.EDGE_RIGHT, centered),
+            Triple("left", androidx.activity.BackEventCompat.EDGE_LEFT, 8f),
+        )) {
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle(1500)
+            rule.onAllNodesWithContentDescription("Impostazioni").onFirst().performClick()
+            settle(1500)
+            hold(edge)
+            val held = capture()
+            save(held, "backgesture-$name-held")
+            assertEquals("Scheda dal bordo $name", expected, gap(held), 1f)
+            rule.runOnUiThread { dispatcher.onBackPressed() }
+            repeat(28) { i ->
+                rule.mainClock.advanceTimeByFrame()
+                if (i % 2 == 0) save(capture(), "backgesture-$name-%02d".format(i))
+            }
+            settle(1500)
+            check(rule.onAllNodesWithText("Gestisci account").fetchSemanticsNodes().isNotEmpty()) { "Il gesto dal bordo $name non è tornato a Tu" }
+            // Senza una pagina sotto diventa una scheda tutto il contenuto, spostata allo stesso modo.
+            hold(edge)
+            val tab = capture()
+            save(tab, "backgesture-$name-scheda")
+            assertEquals("Contenuto dal bordo $name", expected, gap(tab), 1f)
+            rule.runOnUiThread { dispatcher.onBackPressed() }
+            settle(1500)
         }
     }
 

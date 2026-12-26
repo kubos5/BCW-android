@@ -1,7 +1,9 @@
 package com.bcw.classeviva.ui.shell
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import android.os.Build
+import android.os.SystemClock
 import android.view.RoundedCorner
 import android.view.View
 import androidx.compose.animation.core.LinearEasing
@@ -10,6 +12,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker1D
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
@@ -162,14 +165,16 @@ fun MainShell() {
         // Modo scelto all'inizio del gesto: resta lo stesso anche se il ritorno cambia la pila.
         val peek = !nav.searching && nav.canPop
         var gesture: BackGesture? = null
+        val speed = VelocityTracker1D(isDataDifferential = false)
         try {
             events.collect { event ->
-                val g = gesture ?: BackGesture(peek, event.touchY, screenCorner(view, density)).also {
+                val g = gesture ?: BackGesture(peek, event.touchY, screenCorner(view, density), event.swipeEdge == BackEventCompat.EDGE_RIGHT).also {
                     gesture = it
                     shell.backGesture = it
                 }
                 g.progress = event.progress
                 g.touchY = event.touchY
+                speed.addDataPoint(SystemClock.uptimeMillis(), PredictiveBack.eased(event.progress))
             }
             // Gesto completato: si esegue l'azione di ritorno e parte subito il rilascio (`release`),
             // che disegna chi disegna il gesto (la pila della scheda o la shell).
@@ -177,10 +182,18 @@ fun MainShell() {
             g?.committed = true
             goBack()
             if (g != null) backScope.launch {
+                val fling = if (reducedMotion) null else launch {
+                    val velocity = PredictiveBack.flingVelocity(speed.calculateVelocity(), g.progress)
+                    animate(PredictiveBack.FLING_REST, PredictiveBack.FLING_REST, velocity, PredictiveBack.FlingSpring) { v, _ ->
+                        g.fling = (v / PredictiveBack.FLING_REST).coerceAtMost(1f)
+                    }
+                }
                 try {
                     animate(0f, 1f, animationSpec = tween(if (reducedMotion) PageMotion.REDUCED else PredictiveBack.COMMIT, easing = LinearEasing)) { v, _ -> g.release = v }
                 } finally {
+                    fling?.cancel()
                     g.release = 1f
+                    g.fling = 1f
                     if (shell.backGesture === g) shell.backGesture = null
                 }
             }
@@ -213,8 +226,10 @@ fun MainShell() {
             return@graphicsLayer
         }
         val s = PredictiveBack.scale(g.progress)
-        val y = PredictiveBack.shiftY(size.height, s, g.touchY - g.startY, PredictiveBack.MARGIN.toPx())
-        card(lerp(s, 1f, release), 0f, lerp(y, 0f, release), lerp(PredictiveBack.corner(g.corner, g.progress), 0f, release))
+        val margin = PredictiveBack.MARGIN.toPx()
+        val x = PredictiveBack.shiftX(size.width, g.progress, g.fromRight, margin)
+        val y = PredictiveBack.shiftY(size.height, s, g.touchY - g.startY, margin)
+        card(lerp(s, 1f, release) * g.fling, lerp(x, 0f, release), lerp(y, 0f, release), lerp(PredictiveBack.corner(g.corner, g.progress), 0f, release))
     }
     // Dietro la scheda lo sfondo scuro del gesto.
     val backBackdrop = Modifier.drawBehind {
@@ -433,12 +448,19 @@ private class StackScene(initial: StackEntry) {
                 }
                 val e = PageMotion.Emphasized.transform(r)
                 val s = PredictiveBack.scale(g.progress)
-                val y = lerp(PredictiveBack.shiftY(size.height, s, g.touchY - g.startY, PredictiveBack.MARGIN.toPx()), 0f, e)
+                val margin = PredictiveBack.MARGIN.toPx()
+                val x = PredictiveBack.shiftX(w, g.progress, g.fromRight, margin)
+                val y = lerp(PredictiveBack.shiftY(size.height, s, g.touchY - g.startY, margin), 0f, e)
                 val corner = PredictiveBack.corner(g.corner, g.progress)
-                val shift = PredictiveBack.BELOW_SHIFT.toPx()
-                // La scheda che si chiude scivola a destra e sparisce; quella sotto cresce a tutto schermo.
-                if (closing) card(lerp(s, 1f, e), lerp(0f, w * (1f - s) / 2f + shift, e), y, corner, alpha = (1f - PredictiveBack.CLOSING_FADE * r).coerceAtLeast(0f))
-                else card(lerp(s * PredictiveBack.BELOW_SCALE, 1f, e), lerp(-shift, 0f, e), y, lerp(corner, 0f, e))
+                val least = PredictiveBack.BELOW_SHIFT.toPx()
+                if (closing) {
+                    // Scivola a destra di 96 dp da dov'era il suo lato sinistro, e sparisce.
+                    card(lerp(s, 1f, e) * g.fling, lerp(x, w * (1f - s) / 2f + x + least, e), y, corner, alpha = (1f - PredictiveBack.CLOSING_FADE * r).coerceAtLeast(0f))
+                } else {
+                    // Cresce fino a tutto schermo.
+                    val below = PredictiveBack.belowScale(size.height, g.corner)
+                    card(lerp(s * below, 1f, e) * g.fling, lerp(-PredictiveBack.belowShift(w, below, least), 0f, e), y, lerp(corner, 0f, e))
+                }
             }
         }
     }
@@ -448,7 +470,7 @@ private class StackScene(initial: StackEntry) {
         if (dark || reduced || (mode != StackMode.Gesture && mode != StackMode.Commit)) return 0f
         val g = gesture ?: return 0f
         val below = (mode == StackMode.Gesture) != (entry == current)
-        return if (below) PredictiveBack.SCRIM_LIGHT * (1f - PageMotion.Emphasized.transform(if (g.committed) g.release else 0f)) else 0f
+        return if (below) PredictiveBack.SCRIM_LIGHT * (1f - (if (g.committed) g.release else 0f)) else 0f
     }
 }
 
