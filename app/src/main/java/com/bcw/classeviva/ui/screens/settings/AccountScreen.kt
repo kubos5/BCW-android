@@ -108,7 +108,7 @@ fun AccountsSection(showsHeader: Boolean = true, onSwitched: () -> Unit = {}) {
         for (a in model.accounts) item(a.id) {
             val active = !model.isDemo && a.id == model.activeAccountID
             ListRow(
-                a.name, subtitle = a.school ?: a.credentials.username, selected = active,
+                a.name, subtitle = listOfNotNull(a.school ?: a.credentials.username, "SPID o CIE (beta)".takeIf { a.credentials.identity != null }).joinToString(" · "), selected = active,
                 onClick = { if (!active) { model.switchAccount(a.id); onSwitched() } },
                 leading = { Avatar(accountInitials(a), 40.dp, color = subjectColor(accountColorID(a)), shape = "cookie9Sided") },
                 trailing = {

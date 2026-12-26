@@ -58,7 +58,7 @@ enum class SupportTopic(val anchor: String) {
             is CloudError -> forCloud(error)
             is APIError.WrongCredentials -> credentials
             is APIError.NeedsProfileChoice -> profile
-            is APIError.NotAuthenticated -> session
+            is APIError.NotAuthenticated, is APIError.IdentityExpired -> session
             is APIError.Server, is APIError.Unavailable, is APIError.Decoding, is APIError.Offline -> classevivaErrors
             is IOException -> classevivaErrors
             else -> access

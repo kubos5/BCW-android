@@ -109,13 +109,26 @@ data class SavedAccount(val id: String, val credentials: Credentials, val name: 
 
 fun SavedAccount.toJson(): JsonObject = obj(
     "id" to id, "name" to name, "school" to school,
-    "credentials" to obj("username" to credentials.username, "password" to credentials.password, "ident" to credentials.ident),
+    "credentials" to obj(
+        "username" to credentials.username, "password" to credentials.password, "ident" to credentials.ident,
+        "identity" to credentials.identity?.let {
+            obj("pa" to it.pa, "refresh" to it.refresh, "token" to it.token, "expires" to it.expires?.toString())
+        },
+    ),
 )
+
+/** L'accesso con SPID o CIE di un account salvato (`null` con nome utente e password). */
+private fun identityFrom(o: JsonObject?): DigitalIdentity? {
+    val pa = o?.str("pa") ?: return null
+    val expires = o.str("expires")?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+    return DigitalIdentity(pa, refresh = o.str("refresh"), token = o.str("token"), expires = expires)
+}
 
 fun savedAccountFrom(o: JsonObject): SavedAccount? {
     val c = o["credentials"] as? JsonObject ?: return null
     val username = c.str("username") ?: return null
-    return SavedAccount(o.str("id") ?: return null, Credentials(username, c.str("password") ?: "", c.str("ident")), o.str("name") ?: username, o.str("school"))
+    val credentials = Credentials(username, c.str("password") ?: "", c.str("ident"), identityFrom(c["identity"] as? JsonObject))
+    return SavedAccount(o.str("id") ?: return null, credentials, o.str("name") ?: username, o.str("school"))
 }
 
 /** Account abbinato nel formato degli account salvati. */

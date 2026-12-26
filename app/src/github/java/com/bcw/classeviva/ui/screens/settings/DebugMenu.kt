@@ -200,6 +200,7 @@ private fun NetworkSection() {
         item {
             val route = when (model.client?.homeworkRouteName) {
                 "app" -> "API dell'app"
+                "appList" -> "API dell'app (elenco)"
                 "siteToken" -> "Sito con il token"
                 "siteSession" -> "Sito con la sessione"
                 else -> if (model.isDemo) "Demo" else "Nessuna risposta"

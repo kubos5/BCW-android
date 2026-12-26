@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BCW</string>
+    <string name="identity_login">BCW: SPID o CIE</string>
     <string name="widget_timetable">Orario</string>
     <string name="widget_timetable_description">L\'orario di oggi e, finite le lezioni, quello del giorno seguente.</string>
     <string name="widget_agenda">Compiti e verifiche</string>

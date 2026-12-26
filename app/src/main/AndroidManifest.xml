@@ -21,6 +21,8 @@
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />
         </intent>
+        <!-- L'app del Ministero dell'Interno che legge la CIE. -->
+        <package android:name="it.ipzs.cieid" />
     </queries>
 
     <application
@@ -82,6 +84,17 @@
                 <data android:scheme="bcw" />
             </intent-filter>
         </activity>
+
+        <!-- La pagina di Classeviva per entrare con SPID o CIE: in una scheda sua, altrimenti tornando in BCW
+             dall'icona dopo aver confermato l'accesso in un'altra app Android la chiuderebbe. -->
+        <activity
+            android:name=".ui.screens.login.IdentityLoginActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.identity"
+            android:label="@string/identity_login"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale" />
 
         <!-- Le opzioni di un widget (lo sfondo), come "Modifica widget" di iOS: tieni premuto il widget ›
              Personalizza (prima di Android 12 si apre quando lo si aggiunge). -->
