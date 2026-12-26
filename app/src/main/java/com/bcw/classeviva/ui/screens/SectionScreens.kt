@@ -30,6 +30,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.ArchiveModel
 import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.NoteCategory
+import com.bcw.classeviva.data.smart.SubjectNames
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.GradeFormat
@@ -172,7 +174,13 @@ fun AbsencesScreen() {
     }
     /** L'evento si può giustificare da qui (account genitore, tipo attivo, entro i giorni della scuola). */
     fun canJustify(e: Absence) = parent && justification?.allows(e) == true
-    PageScaffold(title = "Assenze e ritardi", onRefresh = { model.loadAbsences() }, gap = 18.dp) {
+    // Quante assenze si possono ancora fare lo dicono i giorni di lezione del calendario (4.1.2; qui dalla 4.2, richiesta dell'utente).
+    LaunchedEffect(model.cacheOwner) { if (model.calendarDays.isEmpty()) model.loadCalendar() }
+    val owner = model.cacheOwner
+    val attendance = Attendance.of(model.calendarDays, model.absences, Dates.today(), model.preferences.absenceLimit(owner))
+    var editingLimit by remember { mutableStateOf(false) }
+    PageScaffold(title = "Assenze e ritardi", onRefresh = { model.loadAbsences(); model.loadCalendar() }, gap = 18.dp) {
+        if (attendance != null) block("attendance") { AttendanceCard(attendance) { editingLimit = true } }
         block("counters") {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 StatTile("Assenze", count(AbsenceKind.absence).toString(), AbsenceKind.absence.icon, Theme.colors.poor.color, "clover4Leaf", Modifier.weight(1f), corners = "l", vertical = true)
@@ -230,6 +238,13 @@ fun AbsencesScreen() {
     val config = justification
     justifying?.let { event ->
         if (config != null) JustificationSheet(event, config) { justifying = null }
+    }
+    if (editingLimit && attendance != null) {
+        AbsenceLimitDialog(
+            current = attendance.limit, default = Attendance.defaultLimit(attendance.schoolDays), custom = attendance.isCustomLimit,
+            onDismiss = { editingLimit = false },
+            onSave = { model.preferences.setAbsenceLimit(owner, it); editingLimit = false },
+        )
     }
 }
 
@@ -657,10 +672,28 @@ fun SubjectsScreen() {
     val nav = LocalNavigator.current
     val sorted = model.subjects.sortedBy { it.order }
     val summaries = model.gradeBook.subjects()
-    PageScaffold(title = "Materie", onRefresh = { model.loadGrades() }) {
+    // I nomi proposti: subito quelli delle regole, poi anche quelli del modello, se c'è.
+    val hidden = model.preferences.subjectProposalsHidden
+    var proposals by remember(sorted, hidden) { mutableStateOf(if (hidden) emptyMap() else SubjectNames.proposals(sorted)) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(sorted, hidden, model.smart.hasAnswers, model.smart.canWrite) {
+        if (hidden || !model.smart.hasAnswers) return@LaunchedEffect
+        val found = model.shortSubjectNames()
+        // Se la card compare solo adesso la pagina resta in cima, senza nasconderla sotto la barra.
+        if (proposals.isEmpty() && !listState.canScrollBackward) listState.requestScrollToItem(0)
+        proposals = found
+    }
+    var renaming by remember { mutableStateOf<Map<Long, String>?>(null) }
+    PageScaffold(
+        title = "Materie", onRefresh = { model.loadGrades() }, listState = listState,
+        actions = { if (sorted.isNotEmpty()) IconButton(onClick = { renaming = emptyMap() }) { Icon("edit", contentDescription = "Rinomina le materie") } },
+    ) {
         if (sorted.isEmpty()) {
             block("empty") { EmptyState("Nessuna materia", "library") }
             return@PageScaffold
+        }
+        if (proposals.isNotEmpty()) block("names") {
+            SubjectNamesCard(sorted.mapNotNull { s -> proposals[s.id]?.let { s to it } }, onHide = { model.preferences.set("subjectProposalsHidden", true) }) { renaming = proposals }
         }
         block("list") {
             ListGroup {
@@ -676,6 +709,7 @@ fun SubjectsScreen() {
             }
         }
     }
+    renaming?.let { SubjectNamesSheet(sorted, it) { renaming = null } }
 }
 
 // MARK: - Libri di testo
@@ -706,7 +740,7 @@ fun SchoolbooksScreen() {
                                         Text(b.title, style = Theme.type.style(16, 600), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f))
                                         b.price?.takeIf { it > 0 }?.let { Text(GradeFormat.euro(it), style = Theme.type.numeral(14, 550), color = Theme.scheme.onSurfaceVariant) }
                                     }
-                                    Text(listOfNotNull(b.subject, b.volume).joinToString(" · "), style = Theme.type.style(13), color = Theme.scheme.primary)
+                                    Text(listOfNotNull(model.preferences.subjectNames.of(b.subject), b.volume).joinToString(" · "), style = Theme.type.style(13), color = Theme.scheme.primary)
                                     val by = listOfNotNull(b.author, b.publisher).joinToString(" · ")
                                     if (by.isNotEmpty()) Text(by, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -751,28 +785,18 @@ fun CalendarScreen() {
     val done = school.count { it.date < today }
     val total = school.size
     fun range(h: Pair<LocalDate, LocalDate>) = if (h.first == h.second) Fmt.longDay(h.first) else "${Fmt.shortDay(h.first)} – ${Fmt.shortDay(h.second)}"
-    // Le assenze servono alla card sotto l'anno scolastico (4.1.2).
-    LaunchedEffect(model.cacheOwner) { if (model.absences.isEmpty()) model.loadAbsences() }
-    val owner = model.cacheOwner
-    val attendance = Attendance.of(days, model.absences, today, model.preferences.absenceLimit(owner))
-    var editingLimit by remember { mutableStateOf(false) }
     PageScaffold(title = "Calendario", gap = 18.dp) {
         if (total > 0) block("progress") {
-            // L'anno e, collegata subito sotto, la card delle assenze (come "Obiettivo" ed "E se prendessi…").
-            val r = Theme.radii
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Card(shape = if (attendance != null) RoundedCornerShape(topStart = r.xl, topEnd = r.xl, bottomStart = r.xs, bottomEnd = r.xs) else null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Eyebrow("Anno scolastico")
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(done.toString(), style = Theme.type.numeral(44), color = Theme.scheme.onSurface)
-                            Text("di $total giorni di lezione", style = Theme.type.style(15), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
-                        }
-                        WavyProgress(done.toFloat() / maxOf(total, 1), Modifier.fillMaxWidth())
-                        Text(plural(total - done, "Manca 1 giorno di scuola", "Mancano # giorni di scuola"), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
+            Card {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Eyebrow("Anno scolastico")
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(done.toString(), style = Theme.type.numeral(44), color = Theme.scheme.onSurface)
+                        Text("di $total giorni di lezione", style = Theme.type.style(15), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                     }
+                    WavyProgress(done.toFloat() / maxOf(total, 1), Modifier.fillMaxWidth())
+                    Text(plural(total - done, "Manca 1 giorno di scuola", "Mancano # giorni di scuola"), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
                 }
-                if (attendance != null) AttendanceCard(attendance, RoundedCornerShape(topStart = r.xs, topEnd = r.xs, bottomStart = r.xl, bottomEnd = r.xl)) { editingLimit = true }
             }
         }
         holidays.firstOrNull { !it.second.isBefore(today) }?.let { next ->
@@ -801,13 +825,6 @@ fun CalendarScreen() {
             }
         }
     }
-    if (editingLimit && attendance != null) {
-        AbsenceLimitDialog(
-            current = attendance.limit, default = Attendance.defaultLimit(attendance.schoolDays), custom = attendance.isCustomLimit,
-            onDismiss = { editingLimit = false },
-            onSave = { model.preferences.setAbsenceLimit(owner, it); editingLimit = false },
-        )
-    }
 }
 
 /**
@@ -816,12 +833,12 @@ fun CalendarScreen() {
  * scuola (di serie un quarto dei giorni di lezione; si cambia con la matita).
  */
 @Composable
-private fun AttendanceCard(attendance: Attendance, shape: androidx.compose.ui.graphics.Shape, onEditLimit: () -> Unit) {
+private fun AttendanceCard(attendance: Attendance, onEditLimit: () -> Unit) {
     val good = Theme.colors.good
     val poor = Theme.colors.poor
-    Card(shape = shape) {
+    Card {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Eyebrow("Assenze")
+            Eyebrow("Frequenza")
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(attendance.absences.toString(), style = Theme.type.numeral(44), color = Theme.scheme.onSurface)
                 Text(if (attendance.absences == 1) "giorno di assenza finora" else "giorni di assenza finora", style = Theme.type.style(15),

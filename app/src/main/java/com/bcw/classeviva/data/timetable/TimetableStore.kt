@@ -21,7 +21,18 @@ import java.time.LocalDate
 import java.util.Base64
 
 /** Bozza generata dalle lezioni, in anteprima finché non viene applicata o scartata. */
-data class TimetableDraft(val entries: List<TimetableEntry>, val settings: GenerationSettings, val analyzedDays: Int, val from: LocalDate? = null, val to: LocalDate? = null)
+data class TimetableDraft(
+    val entries: List<TimetableEntry>, val settings: GenerationSettings, val analyzedDays: Int, val from: LocalDate? = null, val to: LocalDate? = null,
+    /** Con "Ricavalo con il modello" (4.2): `true` se l'ha fatto il modello, `false` se non ha risposto; `null` senza. */
+    val byModel: Boolean? = null,
+) {
+    /** Chi l'ha ricavata, sotto i numeri dell'anteprima. */
+    val modelNote: String? get() = when (byModel) {
+        true -> "L'ha ricavato il modello: dove non era sicuro decidono le ripetizioni."
+        false -> "Il modello non ha risposto: decidono le ripetizioni."
+        null -> null
+    }
+}
 
 /** Dove vale una nota, un file o una verifica: un solo giorno, ogni settimana o tutti gli eventi uguali. */
 sealed class EditScope {
@@ -423,8 +434,9 @@ class TimetableStore(private val root: File) {
         val rules = timetable.testRules
         if (rules.count == 0) return null
         if (test.authorName.isNotEmpty() && test.authorName in rules.teachers) return "Docente: ${test.authorName}"
+        // Le regole tengono il nome del registro, che vale anche per il web e per l'iPhone.
         val subject = test.subjectName
-        if (subject != null && normalized(subject) in rules.subjects) return "Materia: $subject"
+        if (subject != null && normalized(test.registerSubject ?: subject) in rules.subjects) return "Materia: $subject"
         val w = Weekday.of(test.day)
         if (w in rules.weekdays) return "Giorno: ${Weekday.lower(w)}"
         val day = test.day
@@ -459,6 +471,21 @@ class TimetableStore(private val root: File) {
     }
 
     fun resetTestOverride(id: Long) = mutate { t -> t.copy(shownTests = t.shownTests.filter { it != id }) }
+    /**
+     * Le materie hanno un nome nuovo (id → nomi di prima, nome nuovo): lo prendono gli eventi che avevano ancora quello
+     * di prima. Un titolo scritto a mano resta com'è.
+     */
+    fun renameSubjects(names: Map<Long, Pair<Set<String>, String>>) {
+        fun renamed(list: List<TimetableEntry>) = list.map { e ->
+            if (e.isBreak) return@map e
+            val (id, change) = names.entries.firstOrNull { (id, n) -> (e.subjectId == null || e.subjectId == id) && e.matchKey in n.first } ?: return@map e
+            if (e.title == change.second) e else e.copy(title = change.second, subjectId = id)
+        }
+        draft?.let { d -> draft = d.copy(entries = renamed(d.entries)) }
+        val entries = renamed(timetable.entries)
+        if (entries != timetable.entries) mutate { it.copy(entries = entries) }
+    }
+
     fun setTestRules(rules: TestRules) = mutate { it.copy(testRules = rules) }
 
     // MARK: Colori e palette

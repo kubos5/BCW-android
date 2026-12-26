@@ -13,6 +13,11 @@ fun LazyListScope.debugPane() = Unit
 @Composable
 fun WidgetGalleryScreen() = Unit
 
+/** Impostazioni › Debug › Modello. */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+fun DebugModelScreen(part: String?) = Unit
+
 /** Impostazioni › Generale › Build GitHub. */
 @Composable
 internal fun GithubBuildSection() = Unit

@@ -13,8 +13,8 @@ import kotlinx.coroutines.sync.withLock
 /**
  * Le due build di BCW per Android, dalla stessa base di codice, come su iOS (`BuildVariant`):
  * - GitHub (variante `github`): tutto sbloccato, menu di debug, avviso e installazione delle nuove versioni;
- * - Play Store (variante `playStore`): orario, widget e notifica "Lezione in corso" con BCW+ (acquisto
- *   unico, `PlusStore`), niente avviso delle nuove versioni (le installa il Play Store).
+ * - Play Store (variante `playStore`): orario, funzioni intelligenti, widget e notifica "Lezione in corso"
+ *   con BCW+ (acquisto unico, `PlusStore`), niente avviso delle nuove versioni (le installa il Play Store).
  *
  * Ciò che c'è in una sola build sta in `src/github` e `src/playStore`.
  */
@@ -72,7 +72,8 @@ interface PlusBilling {
 
 /**
  * BCW+ (come `PlusStore` di iOS): l'acquisto unico che nella build del Play Store sblocca la scheda
- * Orario (con la notifica "Lezione in corso") e i widget. Nella build GitHub è tutto sbloccato.
+ * Orario (con la notifica "Lezione in corso"), i widget e, dalla 4.2, tutte le funzioni intelligenti (con le regole
+ * e con i modelli). Nella build GitHub è tutto sbloccato.
  *
  * Lo stato viene dal negozio (`PlusBilling`), richiesto ogni volta che BCW torna in primo piano e durante
  * l'aggiornamento in background (acquisti su un altro telefono, codici, pagamenti in attesa, rimborsi), ed è
@@ -92,7 +93,7 @@ object PlusStore {
     private var prefs: SharedPreferences? = null
     private var billing: PlusBilling? = null
 
-    /** BCW+ è cambiata (acquisto, rimborso, prezzo): widget e notifica "Lezione in corso" vanno rifatti. */
+    /** BCW+ è cambiata (acquisto, rimborso, prezzo): widget, funzioni intelligenti e notifica "Lezione in corso" vanno rifatti. */
     var onChange: () -> Unit = {}
 
     /** L'acquisto come lo dice il Play Store (e le preferenze all'avvio). */
@@ -102,7 +103,7 @@ object PlusStore {
     /** Acquisto fatto e non rimborsato (nella build GitHub, quello finto del menu di debug). */
     val isPurchased: Boolean get() = DebugOverrides.purchased ?: purchased
 
-    /** Orario, widget e notifica "Lezione in corso" sono disponibili. */
+    /** Orario, funzioni intelligenti, widget e notifica "Lezione in corso" sono disponibili. */
     val isUnlocked: Boolean get() = !BuildVariant.isPlayStore || isPurchased
 
     /** Ha acquistato BCW+ (solo nella build del Play Store: in quella GitHub è tutto sbloccato senza acquisto). */
@@ -158,7 +159,7 @@ object PlusStore {
         isRestoring = false
     }
 
-    /** Apre la schermata dell'acquisto (banner delle Impostazioni, scheda Orario, introduzione, widget). */
+    /** Apre la schermata dell'acquisto (banner delle Impostazioni, scheda Orario, funzioni intelligenti, introduzione, widget). */
     fun presentPaywall() {
         if (!BuildVariant.isPlayStore || isPurchased) return
         opensOnThanks = false

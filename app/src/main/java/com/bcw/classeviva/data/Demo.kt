@@ -1,6 +1,7 @@
 package com.bcw.classeviva.data
 
 import com.bcw.classeviva.util.Dates
+import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.SeededRandom
 import com.bcw.classeviva.util.parseJson
 import kotlinx.coroutines.delay
@@ -28,6 +29,11 @@ class DemoTransport(
     private val latency: Boolean = true,
     /** Account genitore, per provare le giustificazioni online (come `-BCWDemoParent YES` di iOS 4.1). */
     private val parent: Boolean = parentDemo,
+    /**
+     * Esempi delle funzioni intelligenti (solo Android, dalla 4.2): eventi segnati male, una domanda e una
+     * verifica spostata nei prossimi giorni. Spenti di serie: gli altri dati restano quelli del web.
+     */
+    private val smartExamples: Boolean = false,
 ) : Transport {
 
     companion object {
@@ -122,7 +128,7 @@ class DemoTransport(
             "agenda" -> {
                 val from = Dates.parseApiDate(at(2))
                 val to = Dates.parseApiDate(at(3))
-                if (from == null || to == null) notFound() else json(obj("agenda" to JsonArray(agenda(from, to))))
+                if (from == null || to == null) notFound() else json(obj("agenda" to JsonArray(agenda(from, to) + if (smartExamples) smartAgenda(from, to) else emptyList())))
             }
             "homeworks" -> json(obj("items" to JsonArray(homeworks())))
             "lessons" -> {
@@ -147,7 +153,7 @@ class DemoTransport(
                 "attach" -> {
                     // Lo stesso nome dell'elenco degli allegati, anche nel visore.
                     val index = max(0L, (at(3)?.toLongOrNull()?.takeIf { it != 0L } ?: 5000L) - 5000)
-                    file(DemoPdf.make("Circolare", "Allegato dimostrativo della comunicazione."), "circolare_${index + 1}.pdf", "application/pdf")
+                    file(DemoPdf.make("Circolare", if (smartExamples && index == 0L) smartAttachment() else "Allegato dimostrativo della comunicazione."), "circolare_${index + 1}.pdf", "application/pdf")
                 }
                 else -> json(obj("items" to JsonArray(notices())))
             }
@@ -287,6 +293,25 @@ class DemoTransport(
         return result
     }
 
+    /** Come scrivono davvero i docenti: vedi `SmartAgenda`. */
+    private fun smartAgenda(from: LocalDate, to: LocalDate): List<JsonObject> {
+        val days = schoolDays(referenceDate.plusDays(1), referenceDate.plusDays(40)).take(8)
+        if (days.size < 8 || from.isAfter(days[0]) || to.isBefore(days[7])) return emptyList()
+        val science = subjects.first { it.id == 108 }
+        val history = subjects.first { it.id == 106 }
+        val english = subjects.first { it.id == 105 }
+        val math = subjects.first { it.id == 103 }
+        fun id(n: Int) = 910_000_000L + dayIndex(days[0]) * 10 + n
+        return listOf(
+            event(id(1), "AGNT", days[0], 8, "Correzione della verifica", english),
+            event(id(2), "AGNT", days[0], 8, "La verifica del ${days[3].dayOfMonth} è spostata al ${days[6].dayOfMonth}", science),
+            event(id(3), "AGNT", days[3], 8, "Verifica scritta: il DNA e la sintesi proteica", science),
+            // Senza la materia, come capita agli eventi scritti dal registro di classe.
+            event(id(4), "AGNT", days[2], 8, "Compito in classe di matematica sui logaritmi", null, author = math.teacher),
+            event(id(5), "AGNT", days[4], 8, "Orale sulla guerra dei Trent'anni", history),
+        )
+    }
+
     /**
      * Compiti del modulo Compiti (`homeworks/index`): uno ogni due giorni di scuola dalla settimana
      * scorsa alle prossime due, alcuni con un file del docente; quelli passati risultano fatti.
@@ -411,11 +436,32 @@ class DemoTransport(
         return obj(
             "item" to obj(
                 "title" to demoNotices[index].title,
-                "text" to "Si comunica alle famiglie e agli studenti quanto segue.\n\nLe attività si svolgeranno secondo il calendario allegato. Si raccomanda la puntualità.\n\nIl Dirigente Scolastico",
+                "text" to ((if (smartExamples) smartNotice(index) else null)
+                    ?: "Si comunica alle famiglie e agli studenti quanto segue.\n\nLe attività si svolgeranno secondo il calendario allegato. Si raccomanda la puntualità.\n\nIl Dirigente Scolastico"),
             ),
             "reply" to obj("replJoin" to saved.joined, "replSign" to saved.signed, "replText" to saved.text),
         )
     }
+
+    /** Un giorno di scuola tra circa `days` giorni, scritto per esteso. */
+    private fun schoolDay(days: Long): String {
+        var day = Dates.today().plusDays(days)
+        while (Dates.isWeekend(day)) day = day.plusDays(1)
+        return Fmt.longDay(day).lowercase(Dates.italian)
+    }
+
+    /** Circolari con scadenze vere, per provare "Da ricordare" (solo nella demo dell'app, non nel confronto con il web). */
+    private fun smartNotice(index: Int): String? = when (index) {
+        0 -> "Si comunica che ${schoolDay(16)} le classi terze parteciperanno all'uscita didattica al Museo della Scienza e della Tecnologia.\n\n" +
+            "La quota di partecipazione è di 18,00 € e va versata con PagoPA entro ${schoolDay(9)}.\n\nIl programma e il modulo di autorizzazione sono in allegato.\n\nIl Dirigente Scolastico"
+        2 -> "Si informa che per l'intera giornata di ${schoolDay(6)} è stato proclamato uno sciopero del personale docente e ATA. Il regolare svolgimento delle lezioni non è garantito.\n\nIl Dirigente Scolastico"
+        3 -> "Sono aperte le iscrizioni ai corsi di recupero pomeridiani di matematica e latino. Gli interessati possono iscriversi in segreteria didattica entro le ore 12:00 di ${schoolDay(4)}.\n\nIl Dirigente Scolastico"
+        else -> null
+    }
+
+    private fun smartAttachment(): String =
+        "Programma: partenza alle ore 8:15 dal piazzale della scuola, visita guidata ai laboratori, rientro alle ore 14:00.\n\n" +
+            "Il modulo di autorizzazione firmato da un genitore va consegnato al coordinatore di classe entro ${schoolDay(5)}."
 
     private fun notesList(): List<JsonObject> {
         val today = Dates.today()
@@ -514,12 +560,12 @@ class DemoTransport(
         )))
     }
 
-    private fun event(id: Long, code: String, day: LocalDate, hour: Int, notes: String, subject: DemoSubject?): JsonObject {
+    private fun event(id: Long, code: String, day: LocalDate, hour: Int, notes: String, subject: DemoSubject?, author: String? = null): JsonObject {
         val begin = day.atTime(hour, 0)
         val pairs = mutableListOf<Pair<String, Any?>>(
             "evtId" to id, "evtCode" to code, "evtDatetimeBegin" to Dates.isoLocal(begin),
             "evtDatetimeEnd" to Dates.isoLocal(begin.plusHours(1)), "isFullDay" to false, "notes" to notes,
-            "authorName" to (subject?.teacher ?: "SEGRETERIA DIDATTICA"), "classDesc" to "4B LICEO SCIENTIFICO",
+            "authorName" to (subject?.teacher ?: author ?: "SEGRETERIA DIDATTICA"), "classDesc" to "4B LICEO SCIENTIFICO",
         )
         if (subject != null) {
             pairs += "subjectId" to subject.id

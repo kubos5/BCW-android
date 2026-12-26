@@ -130,6 +130,8 @@ fun BCWSheet(
     handle: SheetHandle = rememberSheetHandle(),
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
+    /** Una parte che resta in fondo mentre il resto scorre (l'azione principale). */
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dismiss by rememberUpdatedState(onDismiss)
@@ -142,9 +144,11 @@ fun BCWSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = trailing)
         }
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            Modifier.fillMaxWidth().then(if (footer != null) Modifier.weight(1f, fill = false) else Modifier)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp), content = content,
         )
+        footer?.let { Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) { it() } }
     }
 }
 
@@ -166,15 +170,19 @@ fun TimeField(minutes: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifi
     FilledTonalButton(onClick = { open = true }, modifier = modifier) {
         Text(TimeOfDay.string(minutes.coerceAtMost(1439)), style = Theme.type.numeral(16, 600))
     }
-    if (open) {
-        val state = rememberTimePickerState(initialHour = minutes.coerceIn(0, 1439) / 60, initialMinute = minutes.coerceIn(0, 1439) % 60, is24Hour = true)
-        TimePickerDialog(
-            onDismissRequest = { open = false },
-            title = { Text(title) },
-            confirmButton = { TextButton(onClick = { onChange(state.hour * 60 + state.minute); open = false }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Annulla") } },
-        ) { TimePicker(state) }
-    }
+    if (open) TimeDialog(minutes, title, onDismiss = { open = false }) { onChange(it); open = false }
+}
+
+/** Il selettore dell'orario di Material 3. */
+@Composable
+fun TimeDialog(minutes: Int, title: String, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    val state = rememberTimePickerState(initialHour = minutes.coerceIn(0, 1439) / 60, initialMinute = minutes.coerceIn(0, 1439) % 60, is24Hour = true)
+    TimePickerDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        confirmButton = { TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    ) { TimePicker(state) }
 }
 
 // MARK: - Allineamento

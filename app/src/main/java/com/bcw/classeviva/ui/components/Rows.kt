@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import com.bcw.classeviva.data.AbsenceKind
 import com.bcw.classeviva.data.AgendaEvent
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.Lesson
+import com.bcw.classeviva.data.smart.EventChange
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.ui.icons.Icon
@@ -74,14 +76,16 @@ fun RowCaption(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun AgendaEventRow(
     event: AgendaEvent, done: Boolean, expanded: Boolean, onToggleDone: () -> Unit, onExpand: () -> Unit,
-    showsDate: Boolean = false,
+    showsDate: Boolean = false, onMenu: (() -> Unit)? = null, extra: @Composable () -> Unit = {},
 ) {
     val color = subjectColor(event.subjectId)
+    // Una verifica annullata o spostata altrove resta nel suo giorno, sbarrata.
+    val gone = event.smart?.change.let { it == EventChange.Cancelled || it == EventChange.Postponed || it is EventChange.MovedTo }
     val haptics = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (event.kind == AgendaKind.event) {
             Box(Modifier.size(32.dp).offset(x = (-2).dp, y = (-4).dp), contentAlignment = Alignment.Center) {
-                Icon("calendar", size = 22.dp, tint = color)
+                Icon(event.notice?.date?.action?.icon ?: "calendar", size = 22.dp, tint = if (event.notice != null) Theme.scheme.tertiary else color)
             }
         } else {
             val interaction = remember { MutableInteractionSource() }
@@ -99,27 +103,42 @@ fun AgendaEventRow(
                     contentDescription = if (done) "Fatto" else "Da fare")
             }
         }
-        Column(Modifier.weight(1f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onExpand).animateContentSize(Theme.motion.defaultSpatialSpec())) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SubjectTag(event.title, event.subjectId, Modifier.weight(1f, fill = false))
-                if (event.kind == AgendaKind.test) Pill("Verifica", bold = true)
+        // Il testo prende i tocchi prima della voce: senza la pressione lunga anche qui il menu si apriva solo dai bordi.
+        Column(Modifier.weight(1f).combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onLongClick = onMenu, onClick = onExpand).animateContentSize(Theme.motion.defaultSpatialSpec())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (event.notice == null) SubjectTag(event.title, event.subjectId, Modifier.weight(1f, fill = false))
+                    else Text(event.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface)
+                    if (event.kind == AgendaKind.test) Pill("Verifica", bold = true)
+                    when (event.smart?.change) {
+                        EventChange.Cancelled -> Pill("Annullata", color = Theme.scheme.onSurfaceVariant, bold = true)
+                        EventChange.Postponed -> Pill("Rinviata", color = Theme.scheme.onSurfaceVariant, bold = true)
+                        is EventChange.MovedTo -> Pill("Spostata", color = Theme.scheme.onSurfaceVariant, bold = true)
+                        else -> Unit
+                    }
+                }
+                SmartMark(event)
             }
             Text(
                 event.notes.ifEmpty { "Nessuna descrizione" },
-                style = Theme.type.style(15, 400, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified).copy(textDecoration = if (done) TextDecoration.LineThrough else null),
-                color = if (done) Theme.scheme.onSurfaceVariant else Theme.scheme.onSurface,
+                style = Theme.type.style(15, 400, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified).copy(textDecoration = if (done || gone) TextDecoration.LineThrough else null),
+                color = if (done || gone) Theme.scheme.onSurfaceVariant else Theme.scheme.onSurface,
                 maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp),
             )
             val meta = buildList {
                 if (showsDate) add(Fmt.relativeDayName(event.day))
-                if (event.kind != AgendaKind.homework) add(event.timeDescription)
-                if (event.authorName.isNotEmpty() && event.subjectName != null) add(event.authorName)
+                if (event.notice != null) {
+                    if (event.notice.date.action.isDeadline) add(if (event.isFullDay) "Ultimo giorno" else "Entro le ${event.timeDescription}") else if (!event.isFullDay) add(event.timeDescription)
+                    add("Dalla Bacheca")
+                } else if (event.kind != AgendaKind.homework) add(event.timeDescription)
+                if (event.authorName.isNotEmpty() && event.title != event.authorName) add(event.authorName)
                 // I file e i link del docente di un compito del modulo Compiti si aprono dal sito di Classeviva.
                 if (event.attachments > 0) {
                     add(if (event.attachments == 1) "1 allegato su Classeviva" else "${event.attachments} allegati su Classeviva")
                 }
             }
             if (meta.isNotEmpty()) RowCaption(meta.joinToString(" · "))
+            extra()
         }
     }
 }

@@ -1,10 +1,12 @@
 package com.bcw.classeviva.data
 
 import android.content.SharedPreferences
+import com.bcw.classeviva.data.smart.EventChange
+import com.bcw.classeviva.data.smart.SubjectNames
+import com.bcw.classeviva.data.smart.elided
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.parseJson
-import com.bcw.classeviva.util.sentenceCased
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDateTime
@@ -48,10 +50,10 @@ object News {
 
     fun items(model: AppModel, kind: NewsKind): List<Item> = when (kind) {
         NewsKind.grades -> model.grades.filter { !it.canceled }.map { g ->
-            val subject = g.subjectName.sentenceCased()
+            val subject = g.subjectName
             Item(
                 g.id.toString(), "$subject: ${g.displayValue}", listOfNotNull(g.componentName, g.notes).filter { it.isNotBlank() }.joinToString(" · "),
-                privateTitle = "Nuovo voto di ${subject.lowercase(Dates.italian)}", privateSummary = subject,
+                privateTitle = "Nuovo voto di ${SubjectNames.inSentence(subject)}", privateSummary = subject,
             )
         }
         NewsKind.notices -> model.notices.map { Item(it.id.toString(), it.title, it.category, privateTitle = "Nuova comunicazione") }
@@ -71,10 +73,18 @@ object News {
         NewsKind.agenda -> {
             // Solo compiti e verifiche futuri: quelli passati aggiunti in ritardo non servono.
             val today = Dates.today().atStartOfDay()
-            model.agenda.filter { it.kind != AgendaKind.event && !it.begin.isBefore(today) }.map { e ->
+            model.agenda.filter { (it.kind != AgendaKind.event || it.smart?.change is EventChange.Notice) && !it.begin.isBefore(today) }.map { e ->
                 val isTest = e.kind == AgendaKind.test
+                // L'avviso di una verifica spostata o annullata (dalla 4.2 non conta più come una verifica).
+                (e.smart?.change as? EventChange.Notice)?.let { c ->
+                    val what = if (c.cancelled) "annullata" else c.to?.let { "spostata al ${Fmt.shortDay(it)}".elided() } ?: "rinviata"
+                    return@map Item(
+                        e.id.toString(), "Verifica di ${SubjectNames.inSentence(e.title)} $what", e.notes,
+                        privateTitle = if (c.cancelled) "Verifica annullata" else "Verifica spostata", privateSummary = Fmt.shortDay(e.day),
+                    )
+                }
                 Item(
-                    e.id.toString(), "${if (isTest) "Verifica" else "Compiti"} di ${e.title.lowercase(Dates.italian)} · ${Fmt.shortDay(e.day)}", e.notes,
+                    e.id.toString(), "${if (isTest) "Verifica" else "Compiti"} di ${SubjectNames.inSentence(e.title)} · ${Fmt.shortDay(e.day)}", e.notes,
                     privateTitle = if (isTest) "Nuova verifica" else "Nuovi compiti", privateSummary = Fmt.shortDay(e.day),
                 )
             }
@@ -93,6 +103,7 @@ object News {
         for (kind in NewsKind.entries) {
             if (kind !in kinds) continue
             val current = items(model, kind)
+            if (kind == NewsKind.agenda) markFirstReading(model, store, owner)
             val stored = store.getString(key(owner, kind), null)?.let { parseJson(it) as? JsonArray }?.mapNotNull { (it as? JsonPrimitive)?.content }
             if (stored == null) {
                 // Prima volta: si ricorda tutto senza notificare (solo se i dati sono arrivati).
@@ -164,6 +175,51 @@ object News {
         return count
     }
 
+    /**
+     * Passando alla 4.2 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano
+     * senza notificarli (una volta per account).
+     */
+    private fun markFirstReading(model: AppModel, store: SharedPreferences, owner: String) {
+        val flag = "bcw.smartNewsBaseline.$owner"
+        if (store.getBoolean(flag, false)) return
+        store.edit().putBoolean(flag, true).apply()
+        markRecognizedSeen(model, store)
+    }
+
+    /** Le verifiche che BCW riconosce negli eventi del registro c'erano già: non sono novità (anche quando arriva BCW+). */
+    fun markRecognizedSeen(model: AppModel, store: SharedPreferences) {
+        val owner = model.activeAccountID ?: return
+        val stored = store.getString(key(owner, NewsKind.agenda), null)?.let { parseJson(it) as? JsonArray }?.mapNotNull { (it as? JsonPrimitive)?.content } ?: return
+        val read = model.agenda.filter { it.smart?.registerKind == AgendaKind.event }.mapTo(HashSet()) { it.id.toString() }
+        // Un avviso ancora in dubbio resta fuori: se poi si capisce che è una verifica, è una novità.
+        val recognized = items(model, NewsKind.agenda).map { it.id }.filter { it in read && it !in stored }
+        if (recognized.isNotEmpty()) write(store, owner, NewsKind.agenda, (stored + recognized).takeLast(MAX_SEEN))
+    }
+
+    /**
+     * Le prime risposte di un modello, di questo dispositivo o arrivate con l'account BCW, parlano di eventi che c'erano
+     * già (una volta per account). Quelle dopo valgono come novità: il docente ha appena scritto quell'avviso.
+     */
+    fun markFirstGuesses(model: AppModel, store: SharedPreferences) {
+        val owner = model.activeAccountID ?: return
+        val flag = "bcw.smartGuessBaseline.$owner"
+        if (model.isDemo || model.smartGuesses.isEmpty() || store.getBoolean(flag, false) || store.getString(key(owner, NewsKind.agenda), null) == null) return
+        store.edit().putBoolean(flag, true).apply()
+        markRecognizedSeen(model, store)
+    }
+
+    /**
+     * Dopo una correzione dell'utente (`AppModel.correct`): un evento diventato verifica a mano non è una
+     * novità. Vale solo se le novità dell'agenda sono già state viste una volta.
+     */
+    fun markAgendaSeen(model: AppModel, store: SharedPreferences) {
+        val owner = model.activeAccountID ?: return
+        val stored = store.getString(key(owner, NewsKind.agenda), null)?.let { parseJson(it) as? JsonArray }?.mapNotNull { (it as? JsonPrimitive)?.content } ?: return
+        val seen = stored.toHashSet()
+        val fresh = items(model, NewsKind.agenda).map { it.id }.filter { it !in seen }
+        if (fresh.isNotEmpty()) write(store, owner, NewsKind.agenda, (stored + fresh).takeLast(MAX_SEEN))
+    }
+
     private fun write(store: SharedPreferences, owner: String, kind: NewsKind, ids: List<String>) {
         store.edit().putString(key(owner, kind), JsonArray(ids.map { JsonPrimitive(it) }).toString()).apply()
     }
@@ -183,23 +239,30 @@ object Reminders {
     fun content(items: List<AgendaEvent>, hidingDetails: Boolean): Pair<String, String> {
         val tests = items.filter { it.kind == AgendaKind.test }
         val homework = items.filter { it.kind == AgendaKind.homework }
+        val notices = items.mapNotNull { it.notice }
         if (hidingDetails) {
             val parts = mutableListOf<String>()
             if (tests.isNotEmpty()) parts += if (tests.size == 1) "1 verifica" else "${tests.size} verifiche"
             if (homework.isNotEmpty()) parts += if (homework.size == 1) "1 compito" else "${homework.size} compiti"
-            return "Domani: ${parts.joinToString(" e ")}" to "Apri BCW per i dettagli"
+            if (notices.isNotEmpty()) parts += if (notices.size == 1) "1 promemoria della Bacheca" else "${notices.size} promemoria della Bacheca"
+            val list = if (parts.size < 3) parts.joinToString(" e ") else "${parts.dropLast(1).joinToString(", ")} e ${parts.last()}"
+            return "Domani: $list" to "Apri BCW per i dettagli"
         }
-        val title = if (tests.isNotEmpty()) {
+        val title = if (tests.isEmpty() && homework.isEmpty() && notices.isNotEmpty()) {
+            val date = notices[0].date
+            val what = date.fullTitle.replaceFirstChar(Char::lowercase)
+            if (notices.size > 1) "Domani: ${notices.size} promemoria della Bacheca" else if (date.action.isDeadline) "Entro domani: $what" else "Domani: $what"
+        } else if (tests.isNotEmpty()) {
             if (tests.size == 1) "Domani: verifica di ${tests[0].title.lowercase(Dates.italian)}" else "Domani: ${tests.size} verifiche"
         } else {
             if (homework.size == 1) "Compiti per domani" else "${homework.size} compiti per domani"
         }
-        return title to items.joinToString("\n") { "${it.title}: ${it.notes}" }
+        return title to items.joinToString("\n") { e -> e.notice?.let { if (items.size == 1) it.noticeTitle else "${it.date.fullTitle}: ${it.noticeTitle}" } ?: "${e.title}: ${e.notes}" }
     }
 
     fun plan(events: List<AgendaEvent>, hour: Int, completed: Set<Long>, now: LocalDateTime = LocalDateTime.now(), hidingDetails: Boolean = false): List<ReminderPlanItem> {
         val horizon = now.plusDays(14)
-        val relevant = events.filter { it.kind != AgendaKind.event && it.begin.isAfter(now) && it.begin.isBefore(horizon) && it.id !in completed }
+        val relevant = events.filter { (it.kind != AgendaKind.event || it.notice != null) && it.begin.isAfter(now) && it.begin.isBefore(horizon) && it.id !in completed }
             .sortedBy { it.begin }
         val plan = mutableListOf<ReminderPlanItem>()
         for ((day, items) in relevant.groupBy { it.day }.toSortedMap().entries.take(40)) {

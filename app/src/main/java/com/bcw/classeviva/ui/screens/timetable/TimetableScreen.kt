@@ -7,7 +7,6 @@ import com.bcw.classeviva.data.OpenedLink
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateDpAsState
@@ -112,7 +111,7 @@ import com.bcw.classeviva.ui.components.mix
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.screens.daySwipe
-import com.bcw.classeviva.ui.screens.daySwipeOffset
+import com.bcw.classeviva.ui.screens.SwipedDay
 import com.bcw.classeviva.ui.screens.rememberDaySwipeState
 import com.bcw.classeviva.ui.screens.rememberDaySelection
 import com.bcw.classeviva.ui.shell.HidesNavigationBar
@@ -371,18 +370,16 @@ fun TimetableScreen() {
                 // La dimensione passa subito a quella della nuova vista: la giornata a ore può scorrere alla prima lezione.
                 AnimatedContent(mode, transitionSpec = { Transitions.fadeThrough(reduced) using SizeTransform(clip = false) { _, _ -> snap() } }, label = "ttMode") { shown ->
                     if (shown == TimetableMode.list) {
-                        AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "ttDay") { d ->
-                            Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) {
-                                DayList(
-                                    store.dayContent(d, model.events(d), splitAtBreaks = true), now,
-                                    jump = if (d != defaultDay) DayJump(jumpTitle(defaultDay)) { select(defaultDay) } else null,
-                                    onOpen = { entry -> sheet = TimetableSheet.Detail(entry.id, d) },
-                                    onEdit = { sheet = TimetableSheet.Editor(it) },
-                                    onSeries = { sheet = TimetableSheet.Series(it) },
-                                    onNew = { sheet = TimetableSheet.Editor(weekday = Weekday.of(d)) },
-                                    onGenerate = { sheet = TimetableSheet.Generator },
-                                )
-                            }
+                        SwipedDay(day, selection.dir, swipe, "ttDay") { d ->
+                            DayList(
+                                store.dayContent(d, model.events(d), splitAtBreaks = true), now,
+                                jump = if (d != defaultDay) DayJump(jumpTitle(defaultDay)) { select(defaultDay) } else null,
+                                onOpen = { entry -> sheet = TimetableSheet.Detail(entry.id, d) },
+                                onEdit = { sheet = TimetableSheet.Editor(it) },
+                                onSeries = { sheet = TimetableSheet.Series(it) },
+                                onNew = { sheet = TimetableSheet.Editor(weekday = Weekday.of(d)) },
+                                onGenerate = { sheet = TimetableSheet.Generator },
+                            )
                         }
                     } else {
                         val timeline = @Composable { shownDays: List<LocalDate> ->
@@ -395,9 +392,7 @@ fun TimetableScreen() {
                             )
                         }
                         if (editing || weekColumns) timeline(days)
-                        else AnimatedContent(day, transitionSpec = { Transitions.dayChange(selection.dir, reduced) }, label = "ttGrid") { d ->
-                            Box(Modifier.daySwipeOffset(swipe, exiting = transition.targetState == EnterExitState.PostExit)) { timeline(listOf(d)) }
-                        }
+                        else SwipedDay(day, selection.dir, swipe, "ttGrid") { d -> timeline(listOf(d)) }
                     }
                 }
             }
@@ -569,6 +564,7 @@ private fun DraftHeader(store: TimetableStore) {
                 "${plural(lessons, "1 lezione ricavata", "# lezioni ricavate")} da ${plural(draft.analyzedDays, "1 giorno", "# giorni")} di registro$range",
                 style = Theme.type.style(12, lineHeight = 16.sp), color = c.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp),
             )
+            draft.modelNote?.let { Text(it, style = Theme.type.style(12, lineHeight = 16.sp), color = c.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp)) }
             if (store.draftNeedsFreeAlignment) {
                 Text("Orari esatti: applicando, l'orario passa all'allineamento libero.", style = Theme.type.style(12, 600, lineHeight = 16.sp), color = c, modifier = Modifier.padding(top = 2.dp))
             }
@@ -975,7 +971,10 @@ fun RegisterTestRow(store: TimetableStore, test: AgendaEvent, unmatched: Boolean
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon("test", tint = if (hidden) Theme.scheme.onSurfaceVariant else Theme.scheme.primary, modifier = Modifier.padding(top = 2.dp))
         Column(Modifier.weight(1f)) {
-            Text(test.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(test.title, style = Theme.type.style(15, 600), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f, fill = false))
+                com.bcw.classeviva.ui.components.SmartMark(test, Modifier.padding(start = 4.dp))
+            }
             Text(
                 test.notes.ifEmpty { "Verifica" }, style = Theme.type.style(14, lineHeight = 20.sp),
                 color = if (hidden) Theme.scheme.onSurfaceVariant else Theme.scheme.onSurface,
@@ -983,6 +982,7 @@ fun RegisterTestRow(store: TimetableStore, test: AgendaEvent, unmatched: Boolean
             )
             if (test.authorName.isNotEmpty()) RowCaption("Segnata da ${test.authorName} su Classeviva")
             reason?.let { RowCaption(it.description) }
+            com.bcw.classeviva.ui.components.SmartEventNote(test)
         }
         TextButton(onClick = { store.setTestHidden(!hidden, test, unmatched) }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
             Text(if (hidden) "Mostra" else "Nascondi")

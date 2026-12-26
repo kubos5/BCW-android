@@ -28,6 +28,7 @@ import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.BCWLink
 import com.bcw.classeviva.data.BCWServer
 import com.bcw.classeviva.data.CloudSync
+import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.SyncCategory
 import com.bcw.classeviva.data.SyncStatus
 import com.bcw.classeviva.data.accountColorID
@@ -240,7 +241,8 @@ fun CloudSection(showsSignOut: Boolean = true) {
                 item { ButtonRow("Elimina l'account BCW…", "trash", { dialog = CloudDialog.delete }, destructive = true) }
             }
             ListGroup(header = "Da sincronizzare", footer = "Vale solo per questo dispositivo: una voce spenta non cambia sugli altri. Riaccendendola arrivano i valori dell'account BCW; per l'orario vince il lato cambiato nel frattempo.") {
-                for (c in SyncCategory.entries) item(c) { SyncCategoryRow(c) }
+                // Le risposte del modello servono alle funzioni intelligenti, che fanno parte di BCW+.
+                for (c in SyncCategory.entries) if (c != SyncCategory.smart || PlusStore.isUnlocked) item(c) { SyncCategoryRow(c) }
             }
         }
     }

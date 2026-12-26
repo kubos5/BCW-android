@@ -4,7 +4,7 @@ import java.time.LocalDate
 import kotlin.math.max
 
 /**
- * Le assenze dell'anno in Tu › Calendario scolastico (4.1.2, richiesta dell'utente): quante finora,
+ * Le assenze dell'anno in Tu › Assenze e ritardi (4.1.2, richiesta dell'utente): quante finora,
  * la parte dei giorni di lezione passati in classe o assenti e quante se ne possono ancora fare.
  *
  * Si contano i giorni di assenza intera (ritardi e uscite no: Classeviva non dice quante ore

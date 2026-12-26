@@ -4,6 +4,9 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bcw.classeviva.data.smart.EventCorrection
+import com.bcw.classeviva.data.smart.SubjectNaming
+import com.bcw.classeviva.data.smart.engine.SmartReadings
 import com.bcw.classeviva.util.parseJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -12,6 +15,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import java.time.LocalDate
 
 enum class DashboardMode(val title: String, val icon: String) {
     list("Lista", "viewAgenda"),
@@ -40,6 +44,7 @@ const val DEFAULT_ACCENT = "#a23e2f"
 class Preferences(private val store: SharedPreferences) {
     companion object {
         private const val KEY = "bcw.preferences"
+        private const val MAX_CORRECTIONS = 300
         /** Aggiornamenti dei valori di serie già fatti su questo dispositivo (vedi `markDefaultsUpdate`). */
         private const val DEFAULTS_KEY = "bcw.preferences.defaultsUpdates"
         val defaults: Map<String, JsonElement> = mapOf(
@@ -99,6 +104,31 @@ class Preferences(private val store: SharedPreferences) {
             "absenceLimits" to JsonObject(emptyMap()),
             // Come su iOS 4.1: aspetto dell'immagine profilo in Tu con BCW+ (si sincronizza, come su iOS).
             "plusAvatarStyle" to JsonPrimitive("emblem"),
+            // Dalla 4.2 (Impostazioni › Funzioni intelligenti): leggere le verifiche segnate come eventi, le
+            // materie mancanti e gli spostamenti (`SmartAgenda`), e le correzioni fatte a mano (id dell'evento →
+            // tipo, giorno o "com'è sul registro"). Si sincronizzano; web e iOS per ora le conservano e basta.
+            "smartEvents" to JsonPrimitive(true),
+            "eventCorrections" to JsonObject(emptyMap()),
+            // Nomi scelti per le materie in Tu › Materie e docenti (nome del registro → nome). Si sincronizzano.
+            "subjectNames" to JsonObject(emptyMap()),
+            // Solo su questo dispositivo: la proposta dei nomi corti già vista, e come si ricava l'orario
+            // (con il modello che scrive, se c'è, e con i nomi corti).
+            "subjectProposalsHidden" to JsonPrimitive(false),
+            "timetableUsesModel" to JsonPrimitive(true),
+            "timetableShortNames" to JsonPrimitive(true),
+            // Riassunto della giornata, "Cosa studiare" con il piano di studio, e previsione della media.
+            "smartSummary" to JsonPrimitive(true),
+            "smartStudy" to JsonPrimitive(true),
+            "smartForecast" to JsonPrimitive(true),
+            "smartSearch" to JsonPrimitive(true),
+            // Le scadenze nelle circolari (i promemoria scelti restano su questo telefono: `NoticeDates`).
+            "smartNotices" to JsonPrimitive(true),
+            // Piano di studio: i giorni della settimana senza studio (1 = lunedì) e le sessioni segnate come
+            // fatte (id della verifica → giorni).
+            "studyDaysOff" to JsonArray(emptyList()),
+            "studyLog" to JsonObject(emptyMap()),
+            // Ciò che ha capito il modello di un dispositivo, per quelli che non ne hanno uno (`SmartReadings`).
+            SmartReadings.KEY to JsonObject(emptyMap()),
         )
         val appearanceKeys = listOf("accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText")
         /** Chiavi solo di Android che non servono più (Impostazioni › Smartwatch, tolta con l'app Wear OS). */
@@ -293,4 +323,111 @@ class Preferences(private val store: SharedPreferences) {
     }
 
     fun clearCompleted() = setLongs("completedHomework", emptyList())
+
+    // MARK: Funzioni intelligenti
+
+    /** Le funzioni intelligenti, con le regole o con un modello, fanno parte di BCW+: senza sono spente, e la scelta resta salvata. */
+    private fun smart(key: String) = PlusStore.isUnlocked && bool(key)
+
+    val smartEvents: Boolean get() = smart("smartEvents")
+    val smartSummary: Boolean get() = smart("smartSummary")
+    val smartStudy: Boolean get() = smart("smartStudy")
+    val smartForecast: Boolean get() = smart("smartForecast")
+    /** La ricerca capisce le frasi e corregge gli errori di battitura (4.2). */
+    val smartSearch: Boolean get() = smart("smartSearch")
+    /** Le scadenze e gli appuntamenti nelle circolari aperte (4.2). */
+    val smartNotices: Boolean get() = smart("smartNotices")
+
+    private var namesCache: Pair<JsonElement?, SubjectNaming>? = null
+
+    /** I nomi scelti dall'utente per le materie (nome del registro, normalizzato → nome). */
+    val subjectNames: SubjectNaming
+        get() {
+            val raw = values["subjectNames"]
+            namesCache?.takeIf { it.first === raw }?.let { return it.second }
+            val names = (raw as? JsonObject)?.mapNotNull { (key, value) -> (value as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.let { key to it.content } }
+            return SubjectNaming(names?.toMap() ?: emptyMap()).also { namesCache = raw to it }
+        }
+
+    /** La proposta dei nomi corti delle materie è già stata accettata o chiusa, o manca BCW+ (a mano si rinominano comunque). */
+    val subjectProposalsHidden: Boolean get() = !PlusStore.isUnlocked || bool("subjectProposalsHidden")
+    val timetableUsesModel: Boolean get() = bool("timetableUsesModel")
+    val timetableShortNames: Boolean get() = bool("timetableShortNames")
+    fun setSubjectNames(names: Map<String, String>) = set("subjectNames", JsonObject(names.mapValues { JsonPrimitive(it.value) }))
+
+    /** I giorni della settimana (1 = lunedì) in cui il piano di studio non mette niente, se può. */
+    val studyDaysOff: Set<Int>
+        get() = (values["studyDaysOff"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.toIntOrNull() }?.filter { it in 1..7 }?.toSet() ?: emptySet()
+
+    fun toggleStudyDayOff(weekday: Int) {
+        val days = studyDaysOff.let { if (weekday in it) it - weekday else it + weekday }
+        // Senza nemmeno un giorno per studiare non ci sarebbe un piano.
+        if (days.size < 7) set("studyDaysOff", JsonArray(days.sorted().map { JsonPrimitive(it) }))
+    }
+
+    /** Le sessioni di studio fatte: id della verifica → giorni. */
+    val studyLog: Map<Long, Set<LocalDate>>
+        get() = (values["studyLog"] as? JsonObject)?.entries?.mapNotNull { (key, value) ->
+            val id = key.toLongOrNull() ?: return@mapNotNull null
+            val days = (value as? JsonArray)?.mapNotNull { d -> runCatching { LocalDate.parse((d as JsonPrimitive).content) }.getOrNull() }.orEmpty()
+            Pair(id, days.toSet())
+        }?.toMap() ?: emptyMap()
+
+    fun toggleStudySession(test: Long, day: LocalDate) {
+        val log = LinkedHashMap((values["studyLog"] as? JsonObject) ?: emptyMap())
+        val days = studyLog[test].orEmpty().let { if (day in it) it - day else it + day }
+        log.remove(test.toString())
+        if (days.isNotEmpty()) log[test.toString()] = JsonArray(days.sorted().map { JsonPrimitive(it.toString()) })
+        while (log.size > MAX_CORRECTIONS) log.remove(log.keys.first())
+        set("studyLog", JsonObject(log))
+    }
+
+    private var readingsCache: Pair<JsonElement?, SmartReadings>? = null
+
+    /** Le risposte dei modelli arrivate con l'account BCW, e quelle date qui. Si usano solo passando da `SmartAssistant`. */
+    val smartReadings: SmartReadings
+        get() {
+            val raw = values[SmartReadings.KEY]
+            readingsCache?.takeIf { it.first === raw }?.let { return it.second }
+            return SmartReadings((raw as? JsonObject) ?: JsonObject(emptyMap())).also { readingsCache = raw to it }
+        }
+
+    private var correctionsCache: Pair<JsonElement?, Map<Long, EventCorrection>>? = null
+
+    /** Le correzioni dell'utente agli eventi dell'agenda, per id. */
+    val eventCorrections: Map<Long, EventCorrection>
+        get() {
+            val raw = values["eventCorrections"]
+            correctionsCache?.takeIf { it.first === raw }?.let { return it.second }
+            val parsed = (raw as? JsonObject)?.entries?.mapNotNull { (key, value) ->
+                val id = key.toLongOrNull() ?: return@mapNotNull null
+                val o = value as? JsonObject ?: return@mapNotNull null
+                fun text(name: String) = (o[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val correction = EventCorrection(
+                    kind = AgendaKind.entries.firstOrNull { it.name == text("kind") },
+                    day = text("day")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() },
+                    asIs = (o["asIs"] as? JsonPrimitive)?.booleanOrNull == true,
+                    subjectId = (o["subject"] as? JsonPrimitive)?.longOrNull,
+                )
+                if (correction.isEmpty) null else id to correction
+            }?.toMap() ?: emptyMap()
+            correctionsCache = raw to parsed
+            return parsed
+        }
+
+    fun clearEventCorrections() = set("eventCorrections", JsonObject(emptyMap()))
+
+    fun setEventCorrection(id: Long, correction: EventCorrection?) {
+        val current = LinkedHashMap((values["eventCorrections"] as? JsonObject) ?: emptyMap())
+        current.remove(id.toString())
+        if (correction != null && !correction.isEmpty) current[id.toString()] = JsonObject(buildMap {
+            correction.kind?.let { put("kind", JsonPrimitive(it.name)) }
+            correction.day?.let { put("day", JsonPrimitive(it.toString())) }
+            if (correction.asIs) put("asIs", JsonPrimitive(true))
+            correction.subjectId?.let { put("subject", JsonPrimitive(it)) }
+        })
+        // Le più vecchie riguardano eventi passati da mesi.
+        while (current.size > MAX_CORRECTIONS) current.remove(current.keys.first())
+        set("eventCorrections", JsonObject(current))
+    }
 }

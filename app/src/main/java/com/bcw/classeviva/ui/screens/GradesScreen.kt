@@ -1,7 +1,5 @@
 package com.bcw.classeviva.ui.screens
 
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +57,13 @@ import com.bcw.classeviva.ui.components.FittingText
 import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.DetailRow
 import com.bcw.classeviva.ui.components.EmptyState
+import com.bcw.classeviva.data.smart.overallForecast
+import com.bcw.classeviva.data.smart.subjectForecast
+import com.bcw.classeviva.data.smart.Forecast
+import com.bcw.classeviva.ui.components.ForecastLink
+import com.bcw.classeviva.ui.components.chartForecast
+import com.bcw.classeviva.ui.components.forecastGrades
+import com.bcw.classeviva.ui.components.forecastRange
 import com.bcw.classeviva.ui.components.GradeBadge
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.MenuItem
@@ -81,6 +87,7 @@ import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalNavigator
 import com.bcw.classeviva.ui.shell.PageScaffold
+import com.bcw.classeviva.ui.shell.AxisContent
 import com.bcw.classeviva.ui.shell.RevealBanner
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.shell.block
@@ -136,7 +143,9 @@ fun GradesScreen() {
             return@PageScaffold
         }
         block("hero") { AverageHero(book, period, onPeriod = { period = it }) }
-        block("trend") { TrendCard(book, period, subject) }
+        // Con il filtro su una materia la previsione è la sua, come l'andamento.
+        val forecast = subject.let { if (it == null) model.overallForecast(period) else model.subjectForecast(it, period) }
+        block("trend") { TrendCard(book, period, subject, forecast) { nav.push(Page.Forecast(subject, period)) } }
         block("simulator") { GradeSimulator(book, period, subjectId = null, suggestedSubject = subject, collapsible = true) }
         block("tabs") {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -154,7 +163,7 @@ fun GradesScreen() {
                     }
                     if (subject != null) BCWFilterChip("Rimuovi filtro", false, { subject = null }, icon = "x")
                 }
-                AnimatedContent(section, transitionSpec = { Transitions.sharedAxisX(tabDir, reduced) }, label = "gradesTab") { s ->
+                AxisContent(section, "gradesTab", transform = { Transitions.sharedAxisX(tabDir, reduced) }) { s ->
                     if (s == "recent") RecentList(book, period, subject, expanded) { expanded = it }
                     else SubjectList(book, period, subject) { nav.push(Page.Subject(it)) }
                 }
@@ -240,36 +249,43 @@ private fun AverageHero(book: GradeBook, period: Int?, onPeriod: (Int?) -> Unit)
 
 /**
  * Andamento della media. Toccando o trascinando sul grafico si legge la media di quel giorno (in
- * grande sopra il grafico), come su iOS; lasciando torna l'ultimo voto.
+ * grande sopra il grafico), come su iOS; lasciando torna l'ultimo voto. Dopo l'ultimo voto il grafico
+ * continua con la previsione (4.2): toccandola la legge, e sotto si apre la pagina con i dettagli.
  */
 @Composable
-private fun TrendCard(book: GradeBook, period: Int?, subjectId: Long?) {
+private fun TrendCard(book: GradeBook, period: Int?, subjectId: Long?, forecast: Forecast?, onForecast: () -> Unit) {
     val points = book.runningAverage(subjectId, period)
     if (points.size < 2) return
     // Altri voti (periodo, materia): la scelta vecchia non vale più.
     val selection = remember(points) { TrendSelection() }
     Card {
-        TrendHeader(points, points.last().value - points.first().value, selection)
+        TrendHeader(points, points.last().value - points.first().value, selection, forecast)
         Spacer(Modifier.height(12.dp))
-        TrendChart(points, selection = selection)
+        TrendChart(points, selection = selection, forecast = chartForecast(forecast))
+        if (forecast != null) {
+            Spacer(Modifier.height(14.dp))
+            ForecastLink(forecast, onForecast)
+        }
     }
 }
 
 /** Media del punto scelto (o dell'ultimo voto) e variazione nel periodo: solo questa parte cambia trascinando. */
 @Composable
-private fun TrendHeader(points: List<TrendPoint>, delta: Double, selection: TrendSelection) {
+private fun TrendHeader(points: List<TrendPoint>, delta: Double, selection: TrendSelection, forecast: Forecast?) {
+    // L'indice dopo l'ultimo voto è la previsione.
+    val future = forecast?.takeIf { selection.index == points.size }
     val index = selection.index?.takeIf { it < points.size }
     val shown = points[index ?: points.lastIndex]
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text("Andamento della media", style = Theme.type.style(14, 600), color = Theme.scheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(GradeFormat.average(shown.value), style = Theme.type.numeral(34), color = Theme.scheme.onSurface)
+                Text(if (future != null) forecastRange(future) else GradeFormat.average(shown.value), style = Theme.type.numeral(34), color = Theme.scheme.onSurface, maxLines = 1)
                 // Sempre su una riga (4.1.2): se il giorno per intero non entra se ne usa una forma più
                 // corta, così trascinando il grafico non scende.
                 val day = shown.date
                 FittingText(
-                    if (index == null) listOf("ultimo voto") else listOf(Fmt.longDay(day), "${Fmt.weekdayShort(day)} ${Fmt.dayMonth(day)}", "${Fmt.weekdayShort(day)} ${Fmt.shortDay(day)}", Fmt.shortDay(day)),
+                    if (future != null) listOf(forecastGrades(future), "previsione", "") else if (index == null) listOf("ultimo voto") else listOf(Fmt.longDay(day), "${Fmt.weekdayShort(day)} ${Fmt.dayMonth(day)}", "${Fmt.weekdayShort(day)} ${Fmt.shortDay(day)}", Fmt.shortDay(day)),
                     Theme.type.style(13), Theme.scheme.onSurfaceVariant, Modifier.weight(1f).padding(bottom = 6.dp),
                 )
             }
@@ -329,6 +345,7 @@ fun GradeCard(grade: Grade, book: GradeBook, expanded: Boolean, onToggle: () -> 
 @Composable
 fun SubjectDetailScreen(subjectId: Long) {
     val model = LocalModel.current
+    val nav = LocalNavigator.current
     val book = model.gradeBook
     var period by rememberSaveable { mutableStateOf<Int?>(null) }
     var expanded by remember { mutableStateOf(setOf<Long>()) }
@@ -338,7 +355,13 @@ fun SubjectDetailScreen(subjectId: Long) {
     if (teachers.isEmpty()) teachers = list.mapNotNull { it.teacherName }.distinct().sortedWith { a, b -> byName(a, b) }
     val values = list.filter { it.countsTowardAverage }.mapNotNull { it.value }
 
-    PageScaffold(title = name, onRefresh = { model.loadGrades() }, gap = 20.dp) {
+    val subject = model.subjects.firstOrNull { it.id == subjectId }
+    var renames by remember { mutableStateOf(false) }
+    if (renames && subject != null) SubjectNamesSheet(listOf(subject)) { renames = false }
+    PageScaffold(
+        title = name, onRefresh = { model.loadGrades() }, gap = 20.dp,
+        actions = { if (subject != null) IconButton(onClick = { renames = true }) { Icon("edit", contentDescription = "Rinomina la materia") } },
+    ) {
         block("hero") {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AverageRing(GradeBook.average(list, book.weighted), 156.dp, 12.dp)
@@ -362,7 +385,15 @@ fun SubjectDetailScreen(subjectId: Long) {
                 Spacer(Modifier.height(12.dp))
                 val color = subjectColor(subjectId)
                 val dots = sorted.map { ChartDot(it.date, it.value ?: 0.0, gradeColor(it)) }
-                TrendChart(book.runningAverage(subjectId, period), height = 170.dp, domain = 2.0..10.0, ticks = listOf(2, 4, 6, 8, 10), color = color, dots = dots, area = false, lastDot = false)
+                val forecast = model.subjectForecast(subjectId, period)
+                TrendChart(
+                    book.runningAverage(subjectId, period), height = 170.dp, domain = 2.0..10.0, ticks = listOf(2, 4, 6, 8, 10), color = color, dots = dots, area = false, lastDot = false,
+                    forecast = chartForecast(forecast),
+                )
+                if (forecast != null) {
+                    Spacer(Modifier.height(14.dp))
+                    ForecastLink(forecast) { nav.push(Page.Forecast(subjectId, period)) }
+                }
             }
         }
         block("tools") {

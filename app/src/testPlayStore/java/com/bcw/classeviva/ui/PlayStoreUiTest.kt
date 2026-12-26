@@ -18,6 +18,7 @@ import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.SimulatedBilling
 import com.bcw.classeviva.data.SimulatedBilling.Outcome
 import com.bcw.classeviva.data.UpdateCenter
+import com.bcw.classeviva.data.smart.engine.EngineKind
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.bcwColors
@@ -50,9 +51,6 @@ class PlayStoreUiTest : AppUiHarness() {
     }
 
     private val unlock get() = "Sblocca per ${PlusStore.price}"
-
-    private fun shows(value: String, substring: Boolean = false) =
-        rule.onAllNodesWithText(value, substring = substring).fetchSemanticsNodes().isNotEmpty()
 
     private fun tab(name: String): SemanticsNodeInteraction = rule.onAllNodes(hasText(name) and hasClickAction()).onLast()
 
@@ -109,7 +107,9 @@ class PlayStoreUiTest : AppUiHarness() {
         check(!LiveUpdates.isAvailable(model)) { "La lezione in corso parte senza BCW+" }
         check(widgetData().locked) { "I widget non sono bloccati" }
         openTab("Voti")
-        check(shows("Matematica", substring = true)) { "I voti non si vedono senza BCW+" }
+        waitForText("Media generale")
+        // I voti stanno sotto media, andamento e previsione.
+        scrollTo(hasText("Matematica", substring = true), "i voti senza BCW+")
         openSettings()
         waitForText("Acquista BCW+")
         shot("play-banner-buy")
@@ -253,6 +253,92 @@ class PlayStoreUiTest : AppUiHarness() {
         settle()
         waitForText("Card dell'evento in corso")
         shot("play-settings-timetable-unlocked")
+    }
+
+    /** Quante funzioni intelligenti sono accese adesso (scelta dell'utente e BCW+). */
+    private fun smartOn() = with(model.preferences) { listOf(smartEvents, smartSummary, smartSearch, smartNotices, smartStudy, smartForecast) }
+
+    /**
+     * Le funzioni intelligenti sono tutte di BCW+, con le regole e con i modelli (4.2): senza si vedono spente nelle
+     * Impostazioni e l'app mostra il registro così com'è; l'acquisto le accende e un rimborso le spegne senza
+     * dimenticare le scelte.
+     */
+    @Test
+    fun smartFeatures() {
+        startDemo()
+        check(smartOn().none { it }) { "Una funzione intelligente è accesa senza BCW+" }
+        check(model.agenda.none { it.smart != null }) { "Senza BCW+ gli eventi vengono riconosciuti" }
+        shot("play-smart-dashboard-locked")
+        openTab("Tu")
+        check(!shows("Piano di studio")) { "Il piano di studio si vede senza BCW+" }
+        openTab("Voti")
+        waitForText("Media generale")
+        check(!shows("Previsione", substring = true)) { "La previsione si vede senza BCW+" }
+
+        openSettings()
+        scrollTo("Funzioni intelligenti")
+        click("Funzioni intelligenti")
+        waitForText("Si sbloccano con")
+        shot("play-smart-settings-locked")
+        check(!shows("Legge il registro")) { "Il motore si sceglie senza BCW+" }
+        // Le funzioni si vedono, ma toccandone una si apre BCW+ e la scelta non cambia.
+        click("Verifiche e compiti")
+        waitForText(unlock)
+        check(model.preferences.bool("smartEvents")) { "Una funzione bloccata si spegne" }
+        rule.runOnUiThread { PlusStore.isPaywallPresented = false }
+        settle()
+        click("Scopri BCW+")
+        waitForText(unlock)
+        rule.runOnUiThread { billing.arrive() }
+        waitForText("Grazie!")
+        rule.runOnUiThread { PlusStore.isPaywallPresented = false }
+        settle()
+
+        // Con BCW+ sono accese come scelto e il motore si può cambiare.
+        waitForText("Legge il registro")
+        check(!shows("Si sbloccano con"))
+        check(smartOn().all { it }) { "Con BCW+ le funzioni intelligenti restano spente" }
+        waitFor("eventi riconosciuti") { model.agenda.any { it.smart != null } }
+        rule.runOnUiThread { model.smart.choose(EngineKind.device) }
+        settle()
+        check(model.smart.effective == EngineKind.device)
+        shot("play-smart-settings-unlocked")
+        rule.runOnUiThread { useStore(Outcome.refunded) }
+        refresh()
+        check(smartOn().none { it }) { "Dopo un rimborso le funzioni intelligenti restano accese" }
+        check(model.smart.effective == EngineKind.rules) { "Dopo un rimborso il modello resta acceso" }
+        check(model.smart.chosen == EngineKind.device)
+        waitFor("agenda com'è sul registro") { model.agenda.none { it.smart != null } }
+    }
+
+    /** L'introduzione senza BCW+: le funzioni si vedono con l'invito, il passaggio del modello compare con l'acquisto. */
+    @Test
+    fun onboardingSmart() {
+        settle(3000)
+        click("Inizia")
+        text("Verde").performClick()
+        settle(1800)
+        repeat(5) { click("Continua") }
+        waitForText("BCW ti dà una mano")
+        shot("play-onboarding-smart-locked")
+        // Senza BCW+ si va avanti direttamente all'accesso.
+        click("Continua senza")
+        check(!shows("Aggiungi un modello")) { "Il modello si propone senza BCW+" }
+        check(shows("Prova la demo"))
+        clickDescription("Indietro")
+        waitForText("BCW ti dà una mano")
+        click("Scopri BCW+")
+        waitForText(unlock)
+        rule.runOnUiThread { billing.arrive() }
+        waitForText("Grazie!")
+        rule.runOnUiThread { PlusStore.isPaywallPresented = false }
+        settle()
+        shot("play-onboarding-smart-unlocked")
+        click("Continua")
+        waitForText("Aggiungi un modello")
+        shot("play-onboarding-model")
+        click("Continua")
+        check(shows("Prova la demo"))
     }
 
     /** I widget bloccati come li mostra il launcher: un lucchetto e il prezzo, il tocco apre BCW+. */

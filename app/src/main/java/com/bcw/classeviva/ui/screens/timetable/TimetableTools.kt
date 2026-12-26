@@ -18,13 +18,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -33,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,13 +43,13 @@ import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.timetable.Alignment as TTAlignment
 import com.bcw.classeviva.data.timetable.BreakRule
+import com.bcw.classeviva.data.timetable.EffectiveSubjects
 import com.bcw.classeviva.data.timetable.EntryColor
 import com.bcw.classeviva.data.timetable.EntryTint
 import com.bcw.classeviva.data.timetable.GenerationSettings
 import com.bcw.classeviva.data.timetable.PASTEL_ID
 import com.bcw.classeviva.data.timetable.Palette
 import com.bcw.classeviva.data.timetable.TimetableDraft
-import com.bcw.classeviva.data.timetable.TimetableStore
 import com.bcw.classeviva.data.timetable.Weekday
 import com.bcw.classeviva.data.timetable.builtInPalettes
 import com.bcw.classeviva.data.timetable.entryOrder
@@ -75,10 +71,10 @@ import com.bcw.classeviva.ui.components.Stepper
 import com.bcw.classeviva.ui.components.ToggleRow
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalModel
-import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.util.newUUID
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 // MARK: - Colora una giornata
@@ -367,36 +363,6 @@ private fun MinutesField(value: Int, large: Boolean, onChange: (Int) -> Unit) {
 
 // MARK: - Generatore
 
-/** Nota sotto le ore di lezione: con ore fuori dalle mezz'ore applicando la bozza l'orario passa all'allineamento libero. */
-fun generationHoursFooter(store: TimetableStore, g: GenerationSettings): String {
-    val alignedSettings = g.firstHourStart % 30 == 0 && (g.hourLength == 30 || g.hourLength == 60)
-    return if (store.alignment == TTAlignment.automatic && !alignedSettings)
-        "Con questi orari BCW tiene gli orari esatti: applicando la bozza l'orario passerà da solo dall'allineamento automatico a quello libero, che si cambia in Modifica orario."
-    else "Classeviva registra solo in quale ora della giornata si svolge una lezione: l'orario si ricava da qui."
-}
-
-/** Le impostazioni della generazione (ore di lezione e intervalli), nel foglio e nell'introduzione. */
-@Composable
-fun GenerationFields(g: GenerationSettings, onChange: (GenerationSettings) -> Unit) {
-    val store = LocalModel.current.timetable
-    ListGroup(header = "Ore di lezione", footer = generationHoursFooter(store, g)) {
-        item { ListRow("Inizio della prima ora", trailing = { TimeField(g.firstHourStart, { onChange(g.copy(firstHourStart = it)) }, title = "Inizio della prima ora") }) }
-        item {
-            ListRow("Durata di un'ora", trailing = {
-                Stepper("${g.hourLength} min", { onChange(g.copy(hourLength = maxOf(30, g.hourLength - 5))) }, { onChange(g.copy(hourLength = minOf(120, g.hourLength + 5))) },
-                    canMinus = g.hourLength > 30, canPlus = g.hourLength < 120)
-            })
-        }
-        item {
-            ListRow("Lezioni da esaminare", trailing = {
-                SelectButton(listOf(2 to "Ultime 2 settimane", 4 to "Ultime 4 settimane", 6 to "Ultime 6 settimane", 10 to "Ultime 10 settimane", 0 to "Tutto l'anno"),
-                    g.weeks, { onChange(g.copy(weeks = it)) })
-            })
-        }
-    }
-    TimetableBreaksGroup(g.breaks, suggestedStart = g.firstHourStart + g.hourLength * 3 - 10) { onChange(g.copy(breaks = it)) }
-}
-
 /**
  * Gli intervalli fissi da aggiungere ogni giorno di scuola: nella generazione dalle lezioni e
  * nell'importazione da Class Timetable (come `TimetableBreaksGroup` di iOS 4.1). `suggestedStart` è
@@ -442,59 +408,28 @@ fun TimetableBreaksGroup(breaks: List<BreakRule>, suggestedStart: Int, onChange:
 /**
  * Scarica le lezioni registrate e ne ricava una bozza dell'orario, sempre con gli orari esatti
  * delle ore indicate (se non stanno nell'allineamento automatico, applicandola l'orario passa a
- * quello libero). Usata dal foglio e dall'introduzione.
+ * quello libero). Supplenze e attività di tutti diventano la materia del docente di quell'ora (`EffectiveSubjects`). Con un modello che scrive le ore le decide lui (`TimetableEvidence`); i nomi lunghi delle materie si
+ * accorciano (`SubjectNames`). Usata dal foglio e dall'introduzione.
  */
 suspend fun makeTimetableDraft(model: AppModel, settings: GenerationSettings): TimetableDraft {
     val (from, to) = generationRange(settings)
-    val lessons = try {
+    val registered = try {
         model.fetchLessons(from, to)
     } catch (e: Exception) {
         throw IllegalStateException("Non riesco a scaricare le lezioni: ${e.message}")
     }
-    val result = generateEntries(lessons, settings)
+    val preferences = model.preferences
+    val names = if (preferences.timetableShortNames) model.shortSubjectNames(registered) else emptyMap()
+    val taught = withContext(Dispatchers.Default) { EffectiveSubjects.resolve(registered, model.subjects) }
+    val lessons = if (names.isEmpty()) taught else taught.map { l -> names[l.subjectId]?.let { l.copy(subjectName = it) } ?: l }
+    val usesModel = preferences.timetableUsesModel && model.smart.canWrite && lessons.isNotEmpty()
+    val choices = if (usesModel) model.smart.timetable(lessons) else emptyMap()
+    val result = generateEntries(lessons, settings, choices = choices)
     if (result.entries.isEmpty()) {
         throw IllegalStateException(
             if (lessons.isNotEmpty()) "Le lezioni registrate sono troppo poche o troppo irregolari per ricavare un orario. Prova a esaminare un periodo più lungo."
             else "Non ci sono lezioni registrate nel periodo scelto. Riprova più avanti o esamina un periodo più lungo.",
         )
     }
-    return TimetableDraft(result.entries, settings, result.analyzedDays, from, to)
-}
-
-@Composable
-fun GeneratorSheet(onDismiss: () -> Unit) {
-    val model = LocalModel.current
-    val ui = LocalUi.current
-    val store = model.timetable
-    val scope = rememberCoroutineScope()
-    val handle = rememberSheetHandle()
-    var settings by remember { mutableStateOf(store.draft?.settings ?: store.timetable.generation) }
-    var generating by remember { mutableStateOf(false) }
-    BCWSheet("Genera l'orario", onDismiss, handle, leading = { SheetCloseButton { handle.close() } }) {
-        GenerationFields(settings) { settings = it }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    scope.launch {
-                        generating = true
-                        val draft = try {
-                            makeTimetableDraft(model, settings)
-                        } catch (e: Exception) {
-                            generating = false
-                            ui.ask("Impossibile creare l'orario", e.message, "OK") {}
-                            return@launch
-                        }
-                        generating = false
-                        store.showDraft(draft)
-                        handle.close()
-                    }
-                },
-                enabled = !generating, modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) {
-                if (generating) LoadingIndicator(Modifier.size(24.dp), color = LocalContentColor.current) else Icon("wand", size = 20.dp)
-                Text("Crea l'anteprima", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
-            }
-            ListFooter("BCW guarda in quale ora si è svolta ogni materia, settimana per settimana, e tiene quelle che si ripetono, ignorando supplenze isolate. Vedrai l'anteprima prima di applicarla.")
-        }
-    }
+    return TimetableDraft(result.entries, settings, result.analyzedDays, from, to, byModel = if (usesModel) choices.isNotEmpty() else null)
 }

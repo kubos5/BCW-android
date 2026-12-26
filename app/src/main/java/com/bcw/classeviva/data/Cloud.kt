@@ -4,6 +4,8 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bcw.classeviva.data.smart.SubjectNames
+import com.bcw.classeviva.data.smart.engine.SmartReadings
 import com.bcw.classeviva.util.parseJson
 import com.bcw.classeviva.util.str
 import kotlinx.coroutines.CoroutineScope
@@ -224,6 +226,7 @@ enum class SyncCategory(val title: String, val subtitle: String, val icon: Strin
     settings("Impostazioni", "Voti, Dashboard e Orario", "tune"),
     appearance("Aspetto", "Colori, tema chiaro o scuro, angoli, animazioni e testo", "palette"),
     homework("Compiti fatti", "Compiti segnati come fatti", "checkCircle"),
+    smart("Risposte del modello", "Quello che ha capito degli avvisi, senza i loro testi", "sparkles"),
     timetable("Orario", "Eventi, colori, note e file di ogni account abbinato", "timetable");
 
     companion object {
@@ -233,6 +236,7 @@ enum class SyncCategory(val title: String, val subtitle: String, val icon: Strin
         fun of(key: String): SyncCategory = when {
             key in appearanceKeys -> appearance
             key == "completedHomework" -> homework
+            key == SmartReadings.KEY -> smart
             else -> settings
         }
     }
@@ -245,7 +249,8 @@ enum class SyncCategory(val title: String, val subtitle: String, val icon: Strin
 val SYNCED_PREFERENCES = listOf(
     "averageMode", "weightedAverage", "targetAverage", "dashboardMode", "dashboardModeDesktop", "hideCompletedHomework", "showUpcomingDays",
     "completedHomework", "collapsedSections", "timetableMode", "timetableShowsTests", "timetableShowsNowCard",
-    "titleAbbreviation", "showsTimetableTab", "plusAvatarStyle", "absenceLimits",
+    "titleAbbreviation", "showsTimetableTab", "plusAvatarStyle", "absenceLimits", "smartEvents", "eventCorrections", "subjectNames",
+    "smartSummary", "smartStudy", "smartForecast", "smartSearch", "smartNotices", "studyDaysOff", "studyLog", SmartReadings.KEY,
     "appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText",
 )
 
@@ -271,6 +276,17 @@ private val validators: Map<String, (JsonElement) -> Boolean> = mapOf(
     "absenceLimits" to { v ->
         v is JsonObject && v.values.all { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.longOrNull?.let { n -> n in 0..366 } == true }
     },
+    "smartEvents" to isBool,
+    "smartSummary" to isBool,
+    "smartStudy" to isBool,
+    "smartForecast" to isBool,
+    "smartSearch" to isBool,
+    "smartNotices" to isBool,
+    "studyDaysOff" to { v -> v is JsonArray && v.size <= 7 && v.all { (it as? JsonPrimitive)?.longOrNull in 1L..7L } },
+    "studyLog" to { v -> v is JsonObject && v.size <= 1000 && v.values.all { it is JsonArray } },
+    SmartReadings.KEY to SmartReadings::isValid,
+    "eventCorrections" to { v -> v is JsonObject && v.size <= 1000 && v.values.all { it is JsonObject } },
+    "subjectNames" to { v -> v is JsonObject && v.size <= 200 && v.values.all { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.length in 1..SubjectNames.MAX_LENGTH } },
     "titleAbbreviation" to oneOf("automatic", "always", "never"),
     "appearance" to oneOf("system", "light", "dark"),
     "accentColor" to { v -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.matches(Regex("^#[0-9a-fA-F]{6}$")) == true },
@@ -481,6 +497,7 @@ class CloudSync(private val model: AppModel, private val prefs: SharedPreference
     }
 
     private fun applySettings(values: Map<String, JsonElement>) {
+        val readings = model.preferences[SmartReadings.KEY]
         applying = true
         try {
             model.preferences.applyRemote(validSettings(pick(values, syncedKeys)))
@@ -488,11 +505,13 @@ class CloudSync(private val model: AppModel, private val prefs: SharedPreference
             applying = false
         }
         model.settingsApplied()
+        if (model.preferences[SmartReadings.KEY] != readings) model.smart.refresh()
     }
 
     /** Una voce di "Da sincronizzare" è stata accesa o spenta. */
     fun categoryChanged(category: SyncCategory, enabled: Boolean) {
         if (!this.enabled) return
+        if (category == SyncCategory.smart) model.smart.refresh()
         if (category == SyncCategory.timetable) {
             if (!enabled) return
             for (account in model.accounts) pullTimetable(account.id)
@@ -543,7 +562,7 @@ class CloudSync(private val model: AppModel, private val prefs: SharedPreference
                 finishSettings(remoteVersion, remoteData!!)
                 return
             } else {
-                merged = remoteData!! + pick(local, changed)
+                merged = remoteData!! + pick(local, changed).mapValues { (k, v) -> if (k == SmartReadings.KEY) SmartReadings.merge(before[k], v, remoteData!![k]) else v }
                 if (pick(merged, keys) != local) applySettings(merged)
                 if (changed.isEmpty()) {
                     finishSettings(remoteVersion, remoteData!!)

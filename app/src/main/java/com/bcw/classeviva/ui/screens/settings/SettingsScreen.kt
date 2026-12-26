@@ -103,6 +103,8 @@ const val VERSION = BuildConfig.VERSION_NAME
 enum class SettingsPane(val title: String, val icon: String) {
     general("Generale", "gear"),
     appearance("Aspetto", "palette"),
+    /** Dalla 4.2: ciò che BCW ricava dai testi del registro, con regole o con un modello. */
+    smart("Funzioni intelligenti", "sparkles"),
     grades("Voti", "graduationCap"),
     dashboard("Dashboard", "dashboard"),
     timetable("Orario", "timetable"),
@@ -120,6 +122,7 @@ private fun paneTint(p: SettingsPane) = when (p) {
     SettingsPane.dashboard -> Theme.scheme.primary
     SettingsPane.timetable -> Theme.colors.subject(3).color
     SettingsPane.notifications -> Theme.colors.fair.color
+    SettingsPane.smart -> Theme.scheme.tertiary
     SettingsPane.accounts -> Theme.colors.subject(5).color
     SettingsPane.debug -> Theme.scheme.error
 }
@@ -138,7 +141,7 @@ fun SettingsScreen() {
             Box(Modifier.fillMaxWidth().animateItem(fadeInSpec = fadeIn, placementSpec = placement, fadeOutSpec = fadeOut)) { PlusBanner() }
         }
         val groups = listOfNotNull(
-            listOf(SettingsPane.general, SettingsPane.appearance),
+            listOf(SettingsPane.general, SettingsPane.appearance, SettingsPane.smart),
             listOf(SettingsPane.grades, SettingsPane.dashboard, SettingsPane.timetable, SettingsPane.notifications),
             listOf(SettingsPane.accounts),
             // Il menu di debug in fondo, solo se l'utente lo mostra (richiesta dell'utente, iOS 4.1).
@@ -165,6 +168,7 @@ fun SettingsPaneScreen(name: String) {
             SettingsPane.dashboard -> block("dashboard") { DashboardPane() }
             SettingsPane.timetable -> block("timetable") { TimetablePane() }
             SettingsPane.notifications -> block("notifications") { NotificationsPane() }
+            SettingsPane.smart -> smartPane()
             SettingsPane.accounts -> block("accounts") { AccountsContent() }
             SettingsPane.debug -> debugPane()
         }
@@ -542,7 +546,8 @@ private fun GradesPane() {
 
 @Composable
 private fun DashboardPane() {
-    val p = LocalModel.current.preferences
+    val model = LocalModel.current
+    val p = model.preferences
     val desktop = com.bcw.classeviva.ui.shell.LocalShell.current.wide
     ListGroup(header = "Dashboard", footer = "La vista Lista mostra in alto la settimana, la vista Calendario il mese intero. Il layout mobile è quello degli schermi stretti, con la barra in basso; il layout desktop quello degli schermi larghi, con la barra di lato (tablet, telefono in orizzontale). \"Nei prossimi giorni\" c'è nella vista Lista. Il titolo abbreviato mostra la data in forma breve (es. \"Gio 1 ott\"); in automatico si rimpicciolisce solo se il nome completo non entra.") {
         // Una vista per layout (4.1.2), sincronizzate a parte: "In uso" dice quale si vede ora.
@@ -551,6 +556,11 @@ private fun DashboardPane() {
                 trailing = { SelectButton(DashboardMode.entries.map { it to it.title }, p.dashboardMode(d), { p.set(p.dashboardModeKey(d), it.name) }) })
         }
         item { ToggleRow("Mostra \"Nei prossimi giorni\"", p.showUpcomingDays, { p.set("showUpcomingDays", it) }) }
+        item {
+            if (com.bcw.classeviva.data.PlusStore.isUnlocked) ToggleRow("Riassunto della giornata", p.smartSummary, { p.set("smartSummary", it); model.smart.refresh() }, subtitle = "Verifiche, compiti, eventi e voti in poche frasi")
+            else ListRow("Riassunto della giornata", subtitle = "Si sblocca con BCW+", onClick = { com.bcw.classeviva.data.PlusStore.presentPaywall() },
+                trailing = { Icon("lock", size = 20.dp, tint = Theme.scheme.onSurfaceVariant) })
+        }
         item { ListRow("Abbrevia il titolo", trailing = { SelectButton(TitleAbbreviation.entries.map { it to it.title }, p.titleAbbreviation, { p.set("titleAbbreviation", it.name) }) }) }
     }
 }
@@ -603,11 +613,11 @@ private fun TimetablePane() {
 }
 
 /**
- * Le opzioni dell'orario, spente e al 50% di opacità senza BCW+ (richiesta dell'utente, iOS 4.0): sopra c'è
+ * Le opzioni dell'orario e delle funzioni intelligenti, spente e al 50% di opacità senza BCW+ (richiesta dell'utente, iOS 4.0): sopra c'è
  * un velo che ferma i tocchi (non lo scorrimento della pagina) e TalkBack non le legge.
  */
 @Composable
-private fun LockedOptions(locked: Boolean, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun LockedOptions(locked: Boolean, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val alpha by animateFloatAsState(if (locked) 0.5f else 1f, Theme.motion.defaultEffectsSpec(), label = "locked")
     Box {
         Column(

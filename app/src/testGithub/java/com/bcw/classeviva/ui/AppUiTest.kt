@@ -62,6 +62,13 @@ class AppUiTest : AppUiHarness() {
     }
 
     /** Apre il menu del pulsante +: le voci entrano nell'albero dell'accessibilità quando l'animazione le posiziona. */
+    /** Dal foglio della generazione alla bozza, con il foglio già chiuso: mentre scende prende lui i tocchi. */
+    private fun createDraft() {
+        click("Crea l'anteprima")
+        waitForText("Anteprima dell'orario")
+        waitFor("foglio chiuso") { rule.onAllNodesWithText("Genera l'orario").fetchSemanticsNodes().isEmpty() }
+    }
+
     private fun openFabMenu() {
         clickDescription("Aggiungi o modifica")
         waitForText("Genera dalle lezioni")
@@ -103,6 +110,13 @@ class AppUiTest : AppUiHarness() {
         shot("onboarding-06e-notifications-private")
         model.preferences.set("notificationsHideDetails", false)
         click("Continua")
+        // 4.2: le funzioni intelligenti, con l'esempio che segue gli interruttori, e poi il modello.
+        waitForText("BCW ti dà una mano")
+        shot("onboarding-06f-smart")
+        click("Continua")
+        waitForText("Aggiungi un modello")
+        shot("onboarding-06g-model")
+        click("Continua")
         shot("onboarding-07-classeviva")
         click("Prova la demo")
         settle(3000)
@@ -128,6 +142,7 @@ class AppUiTest : AppUiHarness() {
         settle(2000)
         shot("onboarding-12-app")
         check(!model.timetable.isEmpty) { "L'orario dell'introduzione non è stato applicato" }
+        check(model.timetable.timetable.entries.none { it.title.startsWith("Lingua e cultura") }) { "I nomi delle materie sono ancora quelli lunghi" }
     }
 
     /** La schermata di accesso riapre l'introduzione (3.3.1, come la versione web). */
@@ -176,7 +191,7 @@ class AppUiTest : AppUiHarness() {
             settle(1800)
             repeat(4) { click("Continua") }
             waitForText("Non perderti le cose importanti")
-            click("Continua")
+            repeat(3) { click("Continua") }
             waitForText("Sei già dentro")
             shot("onboarding-signedin-01-accounts")
             click("Esci da Classeviva…")
@@ -204,7 +219,7 @@ class AppUiTest : AppUiHarness() {
             click("Inizia")
             text("Viola").performClick()
             settle(1800)
-            repeat(5) { click("Continua") }
+            repeat(7) { click("Continua") }
             waitForText("Sei già dentro")
             shot("onboarding-signedin-05-one")
         } finally {
@@ -859,8 +874,9 @@ class AppUiTest : AppUiHarness() {
         rule.onNode(hasText("Voti") and hasClickAction()).performClick()
         settle()
         shot("demo-02-grades")
+        scrollTo("E se prendessi…")
         click("E se prendessi…")
-        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2)
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(3)
         settle()
         shot("demo-02c-whatif")
         rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(0)
@@ -924,8 +940,7 @@ class AppUiTest : AppUiHarness() {
         openFabMenu()
         click("Genera dalle lezioni")
         shot("tt-02-generator")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         shot("tt-03-draft")
         click("Applica")
         settle()
@@ -973,8 +988,7 @@ class AppUiTest : AppUiHarness() {
         settle()
         openFabMenu()
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         settle()
         val lesson = model.timetable.timetable.entries.first { !it.isBreak }
@@ -1049,8 +1063,7 @@ class AppUiTest : AppUiHarness() {
         settle()
         openFabMenu()
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         settle()
         val lesson = model.timetable.timetable.entries.first { !it.isBreak }
@@ -1084,6 +1097,79 @@ class AppUiTest : AppUiHarness() {
     }
 
     /**
+     * Scorrendo in fretta da un giorno all'altro il contenuto arriva fino ai bordi dello schermo: la pagina che esce, e
+     * quella nuova trascinata prima che il cambio di giorno sia finito. Prima era tagliato al margine della pagina.
+     */
+    @Test
+    fun swipeEdges() {
+        startDemo()
+        rule.onNode(hasText("Orario") and hasClickAction()).performClick()
+        settle()
+        openFabMenu()
+        click("Genera dalle lezioni")
+        createDraft()
+        click("Applica")
+        waitFor("l'orario generato") { model.timetable.timetable.entries.any { !it.isBreak } }
+        waitFor("il calendario") { model.calendarStatus(java.time.LocalDate.now()) != null }
+        // Un giorno passato, il più recente, con scuola anche il giorno prima e quello dopo.
+        fun school(day: java.time.LocalDate) = day.dayOfWeek.value <= 5 && model.calendarStatus(day)?.isHoliday != true
+        val middle = (3L..330L).map { java.time.LocalDate.now().minusDays(it) }.first { day -> (-1L..1L).all { school(day.plusDays(it)) } }
+        // Le lezioni dei giorni passati si caricano quando li si apre.
+        for (i in -1L..1L) {
+            rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://dashboard?giorno=${middle.plusDays(i)}")) }
+            waitFor("le lezioni del giorno") { !model.lessonsByDay[middle.plusDays(i)].isNullOrEmpty() }
+        }
+        for ((tab, link) in listOf("Orario" to "orario", "Dashboard" to "dashboard")) for (dir in listOf(-1, 1)) {
+            rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://$link?giorno=${middle.plusDays(dir.toLong())}")) }
+            settle(100)
+            settle(2000)
+            val list = rule.onAllNodes(hasScrollToIndexAction()).onFirst()
+            val area = list.fetchSemanticsNode().boundsInRoot
+            val band = with(rule.density) { 12.dp.toPx() }.toInt()
+            /** Quanto contenuto c'è nella striscia al bordo dello schermo verso cui si scorre, normalmente vuota. */
+            fun atEdge(name: String): Int {
+                val b = capture()
+                save(b, "swipe-edge-$tab-${if (dir < 0) "sinistra" else "destra"}-$name")
+                val from = if (dir < 0) 0 else b.width - band
+                val empty = b.getPixel(if (dir < 0) 1 else b.width - 2, area.top.toInt() + 2)
+                return (area.top.toInt() until b.height step 4).sumOf { y -> (from until from + band step 4).count { x -> b.getPixel(x, y) != empty } }
+            }
+            check(atEdge("0-fermo") == 0) { "$tab: il margine non è vuoto da fermo" }
+            fun drag() = list.performTouchInput {
+                down(center)
+                repeat(4) { moveBy(Offset(dir * 100f, 0f)) }
+            }
+            rule.mainClock.autoAdvance = false
+            drag()
+            rule.mainClock.advanceTimeByFrame()
+            val slow = atEdge("1-dito")
+            check(slow > 100) { "$tab: trascinando da fermi il contenuto non arriva al bordo ($slow)" }
+            list.performTouchInput { up() }
+            repeat(3) { rule.mainClock.advanceTimeByFrame() }
+            val leaving = atEdge("2-esce")
+            repeat(12) { rule.mainClock.advanceTimeByFrame() }
+            drag()
+            rule.mainClock.advanceTimeByFrame()
+            val again = atEdge("3-di-nuovo")
+            list.performTouchInput { cancel() }
+            settle(100)
+            settle(2000)
+            // Dopo un trascinamento annullato, cambiando giorno senza dito la pagina esce dal suo posto e non da dove era il dito.
+            val title = rule.onAllNodesWithText(Fmt.weekdayLong(middle)).onFirst()
+            val rest = title.fetchSemanticsNode().positionInRoot.x
+            rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://$link?giorno=${middle.plusDays(dir.toLong())}")) }
+            rule.waitForIdle()
+            repeat(3) { rule.mainClock.advanceTimeByFrame() }
+            val start = title.fetchSemanticsNode().positionInRoot.x
+            check(kotlin.math.abs(start - rest) < 60f) { "$tab: la pagina esce da $start invece che da $rest" }
+            settle(1500)
+            println("bordi $tab $dir: $slow, $leaving, $again; titolo $rest, $start")
+            check(leaving > slow / 2) { "$tab: il giorno che esce è tagliato al margine ($leaving su $slow)" }
+            check(again > slow / 2) { "$tab: il giorno nuovo è tagliato al margine ($again su $slow)" }
+        }
+    }
+
+    /**
      * Giro dell'interfaccia in cerca di tremolii. Per ogni passaggio registra i fotogrammi e cerca quelli
      * "lampo": diversi sia dal precedente sia dal successivo mentre questi due si somigliano (un contenuto
      * che sparisce, salta o cambia colore per uno o due fotogrammi e poi torna). Stampa le differenze tra
@@ -1096,8 +1182,7 @@ class AppUiTest : AppUiHarness() {
         settle()
         openFabMenu()
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         // L'orario generato si salva un attimo dopo: con tutte le prove insieme può non esserci ancora.
         waitFor("l'orario generato") { model.timetable.timetable.entries.any { !it.isBreak } }
@@ -1360,8 +1445,7 @@ class AppUiTest : AppUiHarness() {
         openFabMenu()
         shot("dark-02c-fab")
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         val day = (1L..7L).map { java.time.LocalDate.now().plusDays(it) }.first { it.dayOfWeek.value == 2 }
         rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://orario?giorno=$day")) }
@@ -1381,8 +1465,7 @@ class AppUiTest : AppUiHarness() {
         settle()
         openFabMenu()
         click("Genera dalle lezioni")
-        click("Crea l'anteprima")
-        waitForText("Anteprima dell'orario")
+        createDraft()
         click("Applica")
         val day = (1L..7L).map { java.time.LocalDate.now().plusDays(it) }.first { it.dayOfWeek.value == 3 }
         rule.runOnUiThread { model.open(android.net.Uri.parse("bcw://orario?giorno=$day")) }
@@ -1582,23 +1665,30 @@ class AppUiTest : AppUiHarness() {
         shot("office-xlsx-dark")
     }
 
-    /** Tu › Calendario scolastico: la card delle assenze sotto l'anno scolastico e le assenze consentite. */
+    /** Tu › Assenze e ritardi: in cima la card della frequenza e le assenze consentite (fino alla 4.1.2 era nel calendario). */
     @Test
-    fun calendarAttendance() {
+    fun attendance() {
         startDemo()
         rule.onNode(hasText("Tu") and hasClickAction()).performClick()
         settle()
         scrollTo("Calendario scolastico")
         click("Calendario scolastico")
+        waitForText("Vacanze e chiusure")
+        check(rule.onAllNodesWithText("di assenza finora", substring = true).fetchSemanticsNodes().isEmpty()) { "Le assenze non sono più nel calendario" }
+        shot("calendar")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        scrollTo("Assenze e ritardi")
+        click("Assenze e ritardi")
         waitForText("giorni di assenza finora")
-        shot("calendar-attendance")
+        shot("attendance")
         // Il dialogo delle assenze consentite ha un campo di testo: in Robolectric un campo di testo in un
         // dialogo non lascia mai Compose fermo, quindi qui il limite si cambia direttamente.
         rule.runOnUiThread { model.preferences.setAbsenceLimit(model.cacheOwner, 0) }
         waitFor("limite raggiunto o superato", seconds = 5) {
             listOf("Hai superato il limite", "Hai raggiunto il limite").any { rule.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty() }
         }
-        shot("calendar-attendance-custom")
+        shot("attendance-custom")
         rule.runOnUiThread { model.preferences.setAbsenceLimit(model.cacheOwner, null) }
     }
 

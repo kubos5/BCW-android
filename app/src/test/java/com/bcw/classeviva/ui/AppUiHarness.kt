@@ -128,6 +128,9 @@ abstract class AppUiHarness {
 
     protected fun text(value: String): SemanticsNodeInteraction = rule.onAllNodesWithText(value).onFirst()
 
+    protected fun shows(value: String, substring: Boolean = false) =
+        rule.onAllNodesWithText(value, substring = substring).fetchSemanticsNodes().isNotEmpty()
+
     /** Aspetta una condizione (dati caricati in background). */
     protected fun waitFor(what: String, seconds: Int = 20, condition: () -> Boolean) {
         repeat(seconds * 10) {
