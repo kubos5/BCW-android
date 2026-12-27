@@ -14,7 +14,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.bcw.classeviva.MainActivity
+import com.bcw.classeviva.BCWActivity
 import com.bcw.classeviva.R
 import com.bcw.classeviva.data.ReminderPlanItem
 import com.bcw.classeviva.util.Dates
@@ -43,7 +43,7 @@ object Notifier {
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     fun openApp(context: Context, link: String? = null, request: Int = 0): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent = Intent(context, BCWActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (link != null) intent.data = Uri.parse(link)
         return PendingIntent.getActivity(context, request, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }

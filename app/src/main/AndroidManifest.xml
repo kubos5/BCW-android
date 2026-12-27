@@ -39,16 +39,13 @@
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.BCW">
 
+        <!-- L'app. Nel launcher ci sono gli alias sotto, uno per colore dell'icona. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".BCWActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- Orari di Class Timetable (.timetable) aperti da un'altra app ("Apri con BCW", come iOS 4.1). I file
                  .timetable non hanno un tipo noto ad Android: si riconoscono dal nome, se l'app che li apre lo passa;
                  altrimenti c'è Impostazioni › Orario › Importa da Class Timetable. -->
@@ -85,6 +82,130 @@
                 <data android:scheme="bcw" />
             </intent-filter>
         </activity>
+
+        <!-- Icone dell'app, una per colore del tema: `AppIcons` ne tiene accesa una alla volta. Quella di serie si chiama
+             come l'attività di prima della 4.2, così l'icona già sulla Home resta al suo posto. I nomi non si cambiano
+             e non si tolgono: Android ricorda quale è accesa anche dopo un aggiornamento, e senza un alias acceso
+             BCW sparirebbe dall'elenco delle app. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".BCWActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconMattone"
+            android:targetActivity=".BCWActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_mattone"
+            android:roundIcon="@mipmap/ic_launcher_mattone">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconArancio"
+            android:targetActivity=".BCWActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_arancio"
+            android:roundIcon="@mipmap/ic_launcher_arancio">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconOro"
+            android:targetActivity=".BCWActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_oro"
+            android:roundIcon="@mipmap/ic_launcher_oro">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconVerde"
+            android:targetActivity=".BCWActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_verde"
+            android:roundIcon="@mipmap/ic_launcher_verde">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconPetrolio"
+            android:targetActivity=".BCWActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_petrolio"
+            android:roundIcon="@mipmap/ic_launcher_petrolio">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconBlu"
+            android:targetActivity=".BCWActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_blu"
+            android:roundIcon="@mipmap/ic_launcher_blu">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconIndaco"
+            android:targetActivity=".BCWActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_indaco"
+            android:roundIcon="@mipmap/ic_launcher_indaco">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconRosa"
+            android:targetActivity=".BCWActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_rosa"
+            android:roundIcon="@mipmap/ic_launcher_rosa">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconArdesia"
+            android:targetActivity=".BCWActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ardesia"
+            android:roundIcon="@mipmap/ic_launcher_ardesia">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- La pagina di Classeviva per entrare con SPID o CIE: in una scheda sua, altrimenti tornando in BCW
              dall'icona dopo aver confermato l'accesso in un'altra app Android la chiuderebbe. -->

@@ -198,10 +198,10 @@ fun ChevronRight() = Icon("chevronRight", size = 20.dp, tint = Theme.scheme.onSu
 @Composable
 fun ToggleRow(
     title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, icon: String? = null,
-    subtitle: String? = null, enabled: Boolean = true,
+    subtitle: String? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = icon?.let { { FormIcon(it) } },
 ) {
     ListRow(
-        title, modifier, subtitle = subtitle, leading = icon?.let { { FormIcon(it) } }, enabled = enabled,
+        title, modifier, subtitle = subtitle, leading = leading, enabled = enabled,
         onClick = { if (enabled) onChange(!checked) },
         trailing = { Switch(checked = checked, onCheckedChange = if (enabled) onChange else null, enabled = enabled) },
     )

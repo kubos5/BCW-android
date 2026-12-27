@@ -19,8 +19,8 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import com.bcw.classeviva.BCWActivity
 import com.bcw.classeviva.BCWApplication
-import com.bcw.classeviva.MainActivity
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -34,7 +34,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * L'app vera (MainActivity) sulla JVM con Robolectric, con gli aiuti comuni alle prove dell'interfaccia
+ * L'app vera (BCWActivity) sulla JVM con Robolectric, con gli aiuti comuni alle prove dell'interfaccia
  * delle due build (`AppUiTest` per quella GitHub, `PlayStoreUiTest` per quella del Play Store): tocchi,
  * attese, scorrimento e screenshot in `app/build/screenshots`. Le animazioni infinite (forme che ruotano,
  * indicatori) non lasciano mai la UI "ferma": il tempo avanza a mano.
@@ -53,7 +53,7 @@ abstract class AppUiHarness {
     }
 
     @get:Rule(order = 1)
-    val rule = createAndroidComposeRule<MainActivity>()
+    val rule = createAndroidComposeRule<BCWActivity>()
 
     protected val model get() = (rule.activity.application as BCWApplication).model
 

@@ -58,8 +58,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
+import com.bcw.classeviva.BCWActivity
 import com.bcw.classeviva.BCWApplication
-import com.bcw.classeviva.MainActivity
 import com.bcw.classeviva.data.IdentityLogin
 import com.bcw.classeviva.ui.components.EmptyState
 import com.bcw.classeviva.ui.icons.Icon
@@ -75,7 +75,7 @@ import kotlinx.coroutines.launch
  * La pagina ufficiale di Classeviva per entrare con SPID o CIE (4.2, in beta). Sta in un'attività con la
  * sua scheda nelle app recenti: per confermare l'accesso si passa spesso a un'altra app (CieID, quella
  * del gestore SPID) e, tornando in BCW dalla sua icona, Android chiuderebbe una pagina aperta sopra
- * `MainActivity` (`singleTask`). Così invece l'accesso resta dov'era e il pulsante lo riporta davanti.
+ * `BCWActivity` (`singleTask`). Così invece l'accesso resta dov'era e il pulsante lo riporta davanti.
  *
  * Sulle pagine di SPID, CIE e del Ministero BCW non esegue nulla e non legge nulla: guarda solo l'ultima,
  * di Classeviva, per il token che chiude l'accesso. Cookie e dati del sito si cancellano prima e dopo.
@@ -159,7 +159,7 @@ class IdentityLoginActivity : ComponentActivity() {
 
     /** Chiude la pagina e torna a BCW, anche se nel frattempo si è passati da un'altra app. */
     private fun close() {
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        startActivity(Intent(this, BCWActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finishAndRemoveTask()
     }
 

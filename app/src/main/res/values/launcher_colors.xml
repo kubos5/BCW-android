@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Icona dell'app in ognuno dei colori d'accento proposti (`AppIcon`): i ruoli del tema chiaro con lo stile di serie
+         (sfondo primary-container, scritta on-surface, barra brand), come l'icona dell'app iOS e del sito. Li controlla
+         `AppIconTest`: se cambiano i colori proposti vanno ricalcolati con `ColorEngine`. Viola è quella di serie. -->
+    <color name="ic_launcher_mattone_background">#FAAA9D</color>
+    <color name="ic_launcher_mattone_ink">#3E2F2C</color>
+    <color name="ic_launcher_mattone_brand">#A23E2F</color>
+    <color name="ic_launcher_arancio_background">#FEB788</color>
+    <color name="ic_launcher_arancio_ink">#3D3027</color>
+    <color name="ic_launcher_arancio_brand">#964900</color>
+    <color name="ic_launcher_oro_background">#FEE090</color>
+    <color name="ic_launcher_oro_ink">#373225</color>
+    <color name="ic_launcher_oro_brand">#745B00</color>
+    <color name="ic_launcher_verde_background">#B5F0C9</color>
+    <color name="ic_launcher_verde_ink">#2C352E</color>
+    <color name="ic_launcher_verde_brand">#196B45</color>
+    <color name="ic_launcher_petrolio_background">#A8EFF4</color>
+    <color name="ic_launcher_petrolio_ink">#2A3435</color>
+    <color name="ic_launcher_petrolio_brand">#00696F</color>
+    <color name="ic_launcher_blu_background">#ADCBFA</color>
+    <color name="ic_launcher_blu_ink">#2E333A</color>
+    <color name="ic_launcher_blu_brand">#1B5FA7</color>
+    <color name="ic_launcher_indaco_background">#C2C1F9</color>
+    <color name="ic_launcher_indaco_ink">#32313B</color>
+    <color name="ic_launcher_indaco_brand">#5555A9</color>
+    <color name="ic_launcher_viola_background">#D4C3FD</color>
+    <color name="ic_launcher_viola_ink">#34313A</color>
+    <color name="ic_launcher_viola_brand">#6750A4</color>
+    <color name="ic_launcher_rosa_background">#FAAFC4</color>
+    <color name="ic_launcher_rosa_ink">#3C2F32</color>
+    <color name="ic_launcher_rosa_brand">#A4355F</color>
+    <color name="ic_launcher_ardesia_background">#ADD2FE</color>
+    <color name="ic_launcher_ardesia_ink">#2E333A</color>
+    <color name="ic_launcher_ardesia_brand">#535F6E</color>
+</resources>

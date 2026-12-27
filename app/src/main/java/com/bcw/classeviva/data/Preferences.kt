@@ -1,6 +1,7 @@
 package com.bcw.classeviva.data
 
 import android.content.SharedPreferences
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -90,6 +91,9 @@ class Preferences(private val store: SharedPreferences) {
             "titleAbbreviation" to JsonPrimitive("automatic"),
             // Solo su Android, solo su questo dispositivo.
             "dynamicColor" to JsonPrimitive(false),
+            // Dalla 4.2 (richiesta dell'utente): l'icona dell'app segue il colore del tema (`AppIcons`, anche per
+            // il perché fino ad Android 9 è spenta).
+            "dynamicIcon" to JsonPrimitive(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q),
             "liveUpdates" to JsonPrimitive(true),
             // Come su iOS 4.1 (Impostazioni › Orario › Lezione in corso), solo su questo dispositivo: tempo
             // compatto nella barra di stato ("Ora estesa" spento) e cosa fa un tocco sulla notifica.
@@ -255,6 +259,7 @@ class Preferences(private val store: SharedPreferences) {
     val notificationsHideDetails: Boolean get() = bool("notificationsHideDetails")
     val useLock: Boolean get() = bool("useLock")
     val dynamicColor: Boolean get() = bool("dynamicColor")
+    val dynamicIcon: Boolean get() = bool("dynamicIcon")
     val liveUpdates: Boolean get() = bool("liveUpdates")
     val updateAlerts: Boolean get() = bool("updateAlerts")
     val showsPlusBanner: Boolean get() = bool("showsPlusBanner")

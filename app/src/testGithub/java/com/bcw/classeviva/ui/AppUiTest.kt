@@ -1749,6 +1749,44 @@ class AppUiTest : AppUiHarness() {
         rule.runOnUiThread { model.preferences.setAbsenceLimit(model.cacheOwner, null) }
     }
 
+    /**
+     * Impostazioni › Aspetto › Icona dinamica (4.2): l'icona nel launcher cambia solo uscendo dall'app, segue il
+     * colore del tema e torna viola spegnendola.
+     */
+    @Test
+    fun dynamicIcon() {
+        fun shown() = rule.activity.packageManager
+            .queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(rule.activity.packageName), 0)
+            .map { it.activityInfo.name.substringAfterLast('.') }
+        fun leaveAndReturn(expected: String) {
+            rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            waitFor("icona $expected", seconds = 5) { shown() == listOf(expected) }
+            rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            settle()
+        }
+        startDemo()
+        leaveAndReturn("MainActivity")
+        rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+        settle()
+        clickDescription("Impostazioni")
+        settle()
+        click("Aspetto")
+        settle()
+        scrollTo("Forme e movimento")
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.7f, endY = bottom * 0.3f) }
+        shot("dynamic-icon-violet")
+        rule.runOnUiThread { model.preferences.set("accentColor", "#2f7d55") }
+        settle()
+        shot("dynamic-icon-green")
+        check(shown() == listOf("MainActivity")) { "L'icona è cambiata con l'app aperta" }
+        leaveAndReturn("AppIconVerde")
+        rule.runOnUiThread { model.preferences.set("appearance", "dark") }
+        click("Icona dinamica")
+        shot("dynamic-icon-off")
+        check(!model.preferences.dynamicIcon)
+        leaveAndReturn("MainActivity")
+    }
+
     /** Impostazioni › Dashboard: le due viste, per il layout mobile e per quello desktop. */
     @Test
     fun dashboardLayouts() {

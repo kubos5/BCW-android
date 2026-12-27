@@ -44,9 +44,9 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import com.bcw.classeviva.BCWActivity
 import com.bcw.classeviva.BCWApplication
 import com.bcw.classeviva.BuildConfig
-import com.bcw.classeviva.MainActivity
 import com.bcw.classeviva.R
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.ui.theme.BCWColors
@@ -303,7 +303,7 @@ object Widgets {
     fun model(context: Context): AppModel = (context.applicationContext as BCWApplication).model
 
     fun open(context: Context, link: String): Action = actionStartActivity(
-        Intent(context, MainActivity::class.java).setData(Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        Intent(context, BCWActivity::class.java).setData(Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
     )
 
     /** Spento nelle prove dell'interfaccia: le anteprime della scelta dei widget non servono e occupano il compositore. */
