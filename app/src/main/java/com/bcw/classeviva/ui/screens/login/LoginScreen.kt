@@ -262,7 +262,7 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
 }
 
 /**
- * "Entra con SPID o CIE" (4.2, in beta): spiega com'è fatto l'accesso, poi apre la pagina di Classeviva
+ * "Entra con SPID o CIE" (5.0, in beta): spiega com'è fatto l'accesso, poi apre la pagina di Classeviva
  * (`IdentityLoginActivity`). `onDone` arriva quando l'account è entrato, anche tornando qui più tardi.
  */
 @Composable

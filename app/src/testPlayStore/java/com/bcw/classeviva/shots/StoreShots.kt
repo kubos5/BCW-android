@@ -130,7 +130,7 @@ abstract class StoreShots : AppUiHarness() {
     }
 
     protected companion object {
-        /** I nomi scelti in Tu › Materie e docenti (4.2): quelli del registro sono lunghi e tutti in maiuscolo. */
+        /** I nomi scelti in Tu › Materie e docenti (5.0): quelli del registro sono lunghi e tutti in maiuscolo. */
         val NAMES = listOf(
             "ITALIANO" to "Italiano", "LINGUA E CULTURA LATINA" to "Latino", "MATEMATICA" to "Matematica", "FISICA" to "Fisica",
             "LINGUA E CULTURA STRANIERA (INGLESE)" to "Inglese", "STORIA" to "Storia", "FILOSOFIA" to "Filosofia",

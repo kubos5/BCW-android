@@ -111,7 +111,7 @@ class AppUiTest : AppUiHarness() {
         shot("onboarding-06e-notifications-private")
         model.preferences.set("notificationsHideDetails", false)
         click("Continua")
-        // 4.2: le funzioni intelligenti, con l'esempio che segue gli interruttori, e poi il modello.
+        // 5.0: le funzioni intelligenti, con l'esempio che segue gli interruttori, e poi il modello.
         waitForText("BCW ti dà una mano")
         shot("onboarding-06f-smart")
         click("Continua")

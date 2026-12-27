@@ -58,7 +58,7 @@ import kotlin.math.abs
 private const val FEW = 6
 
 /**
- * Da dove viene la previsione della media (4.2, richiesta dell'utente): la card con l'intervallo e i dati usati. Per una
+ * Da dove viene la previsione della media (5.0, richiesta dell'utente): la card con l'intervallo e i dati usati. Per una
  * materia i voti, con quanto conta ognuno; per la media generale le materie, ognuna con la sua previsione. Per tutte e due
  * le prove in agenda che si sono contate.
  */

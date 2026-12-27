@@ -88,7 +88,7 @@ BCW+
 Orario, funzioni intelligenti, widget e lezione in corso nelle notifiche si sbloccano con BCW+, un acquisto unico, senza abbonamento. Tutto il resto è gratis.
 ```
 
-La sezione "Funzioni intelligenti" e le funzioni intelligenti tra quelle di BCW+ valgono dalla 4.2: finché sul Play Store c'è la 4.1.x vanno tolte.
+La sezione "Funzioni intelligenti" e le funzioni intelligenti tra quelle di BCW+ valgono dalla 5.0: finché sul Play Store c'è la 4.1.x vanno tolte.
 
 Altri campi
 
@@ -205,9 +205,9 @@ Testo alternativo (140 caratteri ciascuno), nell'ordine in cui caricarli:
 | `tablet-03-voti.png` | Su tablet, la media generale 7,56, le medie dei periodi e l'andamento | 69 |
 | `tablet-04-bacheca.png` | Su tablet, la bacheca con le comunicazioni da leggere, da firmare e con adesione | 80 |
 
-Come sono fatte: nello stile della landing page, con i suoi caratteri, la sua luce e la sua cornice, da `tools/grafica` (istruzioni in [LEGGIMI.md](../tools/grafica/LEGGIMI.md)). Le schermate sono quelle vere della build del Play Store 4.2 nella demo, in scuro e con il viola di serie, disegnate da Robolectric e ferme a lunedì 25 gennaio 2027, 10:40 (studentessa, docenti e voti sono inventati). L'orario è quello della demo, con aule e intervallo aggiunti e nomi brevi delle materie. Anche i widget e la notifica della lezione sono quelli veri; barra di stato, orologio e sfondo della schermata di blocco sono disegnati attorno.
+Come sono fatte: nello stile della landing page, con i suoi caratteri, la sua luce e la sua cornice, da `tools/grafica` (istruzioni in [LEGGIMI.md](../tools/grafica/LEGGIMI.md)). Le schermate sono quelle vere della build del Play Store 5.0 nella demo, in scuro e con il viola di serie, disegnate da Robolectric e ferme a lunedì 25 gennaio 2027, 10:40 (studentessa, docenti e voti sono inventati). L'orario è quello della demo, con aule e intervallo aggiunti e nomi brevi delle materie. Anche i widget e la notifica della lezione sono quelli veri; barra di stato, orologio e sfondo della schermata di blocco sono disegnati attorno.
 
-Il piano di studio e il riassunto della giornata arrivano con la 4.2: queste immagini vanno caricate insieme a quella versione.
+Il piano di studio e il riassunto della giornata arrivano con la 5.0: queste immagini vanno caricate insieme a quella versione.
 
 ## Privacy: testo da sostituire
 

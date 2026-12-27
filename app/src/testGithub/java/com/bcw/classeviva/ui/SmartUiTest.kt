@@ -35,7 +35,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.launch
 
-/** Le funzioni intelligenti della 4.2 con la demo (che ha qualche evento segnato male apposta). */
+/** Le funzioni intelligenti della 5.0 con la demo (che ha qualche evento segnato male apposta). */
 class SmartUiTest : AppUiHarness() {
     private fun example(n: Int) = waitFor("esempio $n") { model.agenda.any { it.id >= 910_000_000L && it.id % 10 == n.toLong() } }.let { find(n) }
 

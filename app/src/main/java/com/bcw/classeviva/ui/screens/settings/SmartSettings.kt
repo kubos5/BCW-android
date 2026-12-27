@@ -54,7 +54,7 @@ import com.bcw.classeviva.ui.shell.block
 import com.bcw.classeviva.ui.theme.Theme
 
 /**
- * Impostazioni › Funzioni intelligenti (disposizione della 4.2, richiesta dell'utente: prima era un elenco lungo di opzioni, ognuna
+ * Impostazioni › Funzioni intelligenti (disposizione della 5.0, richiesta dell'utente: prima era un elenco lungo di opzioni, ognuna
  * con il suo paragrafo). Due sole domande, in una schermata: chi legge il registro, in grande con il suo stato, e che cosa fa per te,
  * sei riquadri che si accendono con un tocco. Al posto delle spiegazioni ognuno mostra un esempio di ciò che si ottiene. Tutto ciò che
  * riguarda i modelli (scelta, download, chiave) sta nella pagina che si apre dal riquadro in cima.

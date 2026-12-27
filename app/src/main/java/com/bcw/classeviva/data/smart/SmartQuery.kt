@@ -71,7 +71,7 @@ data class SmartQuery(
 
     companion object {
         private val LETTERS = Regex("\\p{L}+")
-        /** La ricerca di prima della 4.2: il testo così com'è. */
+        /** La ricerca di prima della 5.0: il testo così com'è. */
         fun plain(query: String) = SmartQuery(" ${query.trim()} ", phrase = query.trim())
 
         private const val NUMBER = "(\\d{1,2}(?:[.,]\\d{1,2})?|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)(½|\\+|-)?(?![\\p{L}\\d])"

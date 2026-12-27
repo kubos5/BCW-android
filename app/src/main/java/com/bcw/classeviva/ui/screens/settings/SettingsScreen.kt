@@ -103,7 +103,7 @@ const val VERSION = BuildConfig.VERSION_NAME
 enum class SettingsPane(val title: String, val icon: String) {
     general("Generale", "gear"),
     appearance("Aspetto", "palette"),
-    /** Dalla 4.2: ciò che BCW ricava dai testi del registro, con regole o con un modello. */
+    /** Dalla 5.0: ciò che BCW ricava dai testi del registro, con regole o con un modello. */
     smart("Funzioni intelligenti", "sparkles"),
     grades("Voti", "graduationCap"),
     dashboard("Dashboard", "dashboard"),
