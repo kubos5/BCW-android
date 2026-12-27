@@ -49,7 +49,7 @@ data class ReleaseInfo(
     val version: String get() = versionParts(tag).joinToString(".")
     /**
      * L'APK della build GitHub. Dalla 4.1.1 la release ha anche quello del Play Store (`BCW_v…_PLAYSTORE.apk`)
-     * e dalla 4.2 BCW Companion per l'orologio (`BCW_v…_WEAR.zip`): vanno saltati senza contare sull'ordine in cui
+     * e dalla 5.0 BCW Companion per l'orologio (`BCW_v…_WEAR.zip`): vanno saltati senza contare sull'ordine in cui
      * GitHub elenca i file. L'app per l'orologio ha lo stesso ID e la stessa firma: si installerebbe sopra questa.
      */
     val apk: ReleaseAsset? get() = assets.firstOrNull {

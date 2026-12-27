@@ -74,7 +74,7 @@ class BCWApplication : Application() {
         PlusStore.onChange = { model.dataChanged() }
         // All'avvio in background (widget, notifiche) solo la cache: l'aggiornamento parte aprendo l'app.
         model.bootstrap(refresh = false)
-        // BCW Companion su Wear OS (4.2): impostazioni, orario e "Accedi con il telefono".
+        // BCW Companion su Wear OS (5.0): impostazioni, orario e "Accedi con il telefono".
         WearableTransport.link = model.companion
         model.companion.start(WearableTransport(this, CompanionSide.phone))
     }

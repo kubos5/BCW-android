@@ -773,7 +773,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null, val side: Com
     val sharesCloudSessionWithPhone: Boolean get() = defaults.getBoolean(sharedSessionKey, false)
 
     /**
-     * Account arrivati dal telefono ("Accedi con il telefono" di BCW Companion, come iOS 4.2). Quelli del
+     * Account arrivati dal telefono ("Accedi con il telefono" di BCW Companion, come iOS 5.0). Quelli del
      * dispositivo si aggiungono a quelli già salvati qui (o li aggiornano, con un id proprio di questo
      * dispositivo); la sessione dell'account BCW, se c'è, prende il posto di quella di prima con i suoi account
      * abbinati (stesso id del server). Poi si apre l'account che il telefono sta usando, o il primo.

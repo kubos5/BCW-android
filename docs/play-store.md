@@ -39,7 +39,7 @@ Questa chiave firma solo ciò che si carica: la firma definitiva la mette Google
 
 Il risultato è `app/build/outputs/bundle/playStoreRelease/app-playStore-release.aab`. Senza `keystore.properties` la build riesce lo stesso ma è firmata con la chiave delle release di GitHub (`docs/firma.md`) o con quella di debug, che non vanno caricate.
 
-A ogni caricamento `bcwCode` in `gradle/libs.versions.toml` deve crescere: `MAGGIORE*10000 + MINORE*100 + PATCH`. La 4.2 è 40200.
+A ogni caricamento `bcwCode` in `gradle/libs.versions.toml` deve crescere: `MAGGIORE*10000 + MINORE*100 + PATCH`. La 5.0 è 50000.
 
 BCW Companion per Wear OS è un file a parte, da caricare nella traccia di Wear OS (sezione 7):
 
@@ -47,7 +47,7 @@ BCW Companion per Wear OS è un file a parte, da caricare nella traccia di Wear 
 ./gradlew :wear:bundlePlayStoreRelease
 ```
 
-Il risultato è `wear/build/outputs/bundle/playStoreRelease/wear-playStore-release.aab`, con lo stesso ID, la stessa chiave e un `versionCode` più alto di 50 (la 4.2 è 40250): nella Console ogni file ne vuole uno diverso.
+Il risultato è `wear/build/outputs/bundle/playStoreRelease/wear-playStore-release.aab`, con lo stesso ID, la stessa chiave e un `versionCode` più alto di 50 (la 5.0 è 50050): nella Console ogni file ne vuole uno diverso.
 
 ## 3. L'app nella Play Console
 
@@ -118,7 +118,7 @@ Dalla 4.1.1 la build GitHub è firmata con una chiave fissa (`docs/firma.md`), c
 
 ## 7. BCW Companion per Wear OS
 
-In lavorazione: uscirà in una versione futura, non nella 4.2.
+In lavorazione: uscirà in una versione futura, non nella 5.0.
 
 Sta nella stessa scheda dell'app per il telefono: stesso ID, stessa firma, stesso prodotto `bcw_plus`. Passi e requisiti controllati il 21/12/2026 nelle guide di Google sulla [pubblicazione](https://developer.android.com/training/wearables/packaging) e sulla [qualità delle app per Wear OS](https://developer.android.com/docs/quality-guidelines/wear-app-quality).
 

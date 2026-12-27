@@ -60,7 +60,7 @@ val CompanionStatus.title: String
     }
 
 /**
- * Impostazioni › Companion: BCW Companion su un orologio Wear OS (4.2, come `CompanionSettingsSection` di iOS).
+ * Impostazioni › Companion: BCW Companion su un orologio Wear OS (5.0, come `CompanionSettingsSection` di iOS).
  * Stato del collegamento, account da inviare all'orologio, impostazioni uguali al telefono o separate e, se
  * separate, quelle dell'orologio; sempre le notifiche dell'orologio, che sono solo sue.
  *

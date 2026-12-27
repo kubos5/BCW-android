@@ -26,7 +26,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
- * Collegamento tra BCW per Android e BCW Companion per Wear OS (come `CompanionLink` di iOS 4.2, con il Data
+ * Collegamento tra BCW per Android e BCW Companion per Wear OS (come `CompanionLink` di iOS 5.0, con il Data
  * Layer al posto di WatchConnectivity). Lo stesso codice nelle due app: `side` dice da che lato è.
  *
  * BCW Companion è indipendente (accede da sé a Classeviva e all'account BCW): il collegamento serve a tenere

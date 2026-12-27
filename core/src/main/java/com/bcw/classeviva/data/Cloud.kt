@@ -215,7 +215,7 @@ enum class SyncCategory(val title: String, val subtitle: String, val icon: Strin
     timetable("Orario", "Eventi, colori, note e file di ogni account abbinato", "timetable");
 
     companion object {
-        /** Restano uguali sul telefono e su BCW Companion anche con le impostazioni separate (iOS 4.2). */
+        /** Restano uguali sul telefono e su BCW Companion anche con le impostazioni separate (iOS 5.0). */
         val companionAlwaysShared = setOf(homework, timetable)
 
         private val appearanceKeys = setOf("appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText")

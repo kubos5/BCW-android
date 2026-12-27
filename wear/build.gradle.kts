@@ -14,7 +14,7 @@ fun signingKey(name: String): Properties? = rootProject.file(name).takeIf { it.e
 val uploadKey = signingKey("keystore.properties")
 val githubKey = signingKey("github-signing.properties")
 
-// BCW Companion per Wear OS (4.2): l'app dell'orologio, con i componenti di Material 3 per Wear OS. Dati e logica
+// BCW Companion per Wear OS (5.0): l'app dell'orologio, con i componenti di Material 3 per Wear OS. Dati e logica
 // stanno in :core, gli stessi del telefono.
 android {
     namespace = "com.bcw.classeviva.wear"

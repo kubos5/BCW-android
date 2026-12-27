@@ -31,7 +31,7 @@
 
 ### BCW Companion, per orologi con Wear OS
 
-In lavorazione: uscirà in una versione futura, non nella 4.2. BCW sull'orologio: la lezione in corso, l'orario, i compiti da spuntare, i voti, le note e le assenze, con riquadri e complicazioni. Serve Wear OS 3 o più.
+In lavorazione: uscirà in una versione futura, non nella 5.0. BCW sull'orologio: la lezione in corso, l'orario, i compiti da spuntare, i voti, le note e le assenze, con riquadri e complicazioni. Serve Wear OS 3 o più.
 
 1. quando sarà uscita, scarica `BCW_vX.Y.Z_WEAR.zip` dalla stessa release ed estrailo
 2. installa `BCW_vX.Y.Z_WEAR.apk` sull'orologio, per esempio con `adb install` e il debug wireless (Impostazioni › Opzioni sviluppatore)

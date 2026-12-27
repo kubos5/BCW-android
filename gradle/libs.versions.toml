@@ -1,8 +1,8 @@
 [versions]
 # Versione di BCW per Android e di BCW Companion (Wear OS): qui e basta. `bcwCode` = MAJOR*10000 + MINOR*100 + PATCH;
 # il versionCode dell'orologio è lo stesso più 5 (wear/build.gradle.kts).
-bcw = "4.2"
-bcwCode = "40200"
+bcw = "5.0"
+bcwCode = "50000"
 agp = "8.13.2"
 kotlin = "2.2.21"
 composeBom = "2026.05.01"

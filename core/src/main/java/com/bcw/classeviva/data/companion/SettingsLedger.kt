@@ -9,7 +9,7 @@ import kotlinx.serialization.json.longOrNull
 
 /**
  * Impostazioni con la data dell'ultima modifica di ogni chiave (millisecondi, 0 = mai cambiata): unendo i due
- * lati vince la più recente. Come `SettingsLedger` di iOS 4.2.
+ * lati vince la più recente. Come `SettingsLedger` di iOS 5.0.
  */
 data class SettingsLedger(val values: Map<String, JsonElement> = emptyMap(), val stamps: Map<String, Long> = emptyMap()) {
     /** Segna con `at` le chiavi diverse da quelle salvate (lo stesso oggetto se non è cambiato nulla). */

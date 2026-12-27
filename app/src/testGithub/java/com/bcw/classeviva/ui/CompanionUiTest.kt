@@ -16,7 +16,7 @@ import org.junit.After
 import org.junit.Test
 
 /**
- * BCW Companion vista dal telefono (4.2): Impostazioni › Companion senza orologio e con un orologio finto, la
+ * BCW Companion vista dal telefono (5.0): Impostazioni › Companion senza orologio e con un orologio finto, la
  * richiesta degli account e la sezione del menu di debug. Screenshot `companion-…`.
  */
 class CompanionUiTest : AppUiHarness() {

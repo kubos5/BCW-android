@@ -67,7 +67,7 @@ class CompanionAccounts(val local: List<SavedAccount>, val cloud: BCWSession?, v
     }
 }
 
-/** Un messaggio tra telefono e orologio, in JSON (`CompanionPayload` di iOS 4.2). */
+/** Un messaggio tra telefono e orologio, in JSON (`CompanionPayload` di iOS 5.0). */
 class CompanionPayload(
     /** Impostazioni condivise. */
     val shared: SettingsLedger? = null,

@@ -98,7 +98,7 @@ class Preferences(private val store: SharedPreferences, private val side: Compan
             // scolastico, per account (id dell'account → giorni). Senza una scelta vale un quarto dei
             // giorni di lezione. Si sincronizza (gli account abbinati hanno lo stesso id ovunque).
             "absenceLimits" to JsonObject(emptyMap()),
-            // Come su iOS 4.2: BCW Companion usa le stesse impostazioni del telefono (Impostazioni › Companion).
+            // Come su iOS 5.0: BCW Companion usa le stesse impostazioni del telefono (Impostazioni › Companion).
             // Passa tra telefono e orologio (`CompanionLink`), non all'account BCW.
             "companionSharesSettings" to JsonPrimitive(true),
             // Come su iOS 4.1: aspetto dell'immagine profilo in Tu con BCW+ (si sincronizza, come su iOS).

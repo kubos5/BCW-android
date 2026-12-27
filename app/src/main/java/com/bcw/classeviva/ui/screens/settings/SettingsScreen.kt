@@ -108,7 +108,7 @@ enum class SettingsPane(val title: String, val icon: String) {
     timetable("Orario", "timetable"),
     notifications("Notifiche", "bellActive"),
     accounts("Account", "users"),
-    /** BCW Companion su un orologio Wear OS (4.2): sui telefoni, o con un orologio collegato (`showsCompanion`). */
+    /** BCW Companion su un orologio Wear OS (5.0): sui telefoni, o con un orologio collegato (`showsCompanion`). */
     watch("Companion", "watch"),
     /** Menu di debug: solo nella build GitHub e se l'utente lo mostra (`DebugOverrides.menuVisible`, di serie spento). */
     debug("Debug", "tune"),

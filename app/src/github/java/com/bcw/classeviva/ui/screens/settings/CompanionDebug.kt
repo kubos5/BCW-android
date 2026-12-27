@@ -30,7 +30,7 @@ import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.util.Fmt
 
 /**
- * Impostazioni › Debug, parte di BCW Companion (4.2, come su iOS): stato e prova del collegamento con l'orologio,
+ * Impostazioni › Debug, parte di BCW Companion (5.0, come su iOS): stato e prova del collegamento con l'orologio,
  * il dialogo dell'accesso con il telefono e le prove dell'orologio, comandate da qui con `CompanionLink` (le stesse
  * del menu di debug di BCW Companion).
  */

@@ -1,6 +1,6 @@
 # Pagina del Play Store di BCW
 
-Testi e immagini da inserire nella Play Console (lingua: italiano), versione con BCW Companion per Wear OS, che uscirà dopo la 4.2: finché non esce, le parti che la riguardano non vanno nella scheda (le immagini sono ancora della 4.1.1). Accanto a ogni testo c'è il limite di Google e la lunghezza attuale, spazi e a capo compresi. Per creare l'app, il prodotto e caricare il bundle: [play-store.md](play-store.md).
+Testi e immagini da inserire nella Play Console (lingua: italiano), versione con BCW Companion per Wear OS, che uscirà dopo la 5.0: finché non esce, le parti che la riguardano non vanno nella scheda (le immagini sono ancora della 4.1.1). Accanto a ogni testo c'è il limite di Google e la lunghezza attuale, spazi e a capo compresi. Per creare l'app, il prodotto e caricare il bundle: [play-store.md](play-store.md).
 
 I testi partono da quelli dell'App Store (`Config/AppStore/Testi della pagina.md` in kubos5/BCW), adattati ad Android.
 
