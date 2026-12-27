@@ -109,7 +109,7 @@ data class SavedAccount(val id: String, val credentials: Credentials, val name: 
 
 fun SavedAccount.toJson(): JsonObject = obj(
     "id" to id, "name" to name, "school" to school,
-    // Senza `register` è Classeviva, come negli account salvati prima della 4.2.
+    // Senza `register` è Classeviva, come negli account salvati prima della 5.0.
     "register" to credentials.register.name.takeIf { credentials.register != Register.classeviva },
     "credentials" to obj(
         "username" to credentials.username, "password" to credentials.password, "ident" to credentials.ident,

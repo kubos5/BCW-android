@@ -21,7 +21,7 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 
-/** "Entra con SPID o CIE" (4.2): il pulsante, la pagina, l'account che ne esce e l'accesso scaduto. Tutto con un server finto. */
+/** "Entra con SPID o CIE" (5.0): il pulsante, la pagina, l'account che ne esce e l'accesso scaduto. Tutto con un server finto. */
 class IdentityLoginUiTest : AppUiHarness() {
     /** I dati della demo dietro un accesso finto con SPID: il token vale finché `expired` è falso. */
     private class FakeClasseviva : Transport {

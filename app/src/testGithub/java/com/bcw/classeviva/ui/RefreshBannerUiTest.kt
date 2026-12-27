@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** L'avviso in cima alla Dashboard (4.2) con alcune sezioni rifiutate da Classeviva, come "Anno Scolastico non valido: 0". */
+/** L'avviso in cima alla Dashboard (5.0) con alcune sezioni rifiutate da Classeviva, come "Anno Scolastico non valido: 0". */
 class RefreshBannerUiTest : AppUiHarness() {
     private class FakeClasseviva : Transport {
         private val demo = DemoTransport()

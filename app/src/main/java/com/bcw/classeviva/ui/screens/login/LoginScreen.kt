@@ -191,7 +191,7 @@ private fun Field(value: String, onChange: (String) -> Unit, placeholder: String
 
 /**
  * L'accesso a un registro elettronico: quale (con l'account BCW solo Classeviva), le sue credenziali o SPID e
- * CIE. I registri aggiunti nella 4.2 sono in beta.
+ * CIE. I registri aggiunti nella 5.0 sono in beta.
  */
 @Composable
 internal fun RegisterForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> Unit = {}) {
@@ -333,7 +333,7 @@ internal fun ProfileChoiceDialog(choices: List<LoginChoice>, onChoose: (String) 
 }
 
 /**
- * "Entra con SPID o CIE" (4.2, in beta): spiega com'è fatto l'accesso, poi apre la pagina del registro
+ * "Entra con SPID o CIE" (5.0, in beta): spiega com'è fatto l'accesso, poi apre la pagina del registro
  * (`IdentityLoginActivity`). `onDone` arriva quando l'account è entrato, anche tornando qui più tardi.
  */
 @Composable

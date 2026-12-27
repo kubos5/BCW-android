@@ -22,7 +22,7 @@ import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 
-/** Gli altri registri (4.2, in beta): la scelta nell'accesso, SPID con più figli e le sezioni che restano. Tutto con un server finto. */
+/** Gli altri registri (5.0, in beta): la scelta nell'accesso, SPID con più figli e le sezioni che restano. Tutto con un server finto. */
 class RegisterUiTest : AppUiHarness() {
     private fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 

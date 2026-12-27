@@ -74,7 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * La pagina ufficiale di un registro per entrare con SPID o CIE (4.2, in beta). Sta in un'attività con la
+ * La pagina ufficiale di un registro per entrare con SPID o CIE (5.0, in beta). Sta in un'attività con la
  * sua scheda nelle app recenti: per confermare l'accesso si passa spesso a un'altra app (CieID, quella
  * del gestore SPID) e, tornando in BCW dalla sua icona, Android chiuderebbe una pagina aperta sopra
  * `MainActivity` (`singleTask`). Così invece l'accesso resta dov'era e il pulsante lo riporta davanti.
