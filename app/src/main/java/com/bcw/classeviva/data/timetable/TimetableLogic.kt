@@ -121,7 +121,7 @@ fun subjectMatches(entry: TimetableEntry, event: AgendaEvent): Boolean {
 data class TestMatch(val matched: Map<String, List<AgendaEvent>>, val unmatched: List<AgendaEvent>)
 
 /**
- * Associa le verifiche alla lezione di quell'ora o, altrimenti, alla prima della giornata. Dalla 4.2 conta
+ * Associa le verifiche alla lezione di quell'ora o, altrimenti, alla prima della giornata. Dalla 5.0 conta
  * anche l'ora scritta nel testo ("alla terza ora", `AgendaEvent.smart`): sceglie tra le lezioni della materia
  * o, senza una materia, indica la lezione. Senza un'ora nel testo è la stessa regola del web.
  */
@@ -165,7 +165,7 @@ internal fun lessonKey(l: Lesson) = if (l.subjectId != null) "id:${l.subjectId}"
 /**
  * Bozza dell'orario dalle lezioni registrate: per ogni giorno della settimana e ora tiene le
  * materie che si ripetono (le settimane recenti contano di più). `choices` sono le ore decise da un modello
- * (`TimetableEvidence`, dalla 4.2): giorno e ora → materie, vuoto = nessuna lezione.
+ * (`TimetableEvidence`, dalla 5.0): giorno e ora → materie, vuoto = nessuna lezione.
  */
 fun generateEntries(
     lessons: List<Lesson>, settings: GenerationSettings, today: LocalDate = Dates.today(), choices: Map<Pair<Int, Int>, List<String>> = emptyMap(),

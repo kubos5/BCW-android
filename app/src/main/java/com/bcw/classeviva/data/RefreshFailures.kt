@@ -10,7 +10,7 @@ enum class RegisterSection(val label: String) {
 }
 
 /**
- * L'avviso per le sezioni non aggiornate (4.2): dice quali sono e perché. Prima si vedeva solo la risposta
+ * L'avviso per le sezioni non aggiornate (5.0): dice quali sono e perché. Prima si vedeva solo la risposta
  * del server (es. "Anno Scolastico non valido: 0") e sembrava che non funzionasse niente. Con `finished`
  * l'aggiornamento è finito e si può dire che il resto è a posto.
  */

@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Il viola di serie della 4.2: chi aveva ancora Mattone ci passa una volta sola, le altre scelte restano. */
-class Release42Test {
+/** Il viola di serie della 5.0: chi aveva ancora Mattone ci passa una volta sola, le altre scelte restano. */
+class Release50Test {
     private fun stored(accent: String) = MemoryPreferences().apply {
         map["bcw.preferences"] = """{"accentColor":"$accent","colorStyle":"vibrant"}"""
     }

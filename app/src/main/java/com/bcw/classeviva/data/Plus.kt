@@ -72,7 +72,7 @@ interface PlusBilling {
 
 /**
  * BCW+ (come `PlusStore` di iOS): l'acquisto unico che nella build del Play Store sblocca la scheda
- * Orario (con la notifica "Lezione in corso"), i widget e, dalla 4.2, tutte le funzioni intelligenti (con le regole
+ * Orario (con la notifica "Lezione in corso"), i widget e, dalla 5.0, tutte le funzioni intelligenti (con le regole
  * e con i modelli). Nella build GitHub è tutto sbloccato.
  *
  * Lo stato viene dal negozio (`PlusBilling`), richiesto ogni volta che BCW torna in primo piano e durante

@@ -37,7 +37,7 @@ enum class NewsKind(val title: String, val icon: String) {
 }
 
 /**
- * Il colore d'accento di serie. Dalla 4.2 è il viola degli screenshot della pagina di BCW (richiesta
+ * Il colore d'accento di serie. Dalla 5.0 è il viola degli screenshot della pagina di BCW (richiesta
  * dell'utente): chi aveva ancora Mattone, quello di prima, passa al viola una volta sola
  * (`accentColorDefaults42`).
  */
@@ -91,7 +91,7 @@ class Preferences(private val store: SharedPreferences) {
             "titleAbbreviation" to JsonPrimitive("automatic"),
             // Solo su Android, solo su questo dispositivo.
             "dynamicColor" to JsonPrimitive(false),
-            // Dalla 4.2 (richiesta dell'utente): l'icona dell'app segue il colore del tema (`AppIcons`, anche per
+            // Dalla 5.0 (richiesta dell'utente): l'icona dell'app segue il colore del tema (`AppIcons`, anche per
             // il perché fino ad Android 9 è spenta).
             "dynamicIcon" to JsonPrimitive(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q),
             "liveUpdates" to JsonPrimitive(true),
@@ -114,7 +114,7 @@ class Preferences(private val store: SharedPreferences) {
             "absenceLimits" to JsonObject(emptyMap()),
             // Come su iOS 4.1: aspetto dell'immagine profilo in Tu con BCW+ (si sincronizza, come su iOS).
             "plusAvatarStyle" to JsonPrimitive("emblem"),
-            // Dalla 4.2 (Impostazioni › Funzioni intelligenti): leggere le verifiche segnate come eventi, le
+            // Dalla 5.0 (Impostazioni › Funzioni intelligenti): leggere le verifiche segnate come eventi, le
             // materie mancanti e gli spostamenti (`SmartAgenda`), e le correzioni fatte a mano (id dell'evento →
             // tipo, giorno o "com'è sul registro"). Si sincronizzano; web e iOS per ora le conservano e basta.
             "smartEvents" to JsonPrimitive(true),
@@ -349,9 +349,9 @@ class Preferences(private val store: SharedPreferences) {
     val smartSummary: Boolean get() = smart("smartSummary")
     val smartStudy: Boolean get() = smart("smartStudy")
     val smartForecast: Boolean get() = smart("smartForecast")
-    /** La ricerca capisce le frasi e corregge gli errori di battitura (4.2). */
+    /** La ricerca capisce le frasi e corregge gli errori di battitura (5.0). */
     val smartSearch: Boolean get() = smart("smartSearch")
-    /** Le scadenze e gli appuntamenti nelle circolari aperte (4.2). */
+    /** Le scadenze e gli appuntamenti nelle circolari aperte (5.0). */
     val smartNotices: Boolean get() = smart("smartNotices")
 
     private var namesCache: Pair<JsonElement?, SubjectNaming>? = null

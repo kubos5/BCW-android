@@ -39,18 +39,18 @@ sealed interface Page {
     data object Reminders : Page
     /** Impostazioni › Orario › Lezione in corso (come "Attività in diretta" di iOS 4.1). */
     data object LiveUpdates : Page
-    /** Impostazioni › Funzioni intelligenti › Modello (4.2). */
+    /** Impostazioni › Funzioni intelligenti › Modello (5.0). */
     data object SmartModel : Page
     data object Account : Page
     data object HiddenTests : Page
-    /** "Cosa studiare" per una verifica (id dell'evento) e il piano di studio (4.2). */
+    /** "Cosa studiare" per una verifica (id dell'evento) e il piano di studio (5.0). */
     data class Study(val event: Long) : Page
     data object StudyPlan : Page
-    /** Da dove viene la previsione della media, generale o di una materia (4.2). */
+    /** Da dove viene la previsione della media, generale o di una materia (5.0). */
     data class Forecast(val subject: Long?, val period: Int?) : Page
     /** Impostazioni › Debug › Galleria dei widget (come la galleria di prova di iOS). */
     data object WidgetGallery : Page
-    /** Impostazioni › Debug › Modello: la pagina principale, una domanda o le ultime (4.2). */
+    /** Impostazioni › Debug › Modello: la pagina principale, una domanda o le ultime (5.0). */
     data class DebugModel(val part: String? = null) : Page
 }
 

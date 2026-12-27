@@ -250,7 +250,7 @@ private fun AverageHero(book: GradeBook, period: Int?, onPeriod: (Int?) -> Unit)
 /**
  * Andamento della media. Toccando o trascinando sul grafico si legge la media di quel giorno (in
  * grande sopra il grafico), come su iOS; lasciando torna l'ultimo voto. Dopo l'ultimo voto il grafico
- * continua con la previsione (4.2): toccandola la legge, e sotto si apre la pagina con i dettagli.
+ * continua con la previsione (5.0): toccandola la legge, e sotto si apre la pagina con i dettagli.
  */
 @Composable
 private fun TrendCard(book: GradeBook, period: Int?, subjectId: Long?, forecast: Forecast?, onForecast: () -> Unit) {

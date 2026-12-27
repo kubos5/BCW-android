@@ -259,7 +259,7 @@ class PlayStoreUiTest : AppUiHarness() {
     private fun smartOn() = with(model.preferences) { listOf(smartEvents, smartSummary, smartSearch, smartNotices, smartStudy, smartForecast) }
 
     /**
-     * Le funzioni intelligenti sono tutte di BCW+, con le regole e con i modelli (4.2): senza si vedono spente nelle
+     * Le funzioni intelligenti sono tutte di BCW+, con le regole e con i modelli (5.0): senza si vedono spente nelle
      * Impostazioni e l'app mostra il registro così com'è; l'acquisto le accende e un rimborso le spegne senza
      * dimenticare le scelte.
      */

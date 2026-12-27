@@ -31,7 +31,7 @@ enum class AppIcon(val accent: String, val alias: String, @param:ColorRes val ba
     blu("#2f6db5", "AppIconBlu", R.color.ic_launcher_blu_background, R.drawable.ic_launcher_blu),
     indaco("#5b5bb0", "AppIconIndaco", R.color.ic_launcher_indaco_background, R.drawable.ic_launcher_indaco),
 
-    /** Quella di serie. Ha il nome dell'attività di prima della 4.2, per non perdere l'icona già sulla Home. */
+    /** Quella di serie. Ha il nome dell'attività di prima della 5.0, per non perdere l'icona già sulla Home. */
     viola(DEFAULT_ACCENT, "MainActivity", R.color.ic_launcher_viola_background, R.drawable.ic_launcher_viola),
     rosa("#b8456f", "AppIconRosa", R.color.ic_launcher_rosa_background, R.drawable.ic_launcher_rosa),
     ardesia("#5f6b7a", "AppIconArdesia", R.color.ic_launcher_ardesia_background, R.drawable.ic_launcher_ardesia);

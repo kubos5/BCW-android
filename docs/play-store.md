@@ -54,7 +54,7 @@ A ogni caricamento `versionCode` in `app/build.gradle.kts` deve crescere: `MAGGI
    - sicurezza dei dati: vedi sotto
    - pubblico di destinazione: sotto i 13 anni valgono anche le norme per le famiglie di Google Play
 
-Prima di pubblicare va aggiornata la pagina della privacy: la sezione "BCW+ e aggiornamenti" oggi dice che BCW+ si acquista con l'App Store. Va aggiunto Google Play (il pagamento lo gestisce Google, BCW riceve solo la conferma dell'acquisto). Prima della 4.2 va aggiunto anche l'accesso con SPID o CIE (vedi sotto).
+Prima di pubblicare va aggiornata la pagina della privacy: la sezione "BCW+ e aggiornamenti" oggi dice che BCW+ si acquista con l'App Store. Va aggiunto Google Play (il pagamento lo gestisce Google, BCW riceve solo la conferma dell'acquisto). Prima della 5.0 va aggiunto anche l'accesso con SPID o CIE (vedi sotto).
 
 ### Sicurezza dei dati
 
@@ -65,18 +65,18 @@ Senza un account BCW l'app parla solo con Classeviva. Con un account BCW (facolt
 - impostazioni e orario, con le foto e i file allegati
 - ciò che il modello ha capito degli avvisi (verifica, compito o altro, con il codice dell'evento), senza i testi
 
-Entrando in Classeviva con SPID o CIE (4.2, in beta) la password si scrive sulla pagina del gestore dell'identità, aperta nell'app: BCW non la legge. Riceve solo il permesso di accesso di Classeviva, che resta cifrato sul telefono e non va al server di BCW.
+Entrando in Classeviva con SPID o CIE (5.0, in beta) la password si scrive sulla pagina del gestore dell'identità, aperta nell'app: BCW non la legge. Riceve solo il permesso di accesso di Classeviva, che resta cifrato sul telefono e non va al server di BCW.
 
 Tutto serve solo al funzionamento dell'app e alla gestione dell'account, viaggia cifrato (HTTPS), non è condiviso con terzi e si può eliminare dall'app. Non ci sono analisi né pubblicità. La libreria di Google Play Billing, solo in questa build, può mandare a Google dati tecnici sul proprio funzionamento.
 
-Le funzioni intelligenti (Impostazioni › Funzioni intelligenti) lavorano sul telefono, con le regole o con un modello; il modello da scaricare arriva da Hugging Face, che riceve solo la richiesta del file. Solo se l'utente sceglie "Servizio con la tua chiave" e accetta l'avviso, alcuni testi del registro (avvisi in dubbio, titoli e frasi con una data delle comunicazioni aperte, argomenti delle prove, nomi delle materie, parole cercate, in quali ore si è svolta ogni materia) vanno al servizio che ha indicato, con la sua chiave. BCW non li riceve. Prima di pubblicare la 4.2 va detto nella pagina della privacy e ricontrollato il modulo della sicurezza dei dati.
+Le funzioni intelligenti (Impostazioni › Funzioni intelligenti) lavorano sul telefono, con le regole o con un modello; il modello da scaricare arriva da Hugging Face, che riceve solo la richiesta del file. Solo se l'utente sceglie "Servizio con la tua chiave" e accetta l'avviso, alcuni testi del registro (avvisi in dubbio, titoli e frasi con una data delle comunicazioni aperte, argomenti delle prove, nomi delle materie, parole cercate, in quali ore si è svolta ogni materia) vanno al servizio che ha indicato, con la sua chiave. BCW non li riceve. Prima di pubblicare la 5.0 va detto nella pagina della privacy e ricontrollato il modulo della sicurezza dei dati.
 
 ## 4. BCW+
 
 Monetizza con Play › Prodotti › Prodotti una tantum:
 
 1. ID prodotto `bcw_plus`. È scritto nel codice (`PlayBilling.PRODUCT_ID`) e nella Console non si può cambiare né riusare.
-2. Nome "BCW+", descrizione "Orario, funzioni intelligenti, widget e lezione in corso, per sempre" (fino alla 4.2 senza le funzioni intelligenti).
+2. Nome "BCW+", descrizione "Orario, funzioni intelligenti, widget e lezione in corso, per sempre" (fino alla 5.0 senza le funzioni intelligenti).
 3. Un'opzione di acquisto (non un noleggio), a 2,99 € in Italia.
 4. Attiva l'opzione di acquisto: finché non è attiva l'app dice che BCW+ non è disponibile.
 

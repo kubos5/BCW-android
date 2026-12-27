@@ -88,7 +88,7 @@ BCW+
 Orario, funzioni intelligenti, widget e lezione in corso nelle notifiche si sbloccano con BCW+, un acquisto unico, senza abbonamento. Tutto il resto è gratis.
 ```
 
-La sezione "Funzioni intelligenti" e le funzioni intelligenti tra quelle di BCW+ valgono dalla 4.2: finché sul Play Store c'è la 4.1.x vanno tolte.
+La sezione "Funzioni intelligenti" e le funzioni intelligenti tra quelle di BCW+ valgono dalla 5.0: finché sul Play Store c'è la 4.1.x vanno tolte.
 
 Altri campi
 
@@ -202,7 +202,7 @@ Testo alternativo (140 caratteri ciascuno), nell'ordine in cui caricarli:
 
 Come sono fatte: schermate vere della build del Play Store 4.1.1 in modalità demo, su un emulatore con Android 17 fermo a lunedì 16 novembre 2026, 10:15 (studentessa, docenti e voti sono inventati). L'orario è quello generato dalla demo, con nomi brevi, aule e intervalli aggiunti. Le parti in evidenza sono pezzi veri delle schermate, ingranditi (la pillola con i minuti, nella sesta, è la barra di stato della Home). Due ritocchi: il widget "Compiti e verifiche" era nella seconda pagina della Home ed è stato messo sotto agli altri, al posto delle icone di altre app; dalla barra di stato della schermata di blocco sono stati tolti la scritta della modalità aereo e il simbolo dell'utente.
 
-Dalla 4.2 il colore di serie è il viola. L'icona è stata rifatta con i tracciati dell'icona dell'app e l'immagine in primo piano ha gli stessi elementi con i colori del tema viola al posto di quelli di Mattone. Gli screenshot del telefono sono ancora della 4.1.1, in Mattone: vanno rifatti con la 4.2, insieme alle novità.
+Dalla 5.0 il colore di serie è il viola. L'icona è stata rifatta con i tracciati dell'icona dell'app e l'immagine in primo piano ha gli stessi elementi con i colori del tema viola al posto di quelli di Mattone. Gli screenshot del telefono sono ancora della 4.1.1, in Mattone: vanno rifatti con la 5.0, insieme alle novità.
 
 ## Privacy: testo da sostituire
 

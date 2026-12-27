@@ -78,7 +78,7 @@ import kotlinx.coroutines.withContext
 private const val LOG = "log"
 
 /**
- * Impostazioni › Debug › Modello (richiesta dell'utente, 4.2): che cosa si chiede al modello, con quali parametri e che
+ * Impostazioni › Debug › Modello (richiesta dell'utente, 5.0): che cosa si chiede al modello, con quali parametri e che
  * cosa vede, da leggere, cambiare e provare. `part` è una domanda (`SmartTask`), il registro o, se manca, la pagina
  * principale. Le modifiche stanno in `SmartDebug` e valgono subito; ciò che BCW ha già letto si rifà con "Rileggi tutto".
  */

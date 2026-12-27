@@ -171,7 +171,7 @@ import kotlin.math.sin
 
 /**
  * I passaggi dell'introduzione: forma in cima, icona al centro, dimensione della forma.
- * Accoglienza, colori, tema, Dashboard, funzioni, notifiche, funzioni intelligenti e modello (4.2, `SmartSteps.kt`;
+ * Accoglienza, colori, tema, Dashboard, funzioni, notifiche, funzioni intelligenti e modello (5.0, `SmartSteps.kt`;
  * il modello solo con BCW+), accesso a Classeviva, account BCW, orario ricavato dalle lezioni (con la scheda
  * Orario e un account), fine. Come iOS 4.1 "Forme e movimento" non c'è più (si sceglie in Impostazioni › Aspetto)
  * e le notifiche hanno un passaggio loro.

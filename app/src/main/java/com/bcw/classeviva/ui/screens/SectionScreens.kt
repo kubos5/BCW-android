@@ -174,7 +174,7 @@ fun AbsencesScreen() {
     }
     /** L'evento si può giustificare da qui (account genitore, tipo attivo, entro i giorni della scuola). */
     fun canJustify(e: Absence) = parent && justification?.allows(e) == true
-    // Quante assenze si possono ancora fare lo dicono i giorni di lezione del calendario (4.1.2; qui dalla 4.2, richiesta dell'utente).
+    // Quante assenze si possono ancora fare lo dicono i giorni di lezione del calendario (4.1.2; qui dalla 5.0, richiesta dell'utente).
     LaunchedEffect(model.cacheOwner) { if (model.calendarDays.isEmpty()) model.loadCalendar() }
     val owner = model.cacheOwner
     val attendance = Attendance.of(model.calendarDays, model.absences, Dates.today(), model.preferences.absenceLimit(owner))

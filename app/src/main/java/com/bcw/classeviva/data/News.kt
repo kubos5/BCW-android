@@ -75,7 +75,7 @@ object News {
             val today = Dates.today().atStartOfDay()
             model.agenda.filter { (it.kind != AgendaKind.event || it.smart?.change is EventChange.Notice) && !it.begin.isBefore(today) }.map { e ->
                 val isTest = e.kind == AgendaKind.test
-                // L'avviso di una verifica spostata o annullata (dalla 4.2 non conta più come una verifica).
+                // L'avviso di una verifica spostata o annullata (dalla 5.0 non conta più come una verifica).
                 (e.smart?.change as? EventChange.Notice)?.let { c ->
                     val what = if (c.cancelled) "annullata" else c.to?.let { "spostata al ${Fmt.shortDay(it)}".elided() } ?: "rinviata"
                     return@map Item(
@@ -176,7 +176,7 @@ object News {
     }
 
     /**
-     * Passando alla 4.2 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano
+     * Passando alla 5.0 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano
      * senza notificarli (una volta per account).
      */
     private fun markFirstReading(model: AppModel, store: SharedPreferences, owner: String) {

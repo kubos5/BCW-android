@@ -84,7 +84,7 @@
         </activity>
 
         <!-- Icone dell'app, una per colore del tema: `AppIcons` ne tiene accesa una alla volta. Quella di serie si chiama
-             come l'attività di prima della 4.2, così l'icona già sulla Home resta al suo posto. I nomi non si cambiano
+             come l'attività di prima della 5.0, così l'icona già sulla Home resta al suo posto. I nomi non si cambiano
              e non si tolgono: Android ricorda quale è accesa anche dopo un aggiornamento, e senza un alias acceso
              BCW sparirebbe dall'elenco delle app. -->
         <activity-alias

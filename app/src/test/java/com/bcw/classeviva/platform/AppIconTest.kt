@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 
-/** L'icona dell'app nei colori del tema (4.2): colori, scelta e cambio nel launcher. */
+/** L'icona dell'app nei colori del tema (5.0): colori, scelta e cambio nel launcher. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class)

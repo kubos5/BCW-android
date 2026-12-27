@@ -23,7 +23,7 @@ import java.util.Base64
 /** Bozza generata dalle lezioni, in anteprima finché non viene applicata o scartata. */
 data class TimetableDraft(
     val entries: List<TimetableEntry>, val settings: GenerationSettings, val analyzedDays: Int, val from: LocalDate? = null, val to: LocalDate? = null,
-    /** Con "Ricavalo con il modello" (4.2): `true` se l'ha fatto il modello, `false` se non ha risposto; `null` senza. */
+    /** Con "Ricavalo con il modello" (5.0): `true` se l'ha fatto il modello, `false` se non ha risposto; `null` senza. */
     val byModel: Boolean? = null,
 ) {
     /** Chi l'ha ricavata, sotto i numeri dell'anteprima. */

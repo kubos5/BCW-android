@@ -30,7 +30,7 @@ class DemoTransport(
     /** Account genitore, per provare le giustificazioni online (come `-BCWDemoParent YES` di iOS 4.1). */
     private val parent: Boolean = parentDemo,
     /**
-     * Esempi delle funzioni intelligenti (solo Android, dalla 4.2): eventi segnati male, una domanda e una
+     * Esempi delle funzioni intelligenti (solo Android, dalla 5.0): eventi segnati male, una domanda e una
      * verifica spostata nei prossimi giorni. Spenti di serie: gli altri dati restano quelli del web.
      */
     private val smartExamples: Boolean = false,

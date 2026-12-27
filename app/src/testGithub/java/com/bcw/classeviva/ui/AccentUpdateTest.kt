@@ -13,7 +13,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-/** Aggiornando alla 4.2 con l'account BCW il passaggio da Mattone a viola non torna indietro con la sincronizzazione. */
+/** Aggiornando alla 5.0 con l'account BCW il passaggio da Mattone a viola non torna indietro con la sincronizzazione. */
 class AccentUpdateTest : AppUiHarness() {
     private val server = FakeBCW()
     private val keyStore = FakeKeyStore()

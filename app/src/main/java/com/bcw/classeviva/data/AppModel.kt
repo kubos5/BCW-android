@@ -126,7 +126,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     var registerAgenda by mutableStateOf<List<AgendaEvent>>(emptyList())
         private set
     /**
-     * L'agenda come la mostra BCW (`SmartAgenda`, dalla 4.2): verifiche segnate come eventi e viceversa,
+     * L'agenda come la mostra BCW (`SmartAgenda`, dalla 5.0): verifiche segnate come eventi e viceversa,
      * materie ricavate, prove spostate, correzioni dell'utente. Si ricalcola da sé quando cambia qualcosa di
      * ciò che legge; con "Riconosci verifiche e compiti" spento è quella del registro.
      */
