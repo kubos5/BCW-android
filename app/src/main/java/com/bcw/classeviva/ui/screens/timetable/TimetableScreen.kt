@@ -757,16 +757,18 @@ private fun NowCard(content: DayContent, now: LocalDateTime, onOpen: (TimetableE
             }
             if (current != null) WavyProgress((minute - shown.start).toFloat() / (shown.end - shown.start), Modifier.fillMaxWidth(), color = c, trackColor = c.copy(alpha = 0.22f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (current != null && next != null) {
-                    Row(
-                        Modifier.weight(1f, fill = false).height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.copy(alpha = 0.08f)).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon("chevronRight", size = 18.dp, tint = c)
-                        Text("Poi ${next.entries.first().displayTitle} alle ${TimeOfDay.string(next.start)}", style = Theme.type.style(14, 600), color = c, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Il contenitore prende tutta la riga: con uno spazio elastico accanto, la pillola ne aveva solo metà.
+                Box(Modifier.weight(1f)) {
+                    if (current != null && next != null) {
+                        Row(
+                            Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.copy(alpha = 0.08f)).padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon("chevronRight", size = 18.dp, tint = c)
+                            Text("Poi ${next.entries.first().displayTitle} alle ${TimeOfDay.string(next.start)}", style = Theme.type.style(14, 600), color = c, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
-                Spacer(Modifier.weight(1f))
                 LiveUpdateToggle(c)
             }
         }
