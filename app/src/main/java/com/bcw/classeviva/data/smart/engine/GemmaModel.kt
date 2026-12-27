@@ -228,7 +228,7 @@ internal class ModelFile(private val folder: File) {
     fun deleteModel() { model.delete(); part.delete(); clearStarts() }
     fun deleteCache() { cache.deleteRecursively() }
 
-    /** I modelli delle versioni di prima (EmbeddingGemma e Gemma 4 intero nelle prove della 4.2). */
+    /** I modelli delle versioni di prima (EmbeddingGemma e Gemma 4 intero nelle prove della 5.0). */
     fun deleteOthers() { folder.listFiles()?.filterNot { it.name.startsWith("$ID.") }?.forEach { it.deleteRecursively() } }
 
     /** Riparte da dove era arrivato. Un errore di rete è una `IOException`, da riprovare; gli altri sono per l'utente. */

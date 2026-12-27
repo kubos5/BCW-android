@@ -9,7 +9,7 @@ import java.time.LocalDate
 import kotlin.math.pow
 
 /**
- * La materia effettiva di ogni ora, prima di ricavarne l'orario (4.2, richiesta dell'utente). Una supplenza o un'attività
+ * La materia effettiva di ogni ora, prima di ricavarne l'orario (5.0, richiesta dell'utente). Una supplenza o un'attività
  * di tutti (educazione civica, orientamento, sorveglianza…) si registra nell'ora di un docente che di solito insegna altro:
  * qui quell'ora torna alla materia del suo docente. Di chi è l'ora lo dice chi ci insegna di solito la propria materia; le
  * attività di tutti si riconoscono dal nome e da come si usano: le registrano in tanti e nessuno ne fa la sua materia. Una

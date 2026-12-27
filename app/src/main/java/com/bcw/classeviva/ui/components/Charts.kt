@@ -96,7 +96,7 @@ private class ChartFrame(scope: DrawScope, private val domain: ClosedFloatingPoi
  * Andamento della media in stile Material 3 Expressive: linea spessa e arrotondata con l'area
  * tonale sotto, la fascia dell'insufficienza nel contenitore rosso e l'ultimo valore segnato da un
  * punto grande; sotto i mesi. Con `forecast` la linea continua tratteggiata oltre l'ultimo voto, in un ventaglio che si apre
- * dalla media di adesso all'intervallo previsto, scritto in un'etichetta (4.2, richiesta dell'utente).
+ * dalla media di adesso all'intervallo previsto, scritto in un'etichetta (5.0, richiesta dell'utente).
  */
 @Composable
 fun TrendChart(

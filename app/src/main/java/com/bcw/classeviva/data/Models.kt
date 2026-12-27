@@ -161,7 +161,7 @@ data class AgendaEvent(
     /** File e link del docente di un compito del modulo Compiti: restano sul sito di Classeviva. */
     val attachments: Int = 0,
     /**
-     * Come BCW ha letto l'evento, se è diverso da com'è sul registro (`SmartAgenda`, dalla 4.2): tipo,
+     * Come BCW ha letto l'evento, se è diverso da com'è sul registro (`SmartAgenda`, dalla 5.0): tipo,
      * materia ricavata, spostamenti e domande. `null` negli eventi che restano com'erano.
      */
     val smart: com.bcw.classeviva.data.smart.SmartInfo? = null,

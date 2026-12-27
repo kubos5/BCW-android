@@ -88,7 +88,7 @@ BCW+
 Orario, funzioni intelligenti, widget e lezione in corso nelle notifiche si sbloccano con BCW+, un acquisto unico, senza abbonamento. Tutto il resto è gratis.
 ```
 
-La sezione "Funzioni intelligenti" e le funzioni intelligenti tra quelle di BCW+ valgono dalla 4.2: finché sul Play Store c'è la 4.1.x vanno tolte.
+La sezione "Funzioni intelligenti" e le funzioni intelligenti tra quelle di BCW+ valgono dalla 5.0: finché sul Play Store c'è la 4.1.x vanno tolte.
 
 Altri campi
 
