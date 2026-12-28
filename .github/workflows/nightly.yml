@@ -1,0 +1,195 @@
+# Nightly: la build GitHub di una funzione in lavorazione, pubblicata come pre-release con il tag nightly-<categoria>-<numero>.
+# Si lancia a mano da Actions › Nightly › Run workflow. L'app le propone da Impostazioni › Debug › Nightly. Vedi docs/nightly.md.
+# GitHub usa la versione di questo file che sta su main; il codice da compilare viene dal ramo scritto nel modulo.
+name: Nightly
+
+on:
+  workflow_dispatch:
+    inputs:
+      ramo:
+        description: Ramo da cui prendere il codice (per esempio v5.0-registri)
+        required: true
+      categoria:
+        description: Categoria, un codice breve in minuscolo (per esempio ai o spid-cie)
+        required: true
+      nome:
+        description: Nome che legge l'utente (per esempio Funzioni AI). Vuoto = quello della volta prima
+        required: false
+      prova:
+        description: Che cosa provare, in una frase
+        required: false
+
+permissions:
+  contents: write
+
+# Una alla volta: così i numeri e la pulizia non si accavallano.
+concurrency:
+  group: nightly
+
+env:
+  BRANCH: ${{ inputs.ramo }}
+  BCW_NIGHTLY_CATEGORY: ${{ inputs.categoria }}
+  # Cresce a ogni nightly di qualsiasi categoria e non torna mai indietro.
+  BCW_NIGHTLY_NUMBER: ${{ github.run_number }}
+  TAG: nightly-${{ inputs.categoria }}-${{ github.run_number }}
+  # Quante build tenere per categoria. Le versioni di BCW fino alla 4.1.2 leggono solo le prime 20 release: con troppe
+  # nightly non vedrebbero più le stabili.
+  KEEP: 3
+  # SHA-256 del certificato della chiave fissa, come in release.yml.
+  CERTIFICATE_SHA256: 67380c3c5b69a8b51e94c844373232cf5cf78d0366a12bb54c09324eec86624d
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Controlla la categoria
+        run: |
+          if [[ ! "$BCW_NIGHTLY_CATEGORY" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+            echo "::error::Categoria non valida: $BCW_NIGHTLY_CATEGORY (solo lettere minuscole, numeri e trattini, per esempio spid-cie)"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/heads/${{ inputs.ramo }}
+          fetch-depth: 0
+
+      - name: Prepara nome e note
+        env:
+          NAME: ${{ inputs.nome }}
+          WHAT: ${{ inputs.prova }}
+        run: |
+          if ! grep -q BCW_NIGHTLY_CATEGORY app/build.gradle.kts; then
+            echo "::error::Il ramo $BRANCH non sa ancora compilare le nightly: uniscici v5.0 (o main, dopo la 5.0) e riprova"
+            exit 1
+          fi
+          base=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ ! "$base" =~ ^v[0-9]+(\.[0-9]+){1,2}$ ]]; then
+            echo "::error::L'ultima release stabile ha un tag inatteso: $base"
+            exit 1
+          fi
+          # La nightly di prima della stessa categoria: da lì il nome, se non è scritto, e le modifiche da elencare.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          previous=$(jq -c --arg category "$BCW_NIGHTLY_CATEGORY" '
+            [.[] | select(.prerelease and (.tag_name | test("^nightly-" + $category + "-[0-9]+$")))]
+            | max_by(.tag_name | capture("(?<n>[0-9]+)$").n | tonumber)
+            | (.body // "" | capture("<!-- bcw-nightly: (?<data>\\{.*\\}) -->").data | fromjson)? // {}' "$RUNNER_TEMP/releases.json")
+          [ -n "$NAME" ] || NAME=$(jq -r '.name // ""' <<< "$previous")
+          if [ -z "$NAME" ]; then
+            echo "::error::È la prima nightly della categoria $BCW_NIGHTLY_CATEGORY: scrivi anche il nome"
+            exit 1
+          fi
+          commit=$(git rev-parse HEAD)
+          since=$(jq -r '.commit // ""' <<< "$previous")
+          if [ -z "$since" ] || ! git merge-base --is-ancestor "$since" HEAD 2> /dev/null; then since=$base; fi
+          total=$(git rev-list --count --no-merges "$since..HEAD")
+          {
+            # Letto dall'app e dalla prossima nightly: non toglierlo. I ">" codificati non chiudono il commento.
+            jq -cn --arg name "$NAME" --arg branch "$BRANCH" --arg commit "$commit" --arg base "${base#v}" \
+              '{name: $name, branch: $branch, commit: $commit, base: $base, versionCode: "@CODE@"}' \
+              | sed 's/>/\\u003e/g; s/.*/<!-- bcw-nightly: & -->/'
+            echo
+            if [ -n "$WHAT" ]; then printf '%s\n\n' "$WHAT"; fi
+            echo "## Cosa è cambiato"
+            if [ "$total" = 0 ]; then echo "- Stesso codice della build precedente"; fi
+            git log --no-merges --max-count=30 --format='- %s' "$since..HEAD"
+            if [ "$total" -gt 30 ]; then echo "- E altre $((total - 30)) modifiche"; fi
+            echo
+            echo "Dal ramo \`$BRANCH\`, commit $commit. Si installa da BCW: Impostazioni › Debug › Nightly."
+          } > "$RUNNER_TEMP/note.md"
+          {
+            echo "BCW_NIGHTLY_NAME=$NAME"
+            echo "BCW_NIGHTLY_BASE=${base#v}"
+            echo "COMMIT=$commit"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Chiave di firma
+        env:
+          KEYSTORE: ${{ secrets.BCW_GITHUB_KEYSTORE }}
+          STORE_PASSWORD: ${{ secrets.BCW_GITHUB_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BCW_GITHUB_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BCW_GITHUB_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Manca il secret BCW_GITHUB_$name (Settings › Secrets and variables › Actions, vedi docs/firma.md)"
+              exit 1
+            fi
+          done
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/bcw-github.keystore"
+          {
+            echo "storeFile=$RUNNER_TEMP/bcw-github.keystore"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > github-signing.properties
+
+      - name: Compila l'APK
+        run: ./gradlew --no-daemon :app:assembleGithubRelease
+
+      - name: Controlla versione e firma
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk="BCW_$TAG.apk"
+          cp app/build/outputs/apk/github/release/app-github-release.apk "$apk"
+          badging=$("$tools/aapt2" dump badging "$apk")
+          name=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")
+          code=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
+          if [[ "$name" != *"-nightly.$BCW_NIGHTLY_CATEGORY.$BCW_NIGHTLY_NUMBER" || -z "$code" ]]; then
+            echo "::error::$apk ha versionName $name e versionCode $code: non è la nightly $TAG"
+            exit 1
+          fi
+          if ! signers=$("$tools/apksigner" verify --print-certs "$apk"); then
+            echo "$signers"
+            echo "::error::$apk non supera la verifica della firma"
+            exit 1
+          fi
+          certificate=$(printf '%s\n' "$signers" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u | paste -sd ' ' -)
+          if [ "$certificate" != "$CERTIFICATE_SHA256" ]; then
+            echo "$signers"
+            echo "::error::$apk è firmato con un'altra chiave (${certificate:-nessun certificato letto})"
+            exit 1
+          fi
+          # Quello vero dell'APK: l'app nasconde le nightly che Android non installerebbe.
+          sed -i "s/\"@CODE@\"/$code/" "$RUNNER_TEMP/note.md"
+          echo "$apk: versione $name ($code), firma $certificate"
+
+      - name: Cancella la chiave
+        if: always()
+        run: rm -f "$RUNNER_TEMP/bcw-github.keystore" github-signing.properties
+
+      - name: Pubblica la pre-release
+        run: |
+          # Il token di Actions non può creare tag su commit con workflow diversi da quelli di main, e i rami delle prove
+          # spesso li hanno. Il tag va quindi su un commit fatto apposta: il codice del ramo con i workflow di main.
+          git fetch --quiet origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          git read-tree "$COMMIT"
+          git rm -r -q --cached --ignore-unmatch .github/workflows
+          git read-tree --prefix=.github/workflows/ "origin/$DEFAULT_BRANCH:.github/workflows"
+          source=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit-tree "$(git write-tree)" -p "origin/$DEFAULT_BRANCH" -m "Nightly $BCW_NIGHTLY_NUMBER: $BCW_NIGHTLY_NAME" -m "Codice del ramo $BRANCH, commit $COMMIT, con i workflow di $DEFAULT_BRANCH.")
+          git push --quiet origin "$source:refs/tags/$TAG"
+          gh release create "$TAG" "BCW_$TAG.apk" -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+            --title "Nightly $BCW_NIGHTLY_NUMBER · $BCW_NIGHTLY_NAME" --notes-file "$RUNNER_TEMP/note.md"
+          echo "Pubblicata: [$TAG](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+      - name: Toglie le build vecchie della categoria
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          jq -r --arg category "$BCW_NIGHTLY_CATEGORY" --argjson keep "$KEEP" '
+            [.[] | select(.prerelease) | .tag_name | capture("^nightly-(?<category>.+)-(?<number>[0-9]+)$") | select(.category == $category)]
+            | sort_by(.number | tonumber) | reverse | .[$keep:][] | "nightly-\(.category)-\(.number)"' "$RUNNER_TEMP/releases.json" \
+            | while read -r old; do
+              gh release delete "$old" -R "$GITHUB_REPOSITORY" --cleanup-tag --yes
+              echo "Tolta $old"
+            done
