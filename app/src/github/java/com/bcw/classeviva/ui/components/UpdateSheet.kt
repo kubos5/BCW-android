@@ -90,7 +90,7 @@ private fun ColumnScope.InstallActions(release: ReleaseInfo, label: String, onDi
     var progress by remember { mutableFloatStateOf(-1f) }
     if (progress >= 0f) {
         WavyProgress(progress, Modifier.fillMaxWidth().padding(vertical = 8.dp))
-        Text("Scarico l'aggiornamento…", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text("Scarico…", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
         return
     }
     Button(

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -440,6 +441,31 @@ class AppUiTest : AppUiHarness() {
             shot("release-update")
         } finally {
             File(rule.activity.filesDir, "update-endpoint.txt").delete()
+        }
+    }
+
+    /**
+     * Le note della versione appena installata e l'avviso di una più recente, insieme (con una nightly capita): prima le
+     * note, poi l'avviso, mai un foglio sopra l'altro.
+     */
+    @Test
+    fun releaseNotesThenUpdate() {
+        val installed = com.bcw.classeviva.data.versionParts(com.bcw.classeviva.BuildConfig.VERSION_NAME).joinToString(".")
+        fun release(tag: String) = """{"tag_name": "$tag", "body": "Note di $tag", "published_at": "2026-12-20T10:00:00Z", "assets": []}"""
+        val file = File(rule.activity.cacheDir, "releases.json").apply { writeText("[${release("v9.9")}, ${release("v$installed")}]") }
+        val endpoint = File(rule.activity.filesDir, "update-endpoint.txt").apply { writeText(file.toURI().toString()) }
+        try {
+            startDemo()
+            rule.activity.getSharedPreferences("bcw.updates", android.content.Context.MODE_PRIVATE).edit().putString("lastRunVersion", "4.0").remove("updateCheckedAt").commit()
+            rule.runOnUiThread { model.preferences.set("updateAlerts", true) }
+            rule.activityRule.scenario.recreate()
+            waitForText("Novità di BCW $installed")
+            settle(1500)
+            rule.onAllNodesWithText("È disponibile BCW 9.9").assertCountEquals(0)
+            click("Continua")
+            waitForText("È disponibile BCW 9.9")
+        } finally {
+            endpoint.delete()
         }
     }
 

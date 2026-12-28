@@ -104,13 +104,16 @@ fun BCWRoot(model: AppModel, lock: LockState, onUnlock: () -> Unit, onSystemBars
         }
     }
     // Dopo un aggiornamento le note della versione nuova, a app pronta (mai sopra l'introduzione o il blocco).
+    var notesChecked by remember { mutableStateOf(false) }
     LaunchedEffect(model.phase, ui.onboarding, lock.locked) {
         if (model.phase == Phase.launching || ui.onboarding || lock.locked || ui.releaseSheet != null) return@LaunchedEffect
         ui.releaseSheet = ui.updates.pendingNotes()
+        notesChecked = true
     }
-    // Versione più recente su GitHub (ogni 12 ore, rispettando "Più tardi"): le note della release nuova.
-    LaunchedEffect(model.phase, ui.onboarding, lock.locked, ui.releaseSheet) {
-        if (model.phase != Phase.signedIn || ui.onboarding || lock.locked || ui.releaseSheet != null) return@LaunchedEffect
+    // Versione più recente su GitHub (ogni 12 ore, rispettando "Più tardi"): le note della release nuova. Dopo quelle
+    // della versione appena installata, non sopra: con una nightly possono servire tutte e due.
+    LaunchedEffect(model.phase, ui.onboarding, lock.locked, ui.releaseSheet, notesChecked) {
+        if (model.phase != Phase.signedIn || ui.onboarding || lock.locked || ui.releaseSheet != null || !notesChecked) return@LaunchedEffect
         val release = ui.updates.automaticCheck(model.preferences.updateAlerts) ?: return@LaunchedEffect
         ui.updateRelease = release
     }
