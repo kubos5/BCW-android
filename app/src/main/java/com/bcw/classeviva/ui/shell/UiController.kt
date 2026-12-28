@@ -8,6 +8,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -46,6 +47,9 @@ class UiController(val context: Context, val scope: CoroutineScope) {
     var addAccount by mutableStateOf(false)
     /** Introduzione aperta (prima apertura o "Rivedi l'introduzione"). */
     var onboarding by mutableStateOf(false)
+    /** Quante volte è stata aperta: ogni apertura è una schermata a sé (quella di prima può essere ancora in vista, coperta da un cerchio). */
+    var onboardingOpening by mutableIntStateOf(1)
+        private set
     /** BCW in bianco e nero durante l'introduzione, finché non si sceglie un colore. */
     var monochrome by mutableStateOf(false)
     /** Il passaggio da cui parte l'introduzione (0 = il benvenuto; dal menu di debug anche gli altri). */
@@ -57,8 +61,8 @@ class UiController(val context: Context, val scope: CoroutineScope) {
      * contorno (iOS 4.1, richiesta dell'utente). `null` con i colori del sistema.
      */
     var previousAccent by mutableStateOf<String?>(null)
-    /** Cambia il tema con un cerchio che si allarga da un punto (lo imposta `BCWRoot`). */
-    internal var revealer: (Offset?, () -> Unit) -> Unit = { _, change -> change() }
+    /** I cerchi con cui cambia il tema. */
+    val reveal = ThemeReveal(scope).also { it.page = { if (onboarding) onboardingOpening else ThemeReveal.APP } }
     /** Account del dispositivo da abbinare dopo l'accesso all'account BCW. */
     var linkCandidates by mutableStateOf<List<com.bcw.classeviva.data.SavedAccount>>(emptyList())
     /** Note di rilascio da mostrare (dopo un aggiornamento o da Impostazioni › Generale). */
@@ -90,7 +94,7 @@ class UiController(val context: Context, val scope: CoroutineScope) {
     fun ask(request: ConfirmRequest) { confirm = request }
 
     /** Applica `change` (colori, tema chiaro o scuro): i nuovi colori arrivano con un cerchio da `center`. */
-    fun reveal(center: Offset?, change: () -> Unit) = revealer(center, change)
+    fun reveal(center: Offset?, change: () -> Unit) = reveal.start(center, change)
 
     /**
      * Riapre l'introduzione dalle Impostazioni o dall'accesso: un cerchio svuota BCW dei colori e sotto
@@ -104,6 +108,7 @@ class UiController(val context: Context, val scope: CoroutineScope) {
         previousAccent = accent
         reveal(null) {
             monochrome = true
+            onboardingOpening++
             onboarding = true
         }
     }

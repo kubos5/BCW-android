@@ -328,18 +328,23 @@ fun bcwColors(context: android.content.Context, settings: ThemeSettings, dark: B
     )
 }
 
-@Composable
-fun isDarkTheme(settings: ThemeSettings): Boolean = when (settings.appearance) {
+/** I colori con cui si compongono le schermate: ogni ruolo ha il suo ([distinct]). */
+fun themeColors(context: android.content.Context, settings: ThemeSettings, dark: Boolean): BCWColors = bcwColors(context, settings, dark).distinct()
+
+fun ThemeSettings.isDark(system: Boolean): Boolean = when (appearance) {
     AppearanceMode.light -> false
     AppearanceMode.dark -> true
-    AppearanceMode.system -> isSystemInDarkTheme()
+    AppearanceMode.system -> system
 }
+
+@Composable
+fun isDarkTheme(settings: ThemeSettings): Boolean = settings.isDark(isSystemInDarkTheme())
 
 @Composable
 fun BCWTheme(settings: ThemeSettings, content: @Composable () -> Unit) {
     val dark = isDarkTheme(settings)
     val context = LocalContext.current
-    val colors = remember(settings, dark) { bcwColors(context, settings, dark) }
+    val colors = remember(settings, dark) { themeColors(context, settings, dark) }
     val radii = remember(settings.corners) { Radii.of(settings.corners) }
     val type = remember(settings.roundedText) {
         when (settings.roundedText) {

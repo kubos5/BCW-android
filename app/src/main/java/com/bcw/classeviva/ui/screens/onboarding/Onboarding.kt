@@ -111,6 +111,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -162,6 +163,7 @@ import com.bcw.classeviva.data.DEFAULT_ACCENT
 import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.ui.theme.normalizeHex
 import com.bcw.classeviva.util.plural
+import com.bcw.classeviva.ui.shell.keepsOwnColors
 import com.bcw.classeviva.ui.shell.rememberSpin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -206,10 +208,12 @@ private val SWATCH_SHAPES = listOf("cookie9Sided", "sunny", "clover4Leaf", "cook
  * Rivedi l'introduzione. Finché non si sceglie un colore BCW è in bianco e nero; i colori arrivano
  * con un cerchio che si allarga dal campione toccato. In cima a ogni passaggio una forma di M3
  * Expressive che si trasforma nella successiva; sotto il contenuto che scorre di lato (asse
- * condiviso) e le azioni ferme in fondo.
+ * condiviso) e le azioni ferme in fondo. Appena chiusa ([open] falso) resta finché il cerchio non l'ha
+ * coperta: si muove ancora, ma il gesto indietro è già dell'app.
  */
 @Composable
-fun OnboardingScreen() {
+fun OnboardingScreen(open: Boolean = true) {
+    val focus = LocalFocusManager.current
     val model = LocalModel.current
     val ui = LocalUi.current
     val prefs = model.preferences
@@ -281,6 +285,8 @@ fun OnboardingScreen() {
 
     fun finish(center: Offset?) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        // L'introduzione resta finché il cerchio non la copre: la tastiera, se era aperta, si chiude subito.
+        focus.clearFocus()
         model.markOnboardingCompleted()
         ui.reveal(center) {
             ui.monochrome = false
@@ -322,7 +328,7 @@ fun OnboardingScreen() {
         return kotlin.math.floor(d.value).dp
     }
 
-    BackHandler(enabled = index > 0) {
+    BackHandler(enabled = open && index > 0) {
         if (current == Step.timetable && draft != null) {
             dir = -1
             draft = null
@@ -716,7 +722,7 @@ private fun ColorSwatch(name: String, shape: String, selected: Boolean, previous
         Box(
             modifier.size(60.dp).scale(scale).drawBehind {
                 if (ring > 0.01f) drawShapeOutline(shape, outline.copy(alpha = ring), distance = 5.dp.toPx(), width = 2.dp.toPx())
-            },
+            }.keepsOwnColors(),
             contentAlignment = Alignment.Center,
         ) {
             fill(Modifier.fillMaxSize().clip(ShapeNames.shape(shape)))

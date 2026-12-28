@@ -2,25 +2,10 @@ package com.bcw.classeviva.ui
 
 import com.bcw.classeviva.ui.components.BCWModalSheet
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +26,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.Phase
@@ -73,11 +57,15 @@ import com.bcw.classeviva.ui.shell.LocalScreenMemory
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.MainShell
 import com.bcw.classeviva.ui.shell.ScreenMemory
+import com.bcw.classeviva.ui.shell.ThemeReveal
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.shell.UiController
 import com.bcw.classeviva.ui.theme.BCWTheme
+import com.bcw.classeviva.ui.theme.MotionStyle
 import com.bcw.classeviva.ui.theme.Theme
 import com.bcw.classeviva.ui.theme.ThemeSettings
+import com.bcw.classeviva.ui.theme.isDark
+import com.bcw.classeviva.ui.theme.themeColors
 import com.bcw.classeviva.ui.viewer.FileViewer
 import kotlinx.coroutines.launch
 
@@ -114,111 +102,65 @@ fun BCWRoot(model: AppModel, lock: LockState, onUnlock: () -> Unit, onSystemBars
         val release = ui.updates.automaticCheck(model.preferences.updateAlerts) ?: return@LaunchedEffect
         ui.updateRelease = release
     }
-    val settings = ThemeSettings.from(model.preferences).copy(monochrome = ui.onboarding && ui.monochrome)
+    val appSettings = ThemeSettings.from(model.preferences)
+    val settings = appSettings.copy(monochrome = ui.onboarding && ui.monochrome)
     // Memoria delle pagine per sessione (account o demo): cambiando sessione si azzera.
     val sessionKey = "${model.isDemo}-${model.activeAccountID}-${model.cloud?.user?.id}"
     val memory = remember(sessionKey) { ScreenMemory() }
     LaunchedEffect(sessionKey) { navigator.reset() }
 
-    BCWTheme(settings) {
-        val dark = Theme.isDark
-        LaunchedEffect(dark) { onSystemBars(dark) }
-        // Il colore del contenuto predefinito (icone delle barre, testi senza colore) segue il tema: senza, era nero anche nel tema scuro.
-        CompositionLocalProvider(
-            LocalModel provides model, LocalUi provides ui, LocalNavigator provides navigator, LocalScreenMemory provides memory,
-            LocalContentColor provides Theme.scheme.onSurface,
-        ) {
-            ThemeReveal(ui) {
-                val alpha by animateFloatAsState(if (model.isChangingSession) 0f else 1f, tween(if (model.isChangingSession) 180 else 260), label = "session")
-                val reduced = Theme.reducedMotion
-                // Sotto l'introduzione l'app non esiste per TalkBack (ci torna alla fine dell'introduzione).
-                val hidden = if (ui.onboarding) Modifier.clearAndSetSemantics {} else Modifier
-                AnimatedContent(model.phase, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "phase", modifier = Modifier.alpha(alpha).then(hidden)) { phase ->
-                    when (phase) {
-                        Phase.launching -> Launching()
-                        Phase.signedOut -> LoginScreen()
-                        Phase.signedIn -> MainShell()
+    val reveal = ui.reveal
+    val systemDark = isSystemInDarkTheme()
+    reveal.reduced = settings.motion == MotionStyle.reduced
+    reveal.colors = {
+        // Lette in questo momento: con due tocchi nello stesso fotogramma quelle composte sarebbero vecchie.
+        val now = ThemeSettings.from(model.preferences).copy(monochrome = ui.onboarding && ui.monochrome)
+        themeColors(context, now, now.isDark(systemDark))
+    }
+    CompositionLocalProvider(LocalModel provides model, LocalUi provides ui, LocalNavigator provides navigator, LocalScreenMemory provides memory) {
+        Box(Modifier.fillMaxSize()) {
+            reveal.Host {
+                // Coperta dall'introduzione, l'app non si ricompone a ogni colore scelto: quelli nuovi le arrivano a
+                // cerchi finiti (o chiudendo l'introduzione), così i cerchi scorrono senza intoppi.
+                reveal.Page(ThemeReveal.APP, heldWhile(ui.onboarding && reveal.circles.isNotEmpty(), appSettings)) {
+                    val alpha by animateFloatAsState(if (model.isChangingSession) 0f else 1f, tween(if (model.isChangingSession) 180 else 260), label = "session")
+                    val reduced = Theme.reducedMotion
+                    AnimatedContent(model.phase, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "phase", modifier = Modifier.alpha(alpha)) { phase ->
+                        when (phase) {
+                            Phase.launching -> Launching()
+                            Phase.signedOut -> LoginScreen()
+                            Phase.signedIn -> MainShell()
+                        }
                     }
                 }
-                if (ui.onboarding) OnboardingScreen()
-                Overlays()
-                OpenedTimetable(lock)
-                SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
-                if (lock.locked) LockScreen(onUnlock)
+                // L'introduzione aperta e, finché un cerchio non l'ha coperta, quella appena chiusa, con i suoi colori.
+                for (id in if (ui.onboarding) reveal.leaving + ui.onboardingOpening else reveal.leaving) key(id) {
+                    val open = ui.onboarding && id == ui.onboardingOpening
+                    reveal.Page(id, heldWhile(!open, settings)) { OnboardingScreen(open) }
+                }
+            }
+            BCWTheme(settings) {
+                val dark = Theme.isDark
+                LaunchedEffect(dark) { onSystemBars(dark) }
+                // Il colore del contenuto predefinito (icone delle barre, testi senza colore) segue il tema: senza, era nero anche nel tema scuro.
+                CompositionLocalProvider(LocalContentColor provides Theme.scheme.onSurface) {
+                    Overlays()
+                    OpenedTimetable(lock)
+                    SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
+                    if (lock.locked) LockScreen(onUnlock)
+                }
             }
         }
     }
 }
 
-/** Durata e curva del cerchio, come `revealTheme` del web. */
-private const val REVEAL_DURATION = 1150
-private val revealEasing = CubicBezierEasing(0.42f, 0f, 0.18f, 1f)
-
-/** Opacità dell'anello lungo il cerchio: compare, resta un po' e svanisce (come sul web). */
-private fun ringAlpha(t: Float): Float = when {
-    t < 0.12f -> 0.5f * t / 0.12f
-    t < 0.6f -> 0.5f - 0.2f * (t - 0.12f) / 0.48f
-    else -> 0.3f * (1f - (t - 0.6f) / 0.4f)
-}.coerceIn(0f, 1f)
-
-/**
- * Il cambio di tema con un cerchio (come `revealTheme` del web): si fotografa la schermata con i
- * colori di prima, si applica il cambio e la foto si apre con un cerchio che si allarga dal punto
- * toccato. Sul bordo un anello del nuovo colore primario separa il dentro dal fuori: nasce spesso e
- * si assottiglia allargandosi. Con le animazioni ridotte il cambio è immediato.
- */
+/** [value], ma fermo all'ultimo di prima finché [held] è vero. */
 @Composable
-private fun ThemeReveal(ui: UiController, content: @Composable BoxScope.() -> Unit) {
-    val layer = rememberGraphicsLayer()
-    val scope = rememberCoroutineScope()
-    val reduced = Theme.reducedMotion
-    var snapshot by remember { mutableStateOf<ImageBitmap?>(null) }
-    var center by remember { mutableStateOf(Offset.Zero) }
-    var far by remember { mutableFloatStateOf(0f) }
-    val progress = remember { Animatable(0f) }
-    SideEffect {
-        ui.revealer = { point, change ->
-            if (reduced || snapshot != null) change()
-            else scope.launch {
-                // Se la foto non riesce (succede dove la GPU non si può rileggere, come in alcuni
-                // emulatori) Android dà un'immagine senza bitmap: allora il cambio è immediato.
-                val image = runCatching { layer.toImageBitmap().takeIf { it.width > 0 && it.height > 0 } }.getOrNull()
-                if (image == null) {
-                    change()
-                    return@launch
-                }
-                val c = point ?: Offset(image.width / 2f, image.height / 2f)
-                center = c
-                far = listOf(Offset.Zero, Offset(image.width.toFloat(), 0f), Offset(0f, image.height.toFloat()), Offset(image.width.toFloat(), image.height.toFloat()))
-                    .maxOf { (it - c).getDistance() }
-                progress.snapTo(0f)
-                snapshot = image
-                change()
-                progress.animateTo(1f, tween(REVEAL_DURATION, easing = LinearEasing))
-                snapshot = null
-            }
-        }
-    }
-    Box(
-        Modifier.fillMaxSize().background(Theme.scheme.surface).drawWithContent {
-            layer.record { this@drawWithContent.drawContent() }
-            drawLayer(layer)
-        },
-        content = content,
-    )
-    snapshot?.let { image ->
-        val ring = Theme.scheme.primary
-        Canvas(Modifier.fillMaxSize()) {
-            val t = progress.value
-            val eased = revealEasing.transform(t)
-            val radius = 0.5f + eased * (far + 8.dp.toPx())
-            val hole = Path().apply { addOval(Rect(center, radius)) }
-            clipPath(hole, ClipOp.Difference) { drawImage(image) }
-            // Il tratto è centrato sul bordo del cerchio: metà sopra la schermata di prima, metà sopra la nuova.
-            val width = (26f + (2f - 26f) * eased).dp.toPx()
-            drawCircle(ring.copy(alpha = ringAlpha(t)), radius, center, style = Stroke(width))
-        }
-    }
+private fun <T> heldWhile(held: Boolean, value: T): T {
+    val last = remember { arrayOf<Any?>(value) }
+    if (!held) last[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return last[0] as T
 }
 
 @Composable
