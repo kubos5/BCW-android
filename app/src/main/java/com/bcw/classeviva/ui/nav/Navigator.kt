@@ -134,18 +134,16 @@ class Navigator {
     /**
      * Collegamenti (widget, notifiche, "Mostra in Orario"): la scheda [t] sulla sua pagina principale.
      * Senza l'effetto del nuovo tocco di [select]: con la scheda già aperta la Dashboard tornava a
-     * domani subito dopo aver preso il giorno del collegamento.
+     * domani subito dopo aver preso il giorno del collegamento. Con [pages] apre quelle, una sull'altra.
      */
-    fun show(t: Tab) {
+    fun show(t: Tab, pages: List<Page> = emptyList()) {
         searching = false
+        val stack = listOf(Page.Root(t)) + pages
         if (t != tab) {
             direction = 0
             tab = t
-        }
-        if (stack(t).size > 1) {
-            direction = -1
-            stacks[t] = listOf(Page.Root(t))
-        }
+        } else if (stack != stack(t)) direction = if (pages.isEmpty()) -1 else 1
+        if (stack != stack(t)) stacks[t] = stack
     }
 
     /** Apre una pagina dentro Tu (le sezioni stanno lì sui telefoni). */

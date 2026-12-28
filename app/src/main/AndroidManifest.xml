@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Il download di Gemma con BCW chiusa (`ModelTransferService`, da Android 14). -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
 
     <!-- Apri con, condividi, calendario e schede personalizzate del browser. -->
     <queries>
@@ -122,6 +124,7 @@
 
         <receiver android:name=".platform.ReminderReceiver" android:exported="false" />
         <receiver android:name=".platform.LiveUpdateReceiver" android:exported="false" />
+        <receiver android:name=".platform.ModelNotificationReceiver" android:exported="false" />
         <receiver android:name=".platform.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -161,6 +164,18 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next_test" />
         </receiver>
+        <!-- Il download di Gemma: da Android 14 un trasferimento avviato dall'utente, prima il servizio in primo piano di
+             WorkManager. Quello da Android 14 non parte mai (`ModelDownloadWorker`), quindi il permesso
+             FOREGROUND_SERVICE_DATA_SYNC, che andrebbe motivato nella Play Console, non serve. -->
+        <service
+            android:name=".data.smart.engine.ModelTransferService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:ignore="ForegroundServicePermission"
+            tools:node="merge" />
         <!-- Gemini Nano (ML Kit): si avvia solo se lo si sceglie (`GeminiNano`), non a ogni apertura di BCW. -->
         <provider
             android:name="com.google.mlkit.common.internal.MlKitInitProvider"

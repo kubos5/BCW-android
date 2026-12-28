@@ -1,5 +1,9 @@
 package com.bcw.classeviva.ui.screens.settings
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +49,7 @@ import com.bcw.classeviva.data.smart.engine.GeminiNano
 import com.bcw.classeviva.data.smart.engine.GemmaModel
 import com.bcw.classeviva.data.smart.engine.ModelFile
 import com.bcw.classeviva.data.smart.engine.SmartAssistant
+import com.bcw.classeviva.platform.Notifier
 import com.bcw.classeviva.ui.components.ButtonRow
 import com.bcw.classeviva.ui.components.Cell
 import com.bcw.classeviva.ui.components.ChipFlow
@@ -57,6 +62,8 @@ import com.bcw.classeviva.ui.components.Pill
 import com.bcw.classeviva.ui.components.SupportFooterLink
 import com.bcw.classeviva.ui.components.SupportTopic
 import com.bcw.classeviva.ui.components.WavyProgress
+import com.bcw.classeviva.ui.shell.ConfirmRequest
+import com.bcw.classeviva.ui.shell.DialogAction
 import com.bcw.classeviva.ui.shell.LocalModel
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.PageScaffold
@@ -188,6 +195,8 @@ internal sealed interface Install {
     /** Da scaricare; `detail` dice quanto pesa o, se è `failed`, perché l'ultima volta non è riuscito. */
     data class Missing(val action: String, val detail: String, val failed: Boolean) : Install
     data class Arriving(val title: String, val progress: Float?, val detail: String) : Install
+    /** Sospeso dall'utente: riprende da dove era arrivato. */
+    data class Paused(val progress: Float, val detail: String) : Install
     data class Ready(val title: String, val detail: String?) : Install
 }
 
@@ -216,37 +225,66 @@ internal fun installOf(model: DeviceModel): Install {
             else -> Install.Arriving("Sta per partire…", null, amount(0f))
         }
         GemmaModel.State.Checking -> Install.Arriving("Controllo il file…", null, "Ci vuole meno di un minuto.")
+        is GemmaModel.State.Paused -> Install.Paused(state.progress, "Hai già ${amount(state.progress)}: restano sul telefono e il download riprende da lì.")
         GemmaModel.State.Ready -> Install.Ready("Gemma 4 è pronto", "${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)} sul telefono")
         else -> {
             val failure = (state as? GemmaModel.State.Failed)?.message
             Install.Missing(
-                if (failure != null) "Riprova" else if (smart.gemma.partialBytes > 0) "Riprendi il download" else "Scarica Gemma 4",
-                failure ?: "${size(ModelFile.BYTES - smart.gemma.partialBytes)} con il Wi-Fi, poi ne occupa ${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)}",
+                if (failure != null) "Riprova" else "Scarica Gemma 4",
+                failure ?: "${size(ModelFile.BYTES)} con il Wi-Fi, poi ne occupa ${size(ModelFile.BYTES + ModelFile.CACHE_BYTES)}",
                 failure != null,
             )
         }
     }
 }
 
-/** Scarica un modello del telefono; Gemma, senza Wi-Fi, solo dopo averlo chiesto. */
+/** Scarica un modello del telefono, o riprende; Gemma, senza Wi-Fi, solo dopo averlo chiesto. */
 @Composable
 internal fun rememberModelDownload(): (DeviceModel) -> Unit {
     val smart = LocalModel.current.smart
     val context = LocalContext.current
     var asksMetered by remember { mutableStateOf(false) }
+    // Il download si segue dalla notifica, ma parte anche senza il permesso.
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    fun start(wifiOnly: Boolean) {
+        smart.gemma.startDownload(wifiOnly)
+        if (Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(context)) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
     if (asksMetered) AlertDialog(
         onDismissRequest = { asksMetered = false },
         title = { Text("Scaricare con la rete mobile?") },
-        text = { Text("Gemma 4 pesa ${size(ModelFile.BYTES)} e questa connessione ha un limite di dati. Se aspetti, il download parte da solo con il Wi-Fi.") },
-        confirmButton = { Button(onClick = { asksMetered = false; smart.gemma.startDownload(wifiOnly = true) }) { Text("Aspetta il Wi-Fi") } },
-        dismissButton = { TextButton(onClick = { asksMetered = false; smart.gemma.startDownload(wifiOnly = false) }) { Text("Scarica ora") } },
+        text = {
+            val left = ModelFile.BYTES - smart.gemma.partialBytes
+            Text("${if (left < ModelFile.BYTES) "Mancano ${size(left)}" else "Gemma 4 pesa ${size(left)}"} e questa connessione ha un limite di dati. Se aspetti, il download parte da solo con il Wi-Fi.")
+        },
+        confirmButton = { Button(onClick = { asksMetered = false; start(wifiOnly = true) }) { Text("Aspetta il Wi-Fi") } },
+        dismissButton = { TextButton(onClick = { asksMetered = false; start(wifiOnly = false) }) { Text("Scarica ora") } },
     )
     return { model ->
         when {
             model == DeviceModel.nano -> smart.nano.download()
             isMetered(context) -> asksMetered = true
-            else -> smart.gemma.startDownload(wifiOnly = true)
+            else -> start(wifiOnly = true)
         }
+    }
+}
+
+/** Ferma il download di Gemma, cioè lo annulla: se si perde qualcosa lo dice prima. */
+@Composable
+private fun rememberModelStop(): () -> Unit {
+    val gemma = LocalModel.current.smart.gemma
+    val ui = LocalUi.current
+    fun stop() { gemma.stopDownload(); ui.toast("Download fermato.") }
+    return {
+        val part = gemma.partialBytes
+        if (part < 1_000_000) stop()
+        else ui.ask(ConfirmRequest(
+            "Fermare il download?",
+            "I ${size(part)} già scaricati si cancellano, e la prossima volta si riparte da capo. Per continuare più tardi basta sospenderlo.",
+            DialogAction("Ferma", destructive = true, ::stop),
+            extra = if (gemma.state is GemmaModel.State.Downloading || gemma.state is GemmaModel.State.Waiting) listOf(DialogAction("Sospendi") { gemma.pauseDownload() }) else emptyList(),
+            cancelLabel = "Indietro",
+        ))
     }
 }
 
@@ -268,15 +306,24 @@ internal fun DeviceStatus(model: DeviceModel, actions: Boolean) {
     val ui = LocalUi.current
     val reduced = Theme.reducedMotion
     val download = rememberModelDownload()
+    val stop = rememberModelStop()
+    val stopButton = @Composable { TextButton(onClick = stop, colors = ButtonDefaults.textButtonColors(contentColor = Theme.scheme.error)) { Text("Ferma") } }
     val error = smart.errorOf(if (model == DeviceModel.nano) smart.nano else smart.gemma)
     AnimatedContent(installOf(model), contentKey = { it::class to model }, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "install") { install ->
         when (install) {
             is Install.Missing -> StatusCell(if (install.failed) "alertCircle" else "download", if (install.failed) "Non si è scaricato" else "Da scaricare", install.detail, problem = install.failed, buttons = if (actions) ({
                 Button(onClick = { download(model) }) { Text(install.action) }
+                if (install.failed && model == DeviceModel.gemma && smart.gemma.partialBytes > 0) stopButton()
             }) else null)
             is Install.Arriving -> StatusCell("download", install.title, install.detail, progress = { WavyProgress(install.progress, Modifier.fillMaxWidth(), trackColor = Theme.scheme.primary.copy(alpha = 0.24f)) },
                 buttons = if (actions && model == DeviceModel.gemma && smart.gemma.state != GemmaModel.State.Checking) ({
-                    FilledTonalButton(onClick = { smart.gemma.cancelDownload() }) { Text("Ferma") }
+                    FilledTonalButton(onClick = { smart.gemma.pauseDownload() }) { Text("Sospendi") }
+                    stopButton()
+                }) else null)
+            is Install.Paused -> StatusCell("pauseFill", "Download sospeso", install.detail, progress = { WavyProgress(install.progress, Modifier.fillMaxWidth(), trackColor = Theme.scheme.primary.copy(alpha = 0.24f), isStill = true) },
+                buttons = if (actions) ({
+                    Button(onClick = { download(model) }) { Text("Riprendi") }
+                    stopButton()
                 }) else null)
             is Install.Ready -> {
                 // Anche quando se ne usa un altro: scaricato, occupa comunque il suo spazio.

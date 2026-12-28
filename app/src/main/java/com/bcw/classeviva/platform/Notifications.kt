@@ -19,11 +19,12 @@ import com.bcw.classeviva.R
 import com.bcw.classeviva.data.ReminderPlanItem
 import com.bcw.classeviva.util.Dates
 
-/** Notifiche: novità, promemoria e lezione in corso, ognuna nel suo canale. */
+/** Notifiche: novità, promemoria, lezione in corso e download dei modelli, ognuna nel suo canale. */
 object Notifier {
     const val NEWS = "news"
     const val REMINDERS = "reminders"
     const val LIVE = "live"
+    const val MODELS = "models"
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -35,6 +36,10 @@ object Notifier {
         })
         manager.createNotificationChannel(NotificationChannel(LIVE, "Lezione in corso", NotificationManager.IMPORTANCE_LOW).apply {
             description = "La lezione in corso e la prossima, durante la giornata"
+            setShowBadge(false)
+        })
+        manager.createNotificationChannel(NotificationChannel(MODELS, "Download dei modelli", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "A che punto è il modello delle funzioni intelligenti mentre si scarica"
             setShowBadge(false)
         })
     }

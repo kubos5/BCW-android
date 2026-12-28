@@ -91,10 +91,11 @@ internal fun ModelPage(onNext: () -> Unit) {
         "Aggiungi un modello",
         "Tutto quello che hai visto lo fanno già le regole di BCW. Un modello AI capisce anche gli avvisi scritti in modo strano.",
         actions = {
-            if (install is Install.Missing) {
-                Button(onClick = { download(device) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            val action = (install as? Install.Missing)?.action ?: "Riprendi il download".takeIf { install is Install.Paused }
+            if (action != null) {
+                Button(onClick = { download(device!!) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                     Icon("download", size = 20.dp)
-                    Text(install.action, Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
+                    Text(action, Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
                 }
                 TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Lo farò dopo") }
             } else NextButton(onClick = onNext)

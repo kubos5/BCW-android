@@ -51,7 +51,12 @@ enum class Phase { launching, signedOut, signedIn }
  * La shell sceglie la scheda; il giorno (e il dettaglio dell'evento) li apre la scheda, che poi lo
  * cancella (`AppModel.openedLink = null`), come `DeepLink` di iOS.
  */
-data class OpenedLink(val tab: String, val day: LocalDate?, val event: String? = null, val id: Long = System.nanoTime())
+data class OpenedLink(val tab: String, val day: LocalDate?, val event: String? = null, val id: Long = System.nanoTime()) {
+    companion object {
+        /** Non una scheda, ma la pagina del modello delle funzioni intelligenti. */
+        const val MODEL = "model"
+    }
+}
 
 /** Ganci verso Android (notifiche, promemoria, widget), impostati dall'applicazione. */
 interface PlatformHooks {
@@ -1452,7 +1457,8 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     /**
      * `bcw://orario?giorno=AAAA-MM-GG` (con `&evento=<id>` il dettaglio dell'evento, solo con il giorno),
      * `bcw://dashboard?giorno=…`, `bcw://voti`, `bcw://tu`. `bcw://app` (tocco sulla notifica "Orario di
-     * oggi" con "Apri BCW") apre BCW e basta, senza cambiare scheda.
+     * oggi" con "Apri BCW") apre BCW e basta, senza cambiare scheda. `bcw://modello` (notifica del download di
+     * Gemma) apre Impostazioni › Funzioni intelligenti › Modello; dall'introduzione, che ha già la sua, solo BCW.
      */
     fun open(uri: android.net.Uri) {
         if (uri.scheme?.lowercase() != "bcw") return
@@ -1468,6 +1474,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
             "dashboard" -> "dashboard"
             "voti" -> "grades"
             "tu" -> "you"
+            "modello" -> if (phase == Phase.signedOut) return else OpenedLink.MODEL
             else -> return
         }
         val event = if (tab == "timetable" && day != null) uri.getQueryParameter("evento")?.takeIf { it.isNotBlank() } else null

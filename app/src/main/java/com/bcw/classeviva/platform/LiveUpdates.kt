@@ -8,10 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,9 +18,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.graphics.PathParser
 import androidx.core.graphics.drawable.IconCompat
-import androidx.graphics.shapes.toPath
 import com.bcw.classeviva.BCWApplication
 import com.bcw.classeviva.R
 import com.bcw.classeviva.data.AppModel
@@ -36,8 +31,6 @@ import com.bcw.classeviva.data.timetable.LiveItem
 import com.bcw.classeviva.data.timetable.LiveLesson
 import com.bcw.classeviva.data.timetable.LivePhase
 import com.bcw.classeviva.data.timetable.LivePlan
-import com.bcw.classeviva.ui.components.ShapeNames
-import com.bcw.classeviva.ui.icons.IconPaths
 import com.bcw.classeviva.ui.theme.BCWColors
 import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.bcwColors
@@ -467,63 +460,31 @@ object LiveUpdates {
      * spunta alla fine. Con `outlined` un bordo del colore della superficie (per la barra).
      */
     private fun phaseBitmap(context: Context, phase: LivePhase, colors: BCWColors, accent: Color, size: Int, outlined: Boolean = false): Bitmap {
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
         val name = when (phase.kind) {
             LivePhase.Kind.before -> "sunny"
             LivePhase.Kind.lesson -> "cookie12Sided"
             LivePhase.Kind.pause -> "cookie9Sided"
             LivePhase.Kind.finished -> "circle"
         }
-        val path = ShapeNames.polygon(name).toPath(Path())
-        val inset = if (outlined) size * 0.08f else 0f
-        path.transform(Matrix().apply {
-            setScale(size - inset * 2, size - inset * 2)
-            postTranslate(inset, inset)
-        })
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        if (outlined) {
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = inset * 2
-            paint.strokeJoin = Paint.Join.ROUND
-            paint.color = colors.scheme.surface.toArgb()
-            canvas.drawPath(path, paint)
-            paint.style = Paint.Style.FILL
-        }
-        paint.color = accent.toArgb()
-        canvas.drawPath(path, paint)
-        val on = colors.scheme.surface.toArgb()
-        when (phase.kind) {
-            LivePhase.Kind.before, LivePhase.Kind.lesson -> if (!outlined) {
-                val letters = LiveTexts.initials(phase.lesson?.title ?: "", 2)
-                val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = on
-                    textAlign = Paint.Align.CENTER
-                    typeface = ResourcesCompat.getFont(context, R.font.google_sans_flex)
-                    fontVariationSettings = "'wght' 700, 'ROND' 100"
-                    textSize = size * 0.36f
+        return NotificationArt.shape(name, colors, accent, size, outlined) { canvas, on ->
+            when (phase.kind) {
+                LivePhase.Kind.before, LivePhase.Kind.lesson -> if (!outlined) {
+                    val letters = LiveTexts.initials(phase.lesson?.title ?: "", 2)
+                    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = on
+                        textAlign = Paint.Align.CENTER
+                        typeface = ResourcesCompat.getFont(context, R.font.google_sans_flex)
+                        fontVariationSettings = "'wght' 700, 'ROND' 100"
+                        textSize = size * 0.36f
+                    }
+                    val bounds = android.graphics.Rect()
+                    text.getTextBounds(letters, 0, letters.length, bounds)
+                    canvas.drawText(letters, size / 2f, size / 2f - bounds.exactCenterY(), text)
                 }
-                val bounds = android.graphics.Rect()
-                text.getTextBounds(letters, 0, letters.length, bounds)
-                canvas.drawText(letters, size / 2f, size / 2f - bounds.exactCenterY(), text)
+                LivePhase.Kind.pause -> NotificationArt.icon(canvas, "coffeeFill", size * (if (outlined) 0.46f else 0.5f), size, on)
+                LivePhase.Kind.finished -> NotificationArt.icon(canvas, "checkCircleFill", size * 0.56f, size, on)
             }
-            LivePhase.Kind.pause -> drawIcon(canvas, "coffeeFill", size * (if (outlined) 0.46f else 0.5f), size, on)
-            LivePhase.Kind.finished -> drawIcon(canvas, "checkCircleFill", size * 0.56f, size, on)
         }
-        return bitmap
-    }
-
-    /** Un'icona Material Symbols (tracciato 960 × 960) al centro. */
-    private fun drawIcon(canvas: Canvas, name: String, side: Float, size: Int, color: Int) {
-        val data = IconPaths.paths[name] ?: return
-        val path = runCatching { PathParser.createPathFromPathData(data) }.getOrNull() ?: return
-        val scale = side / 960f
-        path.transform(Matrix().apply {
-            setTranslate(0f, 960f)
-            postScale(scale, scale)
-            postTranslate((size - side) / 2f, (size - side) / 2f)
-        })
-        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
     }
 
     fun cancel(context: Context) {

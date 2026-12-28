@@ -729,6 +729,9 @@ class SmartUiTest : AppUiHarness() {
         dark(true)
         shot("onboarding-model-5-dark")
         dark(false)
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Paused(0.42f) }
+        waitForText("Riprendi il download")
+        shot("onboarding-model-5b-paused")
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Failed("Il file scaricato è rovinato. Riprova.") }
         waitForText("Il file scaricato è rovinato. Riprova.")
         shot("onboarding-model-6-failed")
@@ -826,7 +829,7 @@ class SmartUiTest : AppUiHarness() {
         }
         // Il download vero qui non parte: si toglie, o resterebbe in coda per le prove dopo.
         // La barra c'è dal primo momento: finché non arriva niente si muove da sola.
-        rule.runOnUiThread { smart.gemma.cancelDownload(); smart.gemma.testState = GemmaModel.State.Waiting(0f, needsWifi = false) }
+        rule.runOnUiThread { smart.gemma.stopDownload(); smart.gemma.testState = GemmaModel.State.Waiting(0f, needsWifi = false) }
         waitForText("Sta per partire…")
         assertEquals(moving, bar())
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0f) }
@@ -839,7 +842,8 @@ class SmartUiTest : AppUiHarness() {
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Downloading(0.42f) }
         waitForText("403 MB di 960 MB. Puoi uscire da BCW: il download continua.")
         waitFor("la barra di Gemma") { bar()?.let { it.current in 0.41f..0.43f } == true }
-        check(shows("Ferma"))
+        check(shows("Sospendi") && shows("Ferma"))
+        shot("engine-22d-downloading")
         dark(true)
         shot("engine-23-downloading-dark")
         clickDescription("Indietro")
@@ -847,11 +851,39 @@ class SmartUiTest : AppUiHarness() {
         check(bar() != null)
         shot("engine-23b-downloading-page-dark")
         click("Cambia")
-        waitForText("Ferma")
+        waitForText("Sospendi")
+        // "Ferma" annulla: prima dice che cosa si perde, e propone di sospendere.
+        val part = com.bcw.classeviva.data.smart.engine.ModelFile(rule.activity).part
+        part.parentFile!!.mkdirs()
+        java.io.RandomAccessFile(part, "rw").use { it.setLength(403_000_000) }
+        click("Ferma")
+        waitForText("Fermare il download?")
+        check(rule.onAllNodesWithText("Sospendi").fetchSemanticsNodes().size == 2)
+        shot("engine-23c-stop-dark")
         dark(false)
+        shot("engine-23d-stop")
+        click("Indietro")
+        waitFor("dialogo chiuso") { !shows("Fermare il download?") }
+        check(part.exists()) { "Tornando indietro non si cancella niente" }
+        // Sospeso: quanto c'è già, e da qui si riprende o si annulla.
+        rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Paused(0.42f) }
+        waitForText("Download sospeso")
+        check(shows("Riprendi") && shows("Ferma"))
+        shot("engine-23e-paused")
+        clickDescription("Indietro")
+        settle(600)
+        shot("engine-23f-paused-page")
+        click("Cambia")
+        waitForText("Riprendi")
+        click("Ferma")
+        waitForText("Fermare il download?")
+        check(!shows("Sospendi"))
+        // Quello del dialogo, sopra la pagina.
+        rule.onAllNodesWithText("Ferma").onLast().performClick()
+        waitFor("file tolto") { !part.exists() }
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Checking }
         waitForText("Controllo il file…")
-        assertEquals(moving, bar())
+        waitFor("la barra che si muove da sola") { bar() == moving }
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Failed("Il file scaricato è rovinato. Riprova.") }
         waitForText("Il file scaricato è rovinato. Riprova.")
         rule.runOnUiThread { smart.gemma.testState = GemmaModel.State.Ready }

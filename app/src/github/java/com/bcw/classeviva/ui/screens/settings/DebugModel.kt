@@ -174,6 +174,7 @@ private fun EngineState() {
                 GemmaModel.State.Missing -> if (smart.gemma.isSupported) "Da scaricare" else "Non supportato"
                 is GemmaModel.State.Waiting -> "In attesa"
                 is GemmaModel.State.Downloading -> "In arrivo"
+                is GemmaModel.State.Paused -> "Sospeso"
                 GemmaModel.State.Checking -> "Controllo…"
                 GemmaModel.State.Ready -> if (smart.gemma.isLoaded) "In memoria" else "Pronto"
                 is GemmaModel.State.Failed -> "Errore"
