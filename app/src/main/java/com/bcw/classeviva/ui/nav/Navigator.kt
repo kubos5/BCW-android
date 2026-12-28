@@ -52,6 +52,8 @@ sealed interface Page {
     data object WidgetGallery : Page
     /** Impostazioni › Debug › Modello: la pagina principale, una domanda o le ultime (5.0). */
     data class DebugModel(val part: String? = null) : Page
+    /** Impostazioni › Debug › Nightly: le build di prova delle funzioni in lavorazione (5.0). */
+    data object Nightly : Page
 }
 
 /** Sezioni di Tu: titolo, icona e colore (come `sections-meta.js`). */

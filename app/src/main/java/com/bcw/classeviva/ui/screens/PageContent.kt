@@ -46,5 +46,6 @@ fun PageContent(page: Page) {
         is Page.Forecast -> ForecastScreen(page.subject, page.period)
         Page.WidgetGallery -> com.bcw.classeviva.ui.screens.settings.WidgetGalleryScreen()
         is Page.DebugModel -> com.bcw.classeviva.ui.screens.settings.DebugModelScreen(page.part)
+        Page.Nightly -> com.bcw.classeviva.ui.screens.settings.NightlyScreen()
     }
 }

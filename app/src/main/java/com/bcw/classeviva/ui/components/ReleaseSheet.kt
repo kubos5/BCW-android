@@ -22,9 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.bcw.classeviva.BuildConfig
+import com.bcw.classeviva.data.NightlyChannel
 import com.bcw.classeviva.data.ReleaseInfo
-import com.bcw.classeviva.data.versionParts
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.theme.Theme
@@ -35,7 +34,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun ReleaseSheet(release: ReleaseInfo, onDismiss: () -> Unit) {
     val ui = LocalUi.current
-    ReleaseSheetLayout(release, isUpdate = false, onDismiss = onDismiss) { close ->
+    val title = NightlyChannel.notesTitle(release) ?: "Novità di BCW ${release.version}"
+    ReleaseSheetLayout(release, title, isUpdate = false, onDismiss = onDismiss) { close ->
         Button(onClick = close, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Continua", style = Theme.type.style(15, 600)) }
         TextButton(onClick = { ui.openUrl(release.url) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Icon("externalLink", size = 18.dp)
@@ -47,11 +47,12 @@ fun ReleaseSheet(release: ReleaseInfo, onDismiss: () -> Unit) {
 /**
  * Il foglio delle note di rilascio (come `ReleaseSheet` di iOS e `releaseSheet` del web): in alto una
  * forma espressiva con l'icona, che entra girando, il titolo e la data; sotto il testo della release in
- * un contenitore, che sale piano; i pulsanti restano fermi in fondo.
+ * un contenitore, che sale piano; i pulsanti restano fermi in fondo. `installed` è la versione installata, da dire
+ * accanto a quella nuova.
  */
 @Composable
 internal fun ReleaseSheetLayout(
-    release: ReleaseInfo, isUpdate: Boolean, onDismiss: () -> Unit,
+    release: ReleaseInfo, title: String, isUpdate: Boolean, onDismiss: () -> Unit, installed: String? = null,
     actions: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     val ui = LocalUi.current
@@ -63,10 +64,7 @@ internal fun ReleaseSheetLayout(
     fun close() {
         ui.scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
     }
-    val subtitle = buildList {
-        if (isUpdate) add("Hai la ${versionParts(BuildConfig.VERSION_NAME).joinToString(".")}")
-        release.publishedAt?.let { add("Pubblicata il ${Fmt.dayMonthYear(it.toLocalDate())}") }
-    }.joinToString(" · ")
+    val subtitle = listOfNotNull(installed, release.publishedAt?.let { "Pubblicata il ${Fmt.dayMonthYear(it.toLocalDate())}" }).joinToString(" · ")
 
     BCWModalSheet(onDismissRequest = onDismiss, state = state) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -88,7 +86,7 @@ internal fun ReleaseSheetLayout(
                     ) { Icon(if (isUpdate) "systemUpdate" else "newReleases", size = 30.dp, tint = Theme.scheme.onPrimaryContainer) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            if (isUpdate) "È disponibile BCW ${release.version}" else "Novità di BCW ${release.version}",
+                            title,
                             style = Theme.type.style(24, 550, rounded = true), color = Theme.scheme.onSurface,
                         )
                         if (subtitle.isNotEmpty()) Text(subtitle, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)

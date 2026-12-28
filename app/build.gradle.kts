@@ -18,6 +18,26 @@ val uploadKey = signingKey("keystore.properties")
 // scritto dal workflow `.github/workflows/release.yml` con i secret della repo). Vedi docs/firma.md.
 val githubKey = signingKey("github-signing.properties")
 
+/**
+ * Una nightly: la build GitHub di una funzione in lavorazione, compilata da `.github/workflows/nightly.yml` che passa
+ * queste variabili d'ambiente. Senza, la build è quella stabile. Vedi docs/nightly.md.
+ */
+class NightlyBuild(val category: String, val number: Int, val name: String, val base: String) {
+    /**
+     * Quello dell'ultima stabile (`base`), non uno suo: Android rifiuta un APK con un numero più basso di quello
+     * installato, e così si passa da una prova all'altra e si torna alla stabile senza disinstallare. Mai meno della
+     * 5.0, la prima versione con le nightly: prima che esca, le prove stanno sopra le sue build.
+     */
+    val versionCode: Int = base.split('.').map(String::toInt).let { v ->
+        v[0] * 10_000 + v.getOrElse(1) { 0 } * 100 + v.getOrElse(2) { 0 }
+    }.coerceAtLeast(50_000)
+}
+
+val nightly: NightlyBuild? = providers.environmentVariable("BCW_NIGHTLY_CATEGORY").orNull?.ifBlank { null }?.let { category ->
+    fun value(name: String) = providers.environmentVariable("BCW_NIGHTLY_$name").orNull?.ifBlank { null } ?: error("Nightly: manca BCW_NIGHTLY_$name")
+    NightlyBuild(category, value("NUMBER").toInt(), value("NAME"), value("BASE"))
+}
+
 android {
     namespace = "com.bcw.classeviva"
     compileSdk = 36
@@ -52,6 +72,15 @@ android {
             // La chiave fissa delle release, se c'è: chi ha installato un APK di GitHub aggiorna sopra senza
             // disinstallare. Senza, la chiave di debug, così la release si compila e si installa lo stesso.
             signingConfig = signingConfigs.findByName("github") ?: signingConfigs.getByName("debug")
+            nightly?.let {
+                versionCode = it.versionCode
+                versionName = "${defaultConfig.versionName}-nightly.${it.category}.${it.number}"
+            }
+            fun quoted(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+            buildConfigField("String", "NIGHTLY_CATEGORY", quoted(nightly?.category.orEmpty()))
+            buildConfigField("int", "NIGHTLY_NUMBER", "${nightly?.number ?: 0}")
+            buildConfigField("String", "NIGHTLY_NAME", quoted(nightly?.name.orEmpty()))
+            buildConfigField("String", "NIGHTLY_BASE", quoted(nightly?.base.orEmpty()))
         }
         create("playStore") {
             dimension = "store"

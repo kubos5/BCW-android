@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.bcw.classeviva.data.DebugOverrides
+import com.bcw.classeviva.data.NightlyChannel
 import com.bcw.classeviva.ui.components.ButtonRow
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ToggleRow
@@ -25,9 +26,11 @@ internal fun GithubBuildSection() {
     val prefs = model.preferences
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
+    val nightly = NightlyChannel.installed
     ListGroup(
         header = "Build GitHub",
-        footer = "In questa build tutto è sbloccato, comprese le funzioni di BCW+. All'apertura BCW controlla su GitHub se c'è una versione più recente, che si installa dentro all'app.",
+        footer = if (nightly != null) "Hai la nightly ${nightly.name}, una build di prova. All'apertura BCW controlla su GitHub se ce n'è una più recente o se è uscita una nuova versione stabile."
+        else "In questa build tutto è sbloccato, comprese le funzioni di BCW+. All'apertura BCW controlla su GitHub se c'è una versione più recente, che si installa dentro all'app.",
     ) {
         item { ToggleRow("Mostra il banner nelle Impostazioni", prefs.showsPlusBanner, { prefs.set("showsPlusBanner", it) }, icon = "github") }
         item { ToggleRow("Avvisa delle nuove versioni", prefs.updateAlerts, { prefs.set("updateAlerts", it) }, icon = "systemUpdate") }
@@ -41,7 +44,7 @@ internal fun GithubBuildSection() {
                     val result = ui.updates.latestUpdate()
                     checking = false
                     result.fold(
-                        onSuccess = { release -> if (release == null) ui.toast("Hai già l'ultima versione di BCW") else ui.updateRelease = release },
+                        onSuccess = { release -> if (release == null) ui.toast(if (nightly != null) "Hai già l'ultima nightly di ${nightly.name}" else "Hai già l'ultima versione di BCW") else ui.updateRelease = release },
                         onFailure = { ui.toast("Non riesco a contattare GitHub: riprova più tardi") },
                     )
                 }

@@ -331,7 +331,8 @@ object Widgets {
         if (Build.VERSION.SDK_INT < 35) return
         val manager = AppWidgetManager.getInstance(context) ?: return
         val settings = withContext(Dispatchers.Main) { ThemeSettings.from(model(context).preferences) }
-        val key = "${BuildConfig.VERSION_CODE}|$settings"
+        // Il nome della versione, non il `versionCode`: le nightly hanno tutte quello della stabile.
+        val key = "${BuildConfig.VERSION_NAME}|$settings"
         val store = context.getSharedPreferences("widget-previews", Context.MODE_PRIVATE)
         if (!force && store.getString("key", null) == key) return
         // Lunedì alle 9:20: la seconda lezione dell'esempio è in corso.

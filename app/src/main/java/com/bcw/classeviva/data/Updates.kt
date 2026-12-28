@@ -79,7 +79,8 @@ fun List<ReleaseInfo>.published(): List<ReleaseInfo> =
     filter { !it.draft && !it.prerelease }.sortedWith { a, b -> compareVersions(b.version, a.version) }
 
 object GitHubReleases {
-    const val ENDPOINT = "https://api.github.com/repos/kubos5/BCW-android/releases?per_page=20"
+    /** Abbastanza per le stabili e tutte le nightly (il workflow ne tiene poche: fino alla 4.1.2 qui c'era 20). */
+    const val ENDPOINT = "https://api.github.com/repos/kubos5/BCW-android/releases?per_page=50"
 
     /**
      * Nelle build di prova (`assembleDebug`) un file `update-endpoint.txt` nei dati dell'app può
@@ -147,7 +148,9 @@ class UpdateStore(private val prefs: SharedPreferences) {
  * - "Aggiorna" scarica l'APK e passa all'installer di sistema, che chiede conferma all'utente;
  *   il file temporaneo va cancellato subito dopo;
  * - "Più tardi" non ripropone la stessa versione per 3 giorni;
- * - "Non avvisarmi più" spegne gli avvisi (Impostazioni › Generale).
+ * - "Non avvisarmi più" spegne gli avvisi (Impostazioni › Generale);
+ * - in una nightly (`NightlyChannel`, solo nella build GitHub) si cercano invece le nightly della stessa
+ *   categoria e le stabili uscite dopo.
  * Il controllo usa solo `api.github.com` e non porta dati dell'utente.
  */
 class UpdateCenter(private val context: Context) {
@@ -164,6 +167,20 @@ class UpdateCenter(private val context: Context) {
         /** La versione rimandata non si ripropone finché non passa il tempo rimesso. */
         fun isSnoozed(tag: String?, snoozedVersion: String?, snoozedUntil: Long, now: Long): Boolean =
             tag != null && tag == snoozedVersion && snoozedUntil > now
+
+        private fun isNightly(version: String) = "-nightly." in version
+
+        /**
+         * L'app è stata aggiornata dall'ultima apertura, quindi le note vanno mostrate? Tra due nightly cambia solo
+         * la fine ("5.1-nightly.ai.12"); da una nightly alla stabile il numero può essere lo stesso ("5.1").
+         */
+        fun isUpdate(last: String?, installed: String): Boolean = when {
+            last == null -> true
+            last == installed -> false
+            isNightly(installed) -> true
+            isNightly(last) -> compareVersions(last, installed) <= 0
+            else -> compareVersions(last, installed) < 0
+        }
     }
 
     private val store = UpdateStore(context.getSharedPreferences("bcw.updates", Context.MODE_PRIVATE))
@@ -174,39 +191,38 @@ class UpdateCenter(private val context: Context) {
         val last = store.lastRunVersion
         store.lastRunVersion = installed
         if (firstRun) return
-        if (last == null || compareVersions(last, installed) < 0) store.pendingNotesVersion = installed
+        if (isUpdate(last, installed)) store.pendingNotesVersion = installed
         cleanUp()
     }
 
     /** Le note da mostrare dopo l'aggiornamento, se ci sono; una sola volta. */
     suspend fun pendingNotes(): ReleaseInfo? {
         val pending = store.pendingNotesVersion ?: return null
-        if (compareVersions(pending, installed) != 0) {
+        if (pending != installed) {
             store.pendingNotesVersion = null
             return null
         }
         val releases = GitHubReleases.list(GitHubReleases.endpoint(context)) ?: return null // si riprova alla prossima apertura
         store.pendingNotesVersion = null
-        return releases.releaseFor(installed)
+        return releases.installedRelease()
     }
 
+    /** Tutte le release di GitHub, anche le nightly; un errore se GitHub non risponde. */
+    suspend fun releases(): Result<List<ReleaseInfo>> =
+        GitHubReleases.list(GitHubReleases.endpoint(context))?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException("GitHub non risponde"))
+
     /** "Note di rilascio" in Impostazioni: quelle della versione installata o, se manca, dell'ultima. */
-    suspend fun latestNotes(): Result<ReleaseInfo?> {
-        val releases = GitHubReleases.list(GitHubReleases.endpoint(context))
-            ?: return Result.failure(IllegalStateException("GitHub non risponde"))
-        return Result.success(releases.releaseFor(installed))
-    }
+    suspend fun latestNotes(): Result<ReleaseInfo?> = releases().map { it.installedRelease() }
 
     /**
      * "Cerca aggiornamenti": l'ultima versione più recente dell'installata, se c'è (`null` se BCW è
      * aggiornata); un errore se GitHub non risponde, per dirlo invece di "BCW è aggiornata".
      */
-    suspend fun latestUpdate(): Result<ReleaseInfo?> {
-        val releases = GitHubReleases.list(GitHubReleases.endpoint(context))
-            ?: return Result.failure(IllegalStateException("GitHub non risponde"))
+    suspend fun latestUpdate(): Result<ReleaseInfo?> = releases().map { releases ->
         store.lastCheckAt = System.currentTimeMillis()
-        val newest = releases.published().firstOrNull() ?: return Result.success(null)
-        return Result.success(newest.takeIf { compareVersions(it.version, installed) > 0 })
+        if (NightlyChannel.isInstalled) NightlyChannel.update(releases)
+        else releases.published().firstOrNull()?.takeIf { compareVersions(it.version, installed) > 0 }
     }
 
     /** Il controllo automatico all'avvio: rispetta l'intervallo e il "Più tardi"; mai nella build del Play Store. */
@@ -239,10 +255,11 @@ class UpdateCenter(private val context: Context) {
         store.snoozedUntil = now + SNOOZE_MS
     }
 
-    private fun List<ReleaseInfo>.releaseFor(version: String): ReleaseInfo? {
+    private fun List<ReleaseInfo>.installedRelease(): ReleaseInfo? {
+        if (NightlyChannel.isInstalled) return NightlyChannel.installedRelease(this)
         val list = published()
-        return list.firstOrNull { compareVersions(it.version, version) == 0 }
-            ?: list.firstOrNull()?.takeIf { compareVersions(it.version, version) >= 0 }
+        return list.firstOrNull { compareVersions(it.version, installed) == 0 }
+            ?: list.firstOrNull()?.takeIf { compareVersions(it.version, installed) >= 0 }
     }
 
     /** Gli APK della cache di un aggiornamento mai terminato (all'avvio il telefono è calmo). */

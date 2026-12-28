@@ -443,6 +443,94 @@ class AppUiTest : AppUiHarness() {
         }
     }
 
+    /**
+     * 5.0: dal menu di debug si passa alla nightly, si cambia prova e si torna alla stabile; con una nightly installata
+     * "Cerca aggiornamenti" propone la build nuova della stessa categoria. Release lette da un file.
+     */
+    @Test
+    fun nightlyChannel() {
+        fun release(tag: String, date: String, text: String, prerelease: Boolean = true) = kotlinx.serialization.json.buildJsonObject {
+            put("tag_name", kotlinx.serialization.json.JsonPrimitive(tag))
+            put("body", kotlinx.serialization.json.JsonPrimitive(text))
+            put("html_url", kotlinx.serialization.json.JsonPrimitive("https://github.com/kubos5/BCW-android"))
+            put("published_at", kotlinx.serialization.json.JsonPrimitive(date))
+            put("draft", kotlinx.serialization.json.JsonPrimitive(false))
+            put("prerelease", kotlinx.serialization.json.JsonPrimitive(prerelease))
+            put("assets", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.buildJsonObject {
+                put("name", kotlinx.serialization.json.JsonPrimitive("BCW_$tag.apk"))
+                put("browser_download_url", kotlinx.serialization.json.JsonPrimitive("https://example.com/BCW_$tag.apk"))
+            })))
+        }
+        val code = com.bcw.classeviva.BuildConfig.VERSION_CODE
+        fun data(name: String, branch: String) = "<!-- bcw-nightly: {\"name\":\"$name\",\"branch\":\"$branch\",\"commit\":\"74a6f31\",\"base\":\"5.0\",\"versionCode\":$code} -->\n\n"
+        val changes = "\n\n## Cosa è cambiato\n- Il riassunto dice anche i compiti in ritardo\n- Le card si aprono più in fretta\n\nDal ramo `v5.1-ai`, commit 74a6f31."
+        val json = kotlinx.serialization.json.JsonArray(listOf(
+            release("nightly-ai-12", "2026-12-28T10:00:00Z", data("Funzioni AI", "v5.1-ai") + "Il riassunto della giornata nella Dashboard e la ricerca con frasi intere." + changes),
+            release("nightly-spid-cie-11", "2026-12-26T10:00:00Z", data("Accesso con SPID e CIE", "v5.1-spid") + "Entra con SPID da Tu › Account › Aggiungi account." + changes),
+            release("nightly-ai-10", "2026-12-24T10:00:00Z", data("Funzioni AI", "v5.1-ai") + "Prima build." + changes),
+            release("v5.0", "2026-12-20T10:00:00Z", "# BCW v5.0\n\nLa stabile.", prerelease = false),
+        ))
+        val file = File(rule.activity.cacheDir, "releases.json").apply { writeText(json.toString()) }
+        File(rule.activity.filesDir, "update-endpoint.txt").writeText(file.toURI().toString())
+        com.bcw.classeviva.data.DebugOverrides.menuVisible = true
+        try {
+            startDemo()
+            rule.onNode(hasText("Tu") and hasClickAction()).performClick()
+            settle()
+            clickDescription("Impostazioni")
+            settle()
+            scrollTo("Debug")
+            click("Debug")
+            settle()
+            scrollTo("Passa alla nightly")
+            shot("nightly-00-debug")
+            click("Passa alla nightly")
+            waitForText("Che cosa vuoi provare?")
+            settle(1500)
+            shot("nightly-01-trials")
+            click("Funzioni AI")
+            waitForText("Prova Funzioni AI")
+            settle(1500)
+            shot("nightly-02-install")
+            click("Annulla")
+            settle(1500)
+            // La stessa pagina con la build 10 della stessa categoria installata.
+            com.bcw.classeviva.data.NightlyChannel.installed = com.bcw.classeviva.data.InstalledNightly("ai", 10, "Funzioni AI", "5.0")
+            back()
+            back()
+            scrollTo("Debug")
+            click("Debug")
+            settle()
+            scrollTo("Cambia prova o torna alla stabile")
+            settle()
+            shot("nightly-03-debug-installed")
+            click("Cambia prova o torna alla stabile")
+            waitForText("Torna alla stabile")
+            waitForText("Nuova")
+            settle(1500)
+            shot("nightly-04-installed")
+            click("Torna alla stabile")
+            waitForText("Torna a BCW 5.0")
+            settle(1500)
+            shot("nightly-05-stable")
+            click("Annulla")
+            settle(1500)
+            back()
+            back()
+            click("Generale")
+            waitForText("Sicurezza")
+            scrollTo("Cerca aggiornamenti")
+            click("Cerca aggiornamenti")
+            waitForText("Nuova build di Funzioni AI")
+            settle(1500)
+            shot("nightly-06-update")
+        } finally {
+            com.bcw.classeviva.data.NightlyChannel.installed = null
+            com.bcw.classeviva.data.DebugOverrides.menuVisible = false
+            File(rule.activity.filesDir, "update-endpoint.txt").delete()
+        }
+    }
+
     @Test
     @Config(qualifiers = "+night")
     fun releaseNotesDark() {

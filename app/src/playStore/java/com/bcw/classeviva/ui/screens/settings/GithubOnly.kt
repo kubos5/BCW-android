@@ -18,6 +18,10 @@ fun WidgetGalleryScreen() = Unit
 @Composable
 fun DebugModelScreen(part: String?) = Unit
 
+/** Impostazioni › Debug › Nightly. */
+@Composable
+fun NightlyScreen() = Unit
+
 /** Impostazioni › Generale › Build GitHub. */
 @Composable
 internal fun GithubBuildSection() = Unit

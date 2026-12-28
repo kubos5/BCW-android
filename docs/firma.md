@@ -29,6 +29,8 @@ La chiave del Play Store è un'altra cosa: lì la firma definitiva la mette Goog
 2. Pubblica la release: tag `vX.Y.Z` su `main`, titolo "BCW per Android vX.Y.Z", note di rilascio.
 3. Dopo qualche minuto i due APK compaiono nella release. Fino ad allora la release non ha APK.
 
+Le nightly (`docs/nightly.md`) hanno un workflow loro, `.github/workflows/nightly.yml`, con la stessa chiave e gli stessi secret.
+
 Per rifare gli APK di una release: Actions › APK della release › Run workflow, con il tag. Se il workflow si ferma, il motivo è nel riepilogo (secret mancante, versione diversa dal tag, chiave diversa).
 
 ### Secret della repo

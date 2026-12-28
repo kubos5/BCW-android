@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
  * come nella build del Play Store, ora simulata, rete lenta o assente), schermate da aprire (introduzione
  * da un passaggio, BCW+, note di rilascio, avvisi), modello delle funzioni intelligenti (`DebugModelScreen`), widget, lezione in corso nelle notifiche (prova con un
  * orario finto), notifiche (di prova, novità di nuovo nuove, aggiornamento in background) e diagnostica da
- * copiare. Le prove sono in `DebugOverrides`. Rispetto a iOS mancano le animazioni lente (su Android ci
+ * copiare; le nightly da installare (`NightlyScreen`, 5.0). Le prove sono in `DebugOverrides`. Rispetto a iOS mancano le animazioni lente (su Android ci
  * sono le opzioni sviluppatore), la finestra dell'iPad, l'App Group e l'acquisto promosso dall'App Store.
  */
 fun LazyListScope.debugPane() {
@@ -77,6 +77,7 @@ fun LazyListScope.debugPane() {
             PlusSection()
         }
     }
+    block("debug-nightly") { NightlySection() }
     block("debug-screens") { ScreensSection() }
     block("debug-interface") { InterfaceSection() }
     block("debug-model") { ModelSection() }
