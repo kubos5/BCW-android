@@ -21,6 +21,7 @@ import android.graphics.Shader
 import android.graphics.fonts.Font
 import android.graphics.text.MeasuredText
 import android.os.Build
+import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
 import com.bcw.classeviva.ui.theme.ColorSwap
 
@@ -155,7 +156,8 @@ internal class RecolorCanvas : Canvas() {
     // MARK: - Stato, posizione e ritaglio: del canvas vero
 
     override fun save(): Int = target.save()
-    /** Non è più nell'SDK, ma nel sistema c'è e l'onda del tocco (`RippleDrawable`) salva così. */
+    /** Non è più nell'SDK, ma nel sistema c'è e l'onda del tocco (`RippleDrawable`) salva così: R8 non deve toglierlo. */
+    @Keep
     @Suppress("unused", "UNUSED_PARAMETER")
     fun save(saveFlags: Int): Int = target.save()
     override fun saveLayer(bounds: RectF?, paint: Paint?): Int = target.saveLayer(bounds, paint)
