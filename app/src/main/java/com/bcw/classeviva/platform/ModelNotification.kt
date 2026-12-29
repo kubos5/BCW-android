@@ -29,7 +29,7 @@ import com.bcw.classeviva.util.isMetered
 object ModelNotification {
     /** Quella del lavoro in corso. */
     const val LIVE = 960
-    /** L'ultima, quando il lavoro toglie la sua (`ModelDownloadWorker`). */
+    /** L'ultima, quando quella del lavoro la toglie Android. */
     private const val LAST = 961
 
     internal const val PAUSE = "com.bcw.classeviva.MODEL_PAUSE"
@@ -43,15 +43,21 @@ object ModelNotification {
 
     private var updated = 0L
 
-    /** A che punto è, al massimo una volta al secondo: Android scarta gli aggiornamenti troppo fitti. */
-    internal fun update(context: Context, state: State) {
+    /**
+     * A che punto è, al massimo ogni tre secondi: Android ricomincia a preparare la notifica a ogni aggiornamento, quindi
+     * con uno al secondo su un telefono lento non compariva mai (visto sull'emulatore). Niente se nel frattempo il lavoro
+     * si è fermato (`isRunning`): tornerebbe quella in diretta, senza nessuno che la aggiorni.
+     */
+    @Synchronized
+    internal fun update(context: Context, state: State, isRunning: () -> Boolean = { true }) {
         val now = SystemClock.elapsedRealtime()
-        if (now - updated < 1_000 && state is State.Downloading || ModelDownload.of(context).isHidden) return
+        if (now - updated < 3_000 && state is State.Downloading || ModelDownload.of(context).isHidden || !isRunning()) return
         updated = now
         show(context, LIVE, live(context, state))
     }
 
     /** L'ultima, al posto di quella del lavoro. */
+    @Synchronized
     internal fun leave(context: Context, notification: Notification?) {
         NotificationManagerCompat.from(context).cancel(LIVE)
         if (notification != null) show(context, LAST, notification)
@@ -94,8 +100,11 @@ object ModelNotification {
             .build()
     }
 
-    /** Com'è finita una corsa del download: `null` se non c'è niente da dire, o se si vede già in BCW. */
-    internal fun ending(context: Context, outcome: ModelDownload.Outcome): Notification? {
+    /**
+     * Com'è finita una corsa del download: `null` se non c'è niente da dire, o se si vede già in BCW. `networkLost`: l'ha
+     * fermata la rete (appena cade il Wi-Fi Android può darlo ancora per attivo).
+     */
+    internal fun ending(context: Context, outcome: ModelDownload.Outcome, networkLost: Boolean = false): Notification? {
         val download = ModelDownload.of(context)
         val state = download.state
         val look by lazy { look(context) }
@@ -104,9 +113,9 @@ object ModelNotification {
             ModelDownload.Outcome.paused -> if (!download.pausedFromNotification) null else
                 builder(context, look, "Download di Gemma 4 sospeso", "${amount((state as? State.Paused)?.progress ?: 0f)}: riprendi quando vuoi, da qui o da BCW.")
                     .addAction(action(context, "Riprendi", RESUME)).addAction(action(context, "Ferma", STOP)).build()
-            ModelDownload.Outcome.interrupted -> if (download.isHidden) null else (state as? State.Waiting).let { waiting ->
-                val title = if (waiting?.needsWifi == true && isMetered(context)) "Gemma 4 aspetta il Wi-Fi" else "Il download di Gemma 4 è in attesa"
-                builder(context, look, title, "${amount(waiting?.progress ?: 0f)}: riparte da solo appena può.")
+            ModelDownload.Outcome.interrupted -> if (download.isHidden) null else download.waiting.let { waiting ->
+                val title = if (waiting.needsWifi && (networkLost || isMetered(context))) "Gemma 4 aspetta il Wi-Fi" else "Il download di Gemma 4 è in attesa"
+                builder(context, look, title, "${amount(waiting.progress)}: riparte da solo appena può.")
                     .setDeleteIntent(broadcast(context, HIDE))
                     .addAction(action(context, "Sospendi", PAUSE)).addAction(action(context, "Ferma", STOP)).build()
             }

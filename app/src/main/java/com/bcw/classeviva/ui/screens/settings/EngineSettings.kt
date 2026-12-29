@@ -277,12 +277,13 @@ private fun rememberModelStop(): () -> Unit {
     fun stop() { gemma.stopDownload(); ui.toast("Download fermato.") }
     return {
         val part = gemma.partialBytes
+        val goesOn = gemma.state is GemmaModel.State.Downloading || gemma.state is GemmaModel.State.Waiting
         if (part < 1_000_000) stop()
         else ui.ask(ConfirmRequest(
             "Fermare il download?",
-            "I ${size(part)} già scaricati si cancellano, e la prossima volta si riparte da capo. Per continuare più tardi basta sospenderlo.",
+            "I ${size(part)} già scaricati si cancellano, e la prossima volta si riparte da capo." + if (goesOn) " Per continuare più tardi basta sospenderlo." else "",
             DialogAction("Ferma", destructive = true, ::stop),
-            extra = if (gemma.state is GemmaModel.State.Downloading || gemma.state is GemmaModel.State.Waiting) listOf(DialogAction("Sospendi") { gemma.pauseDownload() }) else emptyList(),
+            extra = if (goesOn) listOf(DialogAction("Sospendi") { gemma.pauseDownload() }) else emptyList(),
             cancelLabel = "Indietro",
         ))
     }

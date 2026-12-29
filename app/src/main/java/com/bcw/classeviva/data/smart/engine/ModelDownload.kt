@@ -92,6 +92,9 @@ class ModelDownload private constructor(private val context: Context) {
     /** L'utente ha tolto la notifica: fino alla fine non torna. */
     @Volatile internal var isHidden = false
 
+    /** Com'è mentre aspetta di ripartire, anche se chi scaricava non ha ancora finito di fermarsi. */
+    internal val waiting: State.Waiting get() = State.Waiting(fraction(files.part.length()), needsWifi = wifiOnly)
+
     // MARK: Comandi
 
     /** Scarica, o riprende da dove era arrivato. Se deve aspettare il Wi-Fi non passa mai alla rete mobile. */
@@ -161,7 +164,7 @@ class ModelDownload private constructor(private val context: Context) {
         return when {
             files.isReady -> State.Ready
             wish == Wish.running && now != null -> if (now >= ModelFile.BYTES) State.Checking else State.Downloading(fraction(now))
-            wish == Wish.running -> State.Waiting(fraction(files.part.length()), needsWifi = wifiOnly)
+            wish == Wish.running -> waiting
             wish == Wish.failed -> State.Failed(saved.getString(ERROR, null) ?: "Il modello non si scarica. Riprova.")
             // Anche ciò che resta da una versione di BCW che non sospendeva.
             files.part.length() > 0 -> State.Paused(fraction(files.part.length()))
@@ -312,10 +315,12 @@ class ModelDownload private constructor(private val context: Context) {
 class ModelTransferService : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val download by lazy { ModelDownload.of(this) }
-    private var running: Job? = null
+    @Volatile private var running: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         if (!download.isWanted) return false
+        // Quella che diceva di aspettare la rete.
+        ModelNotification.clear(this)
         // Android la vuole subito. Se BCW si chiude di colpo la toglie lui.
         setNotification(params, ModelNotification.LIVE, ModelNotification.live(this, download.state), JOB_END_NOTIFICATION_POLICY_REMOVE)
         begin(params)
@@ -324,7 +329,9 @@ class ModelTransferService : JobService() {
 
     private fun begin(params: JobParameters) {
         running = scope.launch {
-            val outcome = download.run(params.network) { ModelNotification.update(this@ModelTransferService, it) }
+            val outcome = download.run(params.network) { state ->
+                ModelNotification.update(this@ModelTransferService, state) { running?.isActive == true }
+            }
             leave(params, ModelNotification.ending(this@ModelTransferService, outcome))
             jobFinished(params, outcome == ModelDownload.Outcome.interrupted)
         }
@@ -335,16 +342,21 @@ class ModelTransferService : JobService() {
         if (notification != null) setNotification(params, ModelNotification.LIVE, notification, JOB_END_NOTIFICATION_POLICY_DETACH)
     }
 
-    /** Il telefono è passato a un'altra rete che va bene lo stesso: si riattacca lì. */
+    /** Il telefono è passato a un'altra rete che va bene lo stesso: si riattacca lì. Senza, Android sta per fermare il lavoro. */
     override fun onNetworkChanged(params: JobParameters) {
         running?.cancel()
-        begin(params)
+        if (params.network != null) begin(params)
     }
 
-    /** Lo ferma Android (è caduto il Wi-Fi, il telefono scotta…): se l'utente lo vuole ancora, riparte appena può. */
+    /**
+     * Lo ferma Android (è caduto il Wi-Fi, il telefono scotta…): se l'utente lo vuole ancora, riparte appena può. La sua
+     * notifica la toglie Android, e una nuova data qui con `setNotification` arriverebbe a lavoro già chiuso (visto
+     * sull'emulatore): al suo posto ne resta un'altra, che non dipende dal lavoro.
+     */
     override fun onStopJob(params: JobParameters): Boolean {
         running?.cancel()
-        if (download.isWanted) leave(params, ModelNotification.ending(this, ModelDownload.Outcome.interrupted))
+        val networkLost = params.stopReason == JobParameters.STOP_REASON_CONSTRAINT_CONNECTIVITY
+        if (download.isWanted) ModelNotification.leave(this, ModelNotification.ending(this, ModelDownload.Outcome.interrupted, networkLost))
         return download.isWanted
     }
 
@@ -365,6 +377,7 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
 
     override suspend fun doWork(): Result {
         if (!download.isWanted) return Result.success()
+        ModelNotification.clear(applicationContext)
         enterForeground()
         var outcome = ModelDownload.Outcome.interrupted
         try {

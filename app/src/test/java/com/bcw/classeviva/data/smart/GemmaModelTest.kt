@@ -1,6 +1,7 @@
 package com.bcw.classeviva.data.smart
 
 import android.app.Notification
+import android.app.NotificationManager
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.bcw.classeviva.data.smart.engine.GemmaModel
@@ -32,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
@@ -195,6 +197,17 @@ class GemmaModelTest {
         assertEquals("Il download di Gemma 4 è in attesa", waiting.title())
         assertEquals("96 MB di 960 MB: riparte da solo appena può.", waiting.text())
         assertEquals(listOf("Sospendi", "Ferma"), waiting.buttons())
+        assertEquals("Con qualsiasi rete non c'entra il Wi-Fi", waiting.title(), ModelNotification.ending(context, Outcome.interrupted, networkLost = true)!!.title())
+        download.start(wifiOnly = true)
+        assertEquals("Gemma 4 aspetta il Wi-Fi", ModelNotification.ending(context, Outcome.interrupted, networkLost = true)!!.title())
+        // Android ha fermato il lavoro: resta quella che lo dice, e un aggiornamento in ritardo non rimette quella in diretta.
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val shown = shadowOf(context.getSystemService(NotificationManager::class.java))
+        ModelNotification.leave(context, waiting)
+        ModelNotification.update(context, State.Downloading(0.1f)) { false }
+        assertEquals(listOf("Il download di Gemma 4 è in attesa"), shown.allNotifications.map { it.title() })
+        ModelNotification.clear(context)
+        assertEquals(0, shown.allNotifications.size)
         download.pause(fromNotification = true)
         val paused = ModelNotification.ending(context, Outcome.paused)!!
         assertEquals("Download di Gemma 4 sospeso", paused.title())
