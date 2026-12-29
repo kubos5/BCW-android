@@ -22,8 +22,8 @@ import com.bcw.classeviva.ui.theme.bcwColors
 import com.bcw.classeviva.util.isMetered
 
 /**
- * Il download di Gemma in una notifica che si aggiorna da sola, come "Lezione in corso" (`LiveUpdates`): da Android 16 è
- * un Live Update, con la percentuale nella barra di stato. Si può sospendere, riprendere e fermare da lì. Quando il
+ * Il download di Gemma in una notifica che si aggiorna da sola, come "Lezione in corso" (`LiveUpdates`): da Android 16
+ * QPR1 è un Live Update, con la percentuale nella barra di stato. Si può sospendere, riprendere e fermare da lì. Quando il
  * download aspetta la rete, finisce o non riesce, una notifica normale lo dice.
  */
 object ModelNotification {
