@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,10 +123,11 @@ fun DrawScope.drawShapeOutline(name: String, color: androidx.compose.ui.graphics
 
 /**
  * Una forma che si trasforma nella successiva con la molla lenta del tema (`Morph` delle forme di
- * Material): l'introduzione e il grazie di BCW+ (la forma che diventa un cuore).
+ * Material): l'introduzione e il grazie di BCW+ (la forma che diventa un cuore). [rotation] (in gradi) si legge
+ * nel disegno: la forma gira senza ricomporre niente.
  */
 @Composable
-fun MorphShape(name: String, color: Color, modifier: Modifier, rotation: Float = 0f) {
+fun MorphShape(name: String, color: Color, modifier: Modifier, rotation: () -> Float = { 0f }) {
     val target = ShapeNames.polygon(name)
     var from by remember { mutableStateOf(target) }
     var to by remember { mutableStateOf(target) }
@@ -143,10 +145,11 @@ fun MorphShape(name: String, color: Color, modifier: Modifier, rotation: Float =
         }
     }
     val morph = remember(from, to) { Morph(from, to) }
+    // Il tracciato cambia solo mentre la forma si trasforma; durante i cerchi si disegna più volte a fotogramma.
+    val path = remember(morph) { derivedStateOf { morph.toPath(progress.value.coerceIn(0f, 1f)).asComposePath() } }
     Canvas(modifier) {
-        val path = morph.toPath(progress.value.coerceIn(0f, 1f)).asComposePath()
-        drawRotate(rotation) {
-            drawScale(size.width, size.height, pivot = Offset.Zero) { drawPath(path, color) }
+        drawRotate(rotation()) {
+            drawScale(size.width, size.height, pivot = Offset.Zero) { drawPath(path.value, color) }
         }
     }
 }

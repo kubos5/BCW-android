@@ -81,6 +81,104 @@ fun BCWColors.distinct(): BCWColors {
     }
 }
 
+/** Uno spazio in cui si passa da un colore a un altro: come leggerci un colore, come fare quello a metà, e di quanto può sbagliare. */
+private class Space(val tolerance: Float, val of: (Int) -> FloatArray, val between: (Int, Int, Float) -> Int)
+
+private const val RGB = 0xFFFFFF
+
+private fun opaque(rgb: Int) = Color(rgb or RGB.inv())
+
+private val SPACES = listOf(
+    // Le animazioni di Compose e `lerp` passano da Oklab.
+    Space(0.005f, { rgb -> opaque(rgb).convert(ColorSpaces.Oklab).let { floatArrayOf(it.red, it.green, it.blue) } }, { a, b, t -> lerp(opaque(a), opaque(b), t).toArgb() }),
+    // `mix` media i canali.
+    Space(0.004f, { rgb -> opaque(rgb).let { floatArrayOf(it.red, it.green, it.blue) } }, { a, b, t ->
+        val x = opaque(a)
+        val y = opaque(b)
+        Color(x.red + (y.red - x.red) * t, x.green + (y.green - x.green) * t, x.blue + (y.blue - x.blue) * t).toArgb()
+    }),
+)
+
+/**
+ * I colori di un tema come servono a [ColorSwap]: ogni ruolo e ogni coppia di [transitions], anche come punti nei
+ * due spazi. Si preparano una volta per tema ([BCWColors.roles]), non a ogni cerchio.
+ */
+internal class ColorRoles(colors: BCWColors) {
+    val argb = colors.roles()
+    val pairs = colors.scheme.transitions()
+    val points by lazy { SPACES.map { space -> Array(argb.size) { space.of(argb[it]) } } }
+    val pairPoints by lazy { SPACES.map { space -> Array(pairs.size) { space.of(pairs[it]) } } }
+    /** I colori a metà già riconosciuti: valgono per ogni tema a cui si passa. */
+    val halfway = HashMap<Int, Halfway>()
+
+    /** A che punto del tratto sta il colore dell'ultimo [score]. */
+    private var lastT = 0f
+
+    /** Quanto dista [c] dal tratto tra [a] e [b] (infinito se è fuori). */
+    private fun score(tolerance: Float, c: FloatArray, a: FloatArray, b: FloatArray): Float {
+        val dx = b[0] - a[0]
+        val dy = b[1] - a[1]
+        val dz = b[2] - a[2]
+        val length = dx * dx + dy * dy + dz * dz
+        if (length < 1e-6f) return Float.POSITIVE_INFINITY
+        val t = ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy + (c[2] - a[2]) * dz) / length
+        if (t < 0f || t > 1f) return Float.POSITIVE_INFINITY
+        val away = maxOf(abs(a[0] + t * dx - c[0]), abs(a[1] + t * dy - c[1]), abs(a[2] + t * dz - c[2]))
+        if (away > tolerance) return Float.POSITIVE_INFINITY
+        lastT = t
+        // A parità di scarto vincono i due ruoli più vicini tra loro (es. due superfici).
+        return away + length * 0.004f
+    }
+
+    /**
+     * Un colore che non è un ruolo sta tra due colori del tema. Le coppie possibili sono migliaia e passano
+     * vicine: prima si provano quelle di [transitions] e lo stesso ruolo nei due temi ([before]), poi tutte le altre.
+     */
+    fun find(rgb: Int, before: ColorRoles?): Halfway {
+        var best = Float.POSITIVE_INFINITY
+        var result = Halfway.none
+        for (s in SPACES.indices) {
+            val c = SPACES[s].of(rgb)
+            if (before != null) for (i in argb.indices) {
+                val score = score(SPACES[s].tolerance, c, before.points[s][i], points[s][i])
+                if (score < best) { best = score; result = Halfway(s, i, -1, 0f) }
+            }
+            val ends = pairPoints[s]
+            for (i in ends.indices step 2) {
+                val score = score(SPACES[s].tolerance, c, ends[i], ends[i + 1])
+                if (score < best) { best = score; result = Halfway(s, -1, i, lastT) }
+            }
+        }
+        if (best < Float.POSITIVE_INFINITY) return result
+        for (s in SPACES.indices) {
+            val c = SPACES[s].of(rgb)
+            val all = points[s]
+            for (i in all.indices) for (j in i + 1 until all.size) {
+                val score = score(SPACES[s].tolerance, c, all[i], all[j])
+                if (score < best) { best = score; result = Halfway(s, i, j, lastT) }
+            }
+        }
+        return result
+    }
+}
+
+/**
+ * Dove sta un colore a metà: a [t] tra i ruoli [i] e [j] (nello spazio [space]). Senza [i] è una coppia di
+ * [transitions]; senza [j] è il ruolo [i] che sta ancora passando da un tema all'altro.
+ */
+internal class Halfway(private val space: Int, private val i: Int, private val j: Int, private val t: Float) {
+    fun into(target: ColorRoles, rgb: Int): Int = when {
+        this === none -> rgb
+        j < 0 -> target.argb[i]
+        i < 0 -> SPACES[space].between(target.pairs[j], target.pairs[j + 1], t)
+        else -> SPACES[space].between(target.argb[i], target.argb[j], t)
+    }
+
+    companion object {
+        val none = Halfway(0, 0, 0, 0f)
+    }
+}
+
 /**
  * Da un tema a un altro, colore per colore: dato un colore disegnato con il tema [from] dà quello che lo
  * stesso ruolo ha in [to]. La trasparenza resta com'è. Riconosce anche i colori a metà tra due ruoli
@@ -89,79 +187,24 @@ fun BCWColors.distinct(): BCWColors {
  * resta quello che è.
  */
 class ColorSwap(from: BCWColors, to: BCWColors, previous: BCWColors? = null) {
-    private val source = from.roles()
-    private val target = to.roles()
-    private val before = previous?.roles()
-    private val sourcePairs = from.scheme.transitions()
-    private val targetPairs = to.scheme.transitions()
+    private val source = from.roles
+    private val target = to.roles
+    private val before = previous?.roles
     private val known = HashMap<Int, Int>()
 
     /** I due temi hanno gli stessi colori: non c'è niente da cambiare. */
-    val isIdentity = source.contentEquals(target)
+    val isIdentity = source.argb.contentEquals(target.argb)
 
     init {
-        for (i in source.indices) known.getOrPut(source[i] and RGB) { target[i] and RGB }
-        if (before != null) for (i in before.indices) known.getOrPut(before[i] and RGB) { target[i] and RGB }
+        for (i in source.argb.indices) known.getOrPut(source.argb[i] and RGB) { target.argb[i] and RGB }
+        if (before != null) for (i in before.argb.indices) known.getOrPut(before.argb[i] and RGB) { target.argb[i] and RGB }
     }
 
     fun map(argb: Int): Int {
         val rgb = argb and RGB
-        return (argb and RGB.inv()) or known.getOrPut(rgb) { derived(rgb) }
-    }
-
-    /**
-     * Un colore che non è un ruolo sta tra due colori del tema. Le coppie possibili sono migliaia e passano
-     * vicine: prima si provano quelle di [transitions] e lo stesso ruolo nei due temi, poi tutte le altre.
-     */
-    private fun derived(rgb: Int): Int {
-        var best = Float.MAX_VALUE
-        var result = rgb
-        fun consider(space: Space, c: FloatArray, a: FloatArray, b: FloatArray, mapped: (Float) -> Int) {
-            val dx = b[0] - a[0]
-            val dy = b[1] - a[1]
-            val dz = b[2] - a[2]
-            val length = dx * dx + dy * dy + dz * dz
-            if (length < 1e-6f) return
-            val t = ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy + (c[2] - a[2]) * dz) / length
-            if (t < 0f || t > 1f) return
-            val away = maxOf(abs(a[0] + t * dx - c[0]), abs(a[1] + t * dy - c[1]), abs(a[2] + t * dz - c[2]))
-            // A parità di scarto vincono i due ruoli più vicini tra loro (es. due superfici).
-            val score = away + length * 0.004f
-            if (away <= space.tolerance && score < best) {
-                best = score
-                result = mapped(t) and RGB
-            }
+        return (argb and RGB.inv()) or known.getOrPut(rgb) {
+            val halfway = if (before == null) source.halfway.getOrPut(rgb) { source.find(rgb, null) } else source.find(rgb, before)
+            halfway.into(target, rgb) and RGB
         }
-        for (space in spaces) {
-            val c = space.of(rgb)
-            if (before != null) for (i in source.indices) consider(space, c, space.of(before[i]), space.of(source[i])) { target[i] }
-            for (i in sourcePairs.indices step 2) consider(space, c, space.of(sourcePairs[i]), space.of(sourcePairs[i + 1])) { t -> space.between(targetPairs[i], targetPairs[i + 1], t) }
-        }
-        if (best < Float.MAX_VALUE) return result
-        for (space in spaces) {
-            val c = space.of(rgb)
-            val points = Array(source.size) { space.of(source[it]) }
-            for (i in points.indices) for (j in i + 1 until points.size) consider(space, c, points[i], points[j]) { t -> space.between(target[i], target[j], t) }
-        }
-        return result
-    }
-
-    private class Space(val tolerance: Float, val of: (Int) -> FloatArray, val between: (Int, Int, Float) -> Int)
-
-    private companion object {
-        const val RGB = 0xFFFFFF
-
-        val spaces = listOf(
-            // Le animazioni di Compose e `lerp` passano da Oklab.
-            Space(0.005f, { rgb -> opaque(rgb).convert(ColorSpaces.Oklab).let { floatArrayOf(it.red, it.green, it.blue) } }, { a, b, t -> lerp(opaque(a), opaque(b), t).toArgb() }),
-            // `mix` media i canali.
-            Space(0.004f, { rgb -> opaque(rgb).let { floatArrayOf(it.red, it.green, it.blue) } }, { a, b, t ->
-                val x = opaque(a)
-                val y = opaque(b)
-                Color(x.red + (y.red - x.red) * t, x.green + (y.green - x.green) * t, x.blue + (y.blue - x.blue) * t).toArgb()
-            }),
-        )
-
-        fun opaque(rgb: Int) = Color(rgb or RGB.inv())
     }
 }

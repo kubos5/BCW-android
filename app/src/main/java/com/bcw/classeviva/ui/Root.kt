@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,6 +61,7 @@ import com.bcw.classeviva.ui.shell.ScreenMemory
 import com.bcw.classeviva.ui.shell.ThemeReveal
 import com.bcw.classeviva.ui.shell.Transitions
 import com.bcw.classeviva.ui.shell.UiController
+import com.bcw.classeviva.ui.shell.heldWhile
 import com.bcw.classeviva.ui.theme.BCWTheme
 import com.bcw.classeviva.ui.theme.MotionStyle
 import com.bcw.classeviva.ui.theme.Theme
@@ -112,17 +114,13 @@ fun BCWRoot(model: AppModel, lock: LockState, onUnlock: () -> Unit, onSystemBars
     val reveal = ui.reveal
     val systemDark = isSystemInDarkTheme()
     reveal.reduced = settings.motion == MotionStyle.reduced
-    reveal.colors = {
-        // Lette in questo momento: con due tocchi nello stesso fotogramma quelle composte sarebbero vecchie.
-        val now = ThemeSettings.from(model.preferences).copy(monochrome = ui.onboarding && ui.monochrome)
-        themeColors(context, now, now.isDark(systemDark))
-    }
+    // Lette in questo momento: con due tocchi nello stesso fotogramma quelle composte sarebbero vecchie.
+    reveal.settings = { ThemeSettings.from(model.preferences).copy(monochrome = ui.onboarding && ui.monochrome) }
+    reveal.colors = { reveal.settings().let { themeColors(context, it, it.isDark(systemDark)) } }
     CompositionLocalProvider(LocalModel provides model, LocalUi provides ui, LocalNavigator provides navigator, LocalScreenMemory provides memory) {
         Box(Modifier.fillMaxSize()) {
             reveal.Host {
-                // Coperta dall'introduzione, l'app non si ricompone a ogni colore scelto: quelli nuovi le arrivano a
-                // cerchi finiti (o chiudendo l'introduzione), così i cerchi scorrono senza intoppi.
-                reveal.Page(ThemeReveal.APP, heldWhile(ui.onboarding && reveal.circles.isNotEmpty(), appSettings)) {
+                reveal.Page(ThemeReveal.APP, appSettings) {
                     val alpha by animateFloatAsState(if (model.isChangingSession) 0f else 1f, tween(if (model.isChangingSession) 180 else 260), label = "session")
                     val reduced = Theme.reducedMotion
                     AnimatedContent(model.phase, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "phase", modifier = Modifier.alpha(alpha)) { phase ->
@@ -136,31 +134,32 @@ fun BCWRoot(model: AppModel, lock: LockState, onUnlock: () -> Unit, onSystemBars
                 // L'introduzione aperta e, finché un cerchio non l'ha coperta, quella appena chiusa, con i suoi colori.
                 for (id in if (ui.onboarding) reveal.leaving + ui.onboardingOpening else reveal.leaving) key(id) {
                     val open = ui.onboarding && id == ui.onboardingOpening
-                    reveal.Page(id, heldWhile(!open, settings)) { OnboardingScreen(open) }
+                    reveal.Page(id, settings) { OnboardingScreen(open) }
                 }
             }
-            BCWTheme(settings) {
-                val dark = Theme.isDark
-                LaunchedEffect(dark) { onSystemBars(dark) }
-                // Il colore del contenuto predefinito (icone delle barre, testi senza colore) segue il tema: senza, era nero anche nel tema scuro.
-                CompositionLocalProvider(LocalContentColor provides Theme.scheme.onSurface) {
-                    Overlays()
-                    OpenedTimetable(lock)
-                    SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
-                    if (lock.locked) LockScreen(onUnlock)
-                }
-            }
+            val dark = settings.isDark(systemDark)
+            LaunchedEffect(dark) { onSystemBars(dark) }
+            AbovePages(settings, lock, onUnlock)
         }
     }
 }
 
-/** [value], ma fermo all'ultimo di prima finché [held] è vero. */
+/** Ciò che sta sopra alle pagine: dialoghi e fogli comuni, avvisi e blocco. */
 @Composable
-private fun <T> heldWhile(held: Boolean, value: T): T {
-    val last = remember { arrayOf<Any?>(value) }
-    if (!held) last[0] = value
-    @Suppress("UNCHECKED_CAST")
-    return last[0] as T
+private fun BoxScope.AbovePages(settings: ThemeSettings, lock: LockState, onUnlock: () -> Unit) {
+    val model = LocalModel.current
+    val ui = LocalUi.current
+    // I cerchi non lo toccano: con qualcosa di aperto il tema cambia subito, altrimenti a cerchi finiti.
+    val open = ui.hasOverlay || ui.snackbar.currentSnackbarData != null || model.openedFile != null || lock.locked
+    BCWTheme(settings.withColorsOf(heldWhile(ui.reveal.moving && !open, settings))) {
+        // Il colore del contenuto predefinito (icone delle barre, testi senza colore) segue il tema: senza, era nero anche nel tema scuro.
+        CompositionLocalProvider(LocalContentColor provides Theme.scheme.onSurface) {
+            Overlays()
+            OpenedTimetable(lock)
+            SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
+            if (lock.locked) LockScreen(onUnlock)
+        }
+    }
 }
 
 @Composable

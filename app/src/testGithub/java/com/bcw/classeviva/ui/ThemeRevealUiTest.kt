@@ -1,6 +1,9 @@
 package com.bcw.classeviva.ui
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.onAllNodesWithText
@@ -88,6 +91,83 @@ class ThemeRevealUiTest : AppUiHarness() {
         save(end, "reveal-04-end")
         check(end.surface(theme("#8a4fb0")) > 10_000 && end.surface(mono) == 0 && end.surface(theme("#2f7d55")) == 0) { "Alla fine resta un tema di prima" }
         check(model.preferences.string("accentColor") == "#8a4fb0")
+    }
+
+    /**
+     * Durante il cerchio i colori nuovi li mette chi disegna, e la schermata si ricompone con il tema nuovo solo
+     * alla fine: il passaggio non si deve vedere, né quando il cerchio finisce né subito dopo.
+     */
+    @Test
+    fun sameColorsWhenComposed() {
+        openColors()
+        val title = bounds("Scegli i tuoi colori").top.toInt()
+        for (name in listOf("Verde", "Viola")) {
+            text(name).performClick()
+            settle(1140)
+            compareWithComposed(title, "reveal-11-$name")
+        }
+        click("Continua")
+        waitForText("Com'è la tua app?")
+        settle(1500)
+        val tone = bounds("Com'è la tua app?").top.toInt()
+        for (name in listOf("Scuro", "Chiaro")) {
+            text(name).performClick()
+            settle(1140)
+            compareWithComposed(tone, "reveal-12-$name")
+        }
+    }
+
+    /** La schermata sotto a [top] (senza la forma, che gira) poco prima della fine del cerchio, subito dopo e a cose fatte. */
+    private fun compareWithComposed(top: Int, name: String) {
+        val drawn = capture()
+        save(drawn, "$name-drawn")
+        settle(80)
+        val just = capture()
+        save(just, "$name-just")
+        settle(1500)
+        val composed = capture()
+        save(composed, "$name-composed")
+        for ((image, moment) in listOf(drawn to "dentro al cerchio", just to "appena ricomposta")) {
+            val changed = difference(image, composed, top, composed.height, tolerance = 3)
+            println("$name, $moment: ${changed * 100}% dei pixel diversi")
+            check(changed < 0.002) { "$name: $moment la schermata ha altri colori (${changed * 100}% dei pixel)" }
+        }
+    }
+
+    /**
+     * Al tocco non si ricompone la schermata: sul Pixel 9 Pro la fermava per circa 80 ms prima di ogni cerchio
+     * (segnalato dall'utente). Si conta quante funzioni di Compose girano in ogni fotogramma.
+     */
+    @OptIn(InternalComposeTracingApi::class)
+    @Test
+    fun tapDoesNotRecomposeEverything() {
+        openColors()
+        text("Verde").performClick()
+        settle(2500)
+        var count = 0
+        fun frame(): Int {
+            count = 0
+            rule.mainClock.advanceTimeByFrame()
+            return count
+        }
+        Composer.setTracer(object : CompositionTracer {
+            override fun isTraceInProgress() = true
+            override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) { count++ }
+            override fun traceEventEnd() {}
+        })
+        try {
+            val still = List(5) { frame() }.max()
+            text("Viola").performClick()
+            val tap = frame()
+            val moving = List(60) { frame() }.max()
+            val end = List(40) { frame() }.max()
+            println("Funzioni di Compose per fotogramma: a riposo $still, al tocco $tap, durante il cerchio $moving, alla fine $end")
+            check(still == 0) { "A riposo la schermata si ricompone a ogni fotogramma ($still)" }
+            check(tap < end / 3) { "Al tocco si ricompone troppo: $tap, contro le $end di tutta la schermata" }
+            check(moving < 30) { "Durante il cerchio la schermata si ricompone ($moving)" }
+        } finally {
+            Composer.setTracer(null)
+        }
     }
 
     /** Tanti colori uno dopo l'altro, più in fretta di quanto un cerchio impieghi: resta l'ultimo. */
