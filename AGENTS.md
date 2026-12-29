@@ -265,6 +265,8 @@ Tutte le build hanno ID `com.bcw.classeviva`, tranne la debug di GitHub (`com.bc
 
 Le prestazioni (apertura, animazioni, cambio scheda) si giudicano sulla release, non sulla debug: la debug è `debuggable` e senza R8, e con Compose è 3-4 volte più lenta (misurato il 19/11/2026 sul Galaxy S24 Ultra: apertura a freddo circa 800 ms in debug, circa 200 ms in release, con lo stesso codice). Senza `github-signing.properties` la release è firmata con la chiave di debug, quindi si installa anche da Android Studio scegliendo la variante `release`. All'avvio non mettere lavoro pesante sul thread principale: i colori del tema si generano in background (`BCWApplication`). Le schede principali aperte restano composte e quelle non ancora aperte si preparano da nascoste un secondo dopo l'avvio (`TabsContent` in `Shell.kt`): cambiare scheda non le ricostruisce.
 
+`app/src/main/baseline-prof.txt` dice ad Android quale codice compilare in anticipo (interfaccia e preferenze di BCW; quelle delle librerie arrivano da sé). Senza, i primi tocchi dopo l'installazione girano interpretati. Le regole sono per pacchetto: una schermata nuova in `ui/` c'è già dentro. Installando un APK a mano Android le applica in secondo piano, quindi la prima apertura può essere ancora un po' più lenta.
+
 ### Prove automatiche
 
 - `ThemeParityTest`: i colori generati da `ColorEngine` coincidono con quelli del web (riferimento `theme-ref.json`).
