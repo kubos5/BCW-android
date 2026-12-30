@@ -1074,7 +1074,7 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
     fun remove(removed: List<SavedAccount>) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         if (preview != null) onPreviewRemoved(removed)
-        else if (removed.size == model.accounts.size) model.removeAllAccounts() else for (a in removed) model.removeAccount(a.id)
+        else if (!model.isCloud && removed.size == model.accounts.size) model.removeAllAccounts() else for (a in removed) model.removeAccount(a.id)
     }
 
     /** Con l'account BCW si scollega sul server, un account alla volta. */
@@ -1095,21 +1095,23 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
 
     /** Uscita da confermare: da un account (`account`) o da tutti (`null`). */
     fun confirmExit(account: SavedAccount?) {
+        // Con SPID o CIE l'account non è abbinato all'account BCW: si esce e basta.
+        val linked = cloud && account?.staysOnDevice != true
         val title = when {
-            account != null && cloud -> "Scollegare ${account.name}?"
+            account != null && linked -> "Scollegare ${account.name}?"
             account != null -> "Vuoi uscire da ${account.name}?"
             cloud -> "Scollegare tutti gli account?"
             else -> "Vuoi uscire da tutti gli account?"
         }
         val message = when {
-            account != null && cloud -> "${account.name} non sarà più disponibile con l'account BCW $bcw, su nessun dispositivo, e il suo orario verrà eliminato dal server. Il registro su Classeviva non cambia."
+            account != null && linked -> "${account.name} non sarà più disponibile con l'account BCW $bcw, su nessun dispositivo, e il suo orario verrà eliminato dal server. Il registro su Classeviva non cambia."
             account != null -> "Le credenziali di questo account verranno rimosse da questo dispositivo."
             cloud -> "Gli account non saranno più disponibili con l'account BCW $bcw, su nessun dispositivo, e i loro orari verranno eliminati dal server. Il registro su Classeviva non cambia."
             else -> "Le credenziali di tutti gli account verranno rimosse da questo dispositivo."
         }
-        ui.ask(ConfirmRequest(title, message, DialogAction(if (cloud) "Scollega" else "Esci", destructive = true) {
+        ui.ask(ConfirmRequest(title, message, DialogAction(if (linked) "Scollega" else "Esci", destructive = true) {
             error = null
-            if (!cloud) {
+            if (!linked) {
                 if (account != null) remove(listOf(account)) else {
                     exiting = false
                     remove(accounts)
@@ -1120,7 +1122,7 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
 
     StepPage(
         "Sei già dentro",
-        if (cloud) "Account Classeviva abbinati all'account BCW" else "Account Classeviva",
+        if (cloud && accounts.none { it.staysOnDevice }) "Account Classeviva abbinati all'account BCW" else "Account Classeviva",
         actions = { NextButton(enabled = !exiting && !unlinking, onClick = onNext) },
     ) {
         if (accounts.size <= 1) {
@@ -1134,8 +1136,9 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 accounts.forEachIndexed { index, account ->
-                    ExitableAccountCard(account, index, active = account.id == model.activeAccountID, exiting = exiting, cloud = cloud) {
-                        if (cloud) confirmExit(account) else remove(listOf(account))
+                    val linked = cloud && !account.staysOnDevice
+                    ExitableAccountCard(account, index, active = account.id == model.activeAccountID, exiting = exiting, linked = linked) {
+                        if (linked) confirmExit(account) else remove(listOf(account))
                     }
                 }
             }
@@ -1151,7 +1154,7 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
             } else {
                 FilledTonalButton(onClick = { ui.addAccount = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                     Icon("plus", size = 18.dp)
-                    Text(if (cloud) "Abbina un altro account" else "Aggiungi account", Modifier.padding(start = 8.dp))
+                    Text(if (cloud) "Aggiungi un altro account" else "Aggiungi account", Modifier.padding(start = 8.dp))
                 }
                 OutlinedButton(
                     onClick = {
@@ -1161,9 +1164,10 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
                     },
                     enabled = !unlinking, modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
-                    Icon(if (cloud) "minusCircle" else "logout", size = 18.dp)
                     val many = accounts.size > 1
-                    Text(if (cloud) (if (many) "Scollega da BCW…" else "Scollega da BCW") else (if (many) "Esci da Classeviva…" else "Esci da Classeviva"), Modifier.padding(start = 8.dp))
+                    val unlinks = cloud && (many || accounts.firstOrNull()?.staysOnDevice != true)
+                    Icon(if (unlinks) "minusCircle" else "logout", size = 18.dp)
+                    Text(if (unlinks) (if (many) "Scollega da BCW…" else "Scollega da BCW") else (if (many) "Esci da Classeviva…" else "Esci da Classeviva"), Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -1175,7 +1179,7 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
  * come una voce da eliminare, quanto basta a tagliare l'avatar (il nome resta intero).
  */
 @Composable
-private fun ExitableAccountCard(account: SavedAccount, index: Int, active: Boolean, exiting: Boolean, cloud: Boolean, onExit: () -> Unit) {
+private fun ExitableAccountCard(account: SavedAccount, index: Int, active: Boolean, exiting: Boolean, linked: Boolean, onExit: () -> Unit) {
     val slide by animateDpAsState(if (exiting) EXIT_SLIDE else 0.dp, Theme.motion.defaultSpatialSpec(), label = "exitSlide")
     val reveal by animateFloatAsState(if (exiting) 1f else 0f, Theme.motion.defaultSpatialSpec(), label = "exitButton")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1194,7 +1198,7 @@ private fun ExitableAccountCard(account: SavedAccount, index: Int, active: Boole
                     onClick = onExit, modifier = Modifier.width(EXIT_WIDTH).height(40.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Theme.scheme.errorContainer, contentColor = Theme.scheme.onErrorContainer),
-                ) { Text(if (cloud) "Scollega" else "Esci", maxLines = 1) }
+                ) { Text(if (linked) "Scollega" else "Esci", maxLines = 1) }
             }
         }
     }

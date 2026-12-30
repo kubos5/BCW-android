@@ -102,36 +102,39 @@ fun AccountsSection(showsHeader: Boolean = true, onSwitched: () -> Unit = {}) {
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     val cloud = model.isCloud
-    val footer = if (cloud) "Gli account Classeviva abbinati all'account BCW ${model.cloudUser?.username ?: ""}: li ritrovi accedendo con l'account BCW su qualsiasi dispositivo.${if (model.accounts.size > 1) " Tocca un account per passare ad esso." else ""}"
+    val footer = if (cloud) "Gli account Classeviva abbinati all'account BCW ${model.cloudUser?.username ?: ""}: li ritrovi accedendo con l'account BCW su qualsiasi dispositivo.${if (model.accounts.any { it.staysOnDevice }) " Quelli con SPID o CIE restano solo su questo telefono." else ""}${if (model.accounts.size > 1) " Tocca un account per passare ad esso." else ""}"
     else if (model.accounts.size > 1) "Tocca un account per passare ad esso. Usa il cestino per rimuoverlo."
     else "Puoi aggiungere altri account Classeviva (ad esempio quelli di fratelli o sorelle) e passare dall'uno all'altro."
     ListGroup(header = if (showsHeader) (if (cloud) "Account Classeviva abbinati" else "Account") else null, footer = footer) {
         for (a in model.accounts) item(a.id) {
             val active = !model.isDemo && a.id == model.activeAccountID
+            // Un account con SPID o CIE non è abbinato: si toglie da questo telefono, non dal server.
+            val linked = model.isLinked(a)
             ListRow(
-                a.name, subtitle = listOfNotNull(a.school ?: a.credentials.username, "SPID o CIE (beta)".takeIf { a.credentials.identity != null }).joinToString(" · "), selected = active,
+                a.name, subtitle = listOfNotNull(a.school ?: a.credentials.username, "SPID o CIE (beta)".takeIf { a.staysOnDevice }).joinToString(" · "), selected = active,
                 onClick = { if (!active) { model.switchAccount(a.id); onSwitched() } },
                 leading = { Avatar(accountInitials(a), 40.dp, color = subjectColor(accountColorID(a)), shape = "cookie9Sided") },
                 trailing = {
                     if (active) Icon("check", tint = Theme.scheme.primary)
                     IconButton(onClick = {
-                        if (cloud) ui.ask("Scollegare ${a.name}?", "${a.name} non sarà più disponibile con l'account BCW ${model.cloudUser?.username ?: ""}, su nessun dispositivo. L'orario sincronizzato di questo account viene eliminato dal server.", "Scollega", destructive = true) {
+                        if (linked) ui.ask("Scollegare ${a.name}?", "${a.name} non sarà più disponibile con l'account BCW ${model.cloudUser?.username ?: ""}, su nessun dispositivo. L'orario sincronizzato di questo account viene eliminato dal server.", "Scollega", destructive = true) {
                             scope.launch { runCatching { model.unlinkAccount(a.id) }.onFailure { ui.toast(it.message ?: "Errore") } }
                         } else ui.ask("Rimuovere ${a.name}?", "Le credenziali e l'orario di questo account verranno rimossi da questo dispositivo.", "Rimuovi", destructive = true) {
                             model.removeAccount(a.id)
                         }
-                    }) { Icon(if (cloud) "minusCircle" else "trash", tint = Theme.scheme.onSurfaceVariant, contentDescription = if (cloud) "Scollega" else "Rimuovi") }
+                    }) { Icon(if (linked) "minusCircle" else "trash", tint = Theme.scheme.onSurfaceVariant, contentDescription = if (linked) "Scollega" else "Rimuovi") }
                 },
             )
         }
-        item { ButtonRow(if (cloud) "Abbina un account Classeviva" else "Aggiungi account", "userPlus", { ui.addAccount = true }) }
+        item { ButtonRow(if (cloud) "Aggiungi un account Classeviva" else "Aggiungi account", "userPlus", { ui.addAccount = true }) }
         if (!model.isDemo) item { ButtonRow("Prova la demo", "sparkles", { model.startDemo(); onSwitched() }) }
     }
 }
 
 /**
  * Account BCW a cui è abbinato il profilo Classeviva attivo, con lo scollegamento (basta l'accesso a
- * Classeviva). Senza account BCW l'elenco si carica solo a richiesta, perché il server riceve il token.
+ * Classeviva). Se il profilo non è abbinato all'account BCW in uso l'elenco si carica solo a richiesta,
+ * perché il server riceve il token.
  */
 @Composable
 private fun LinksSection() {
@@ -140,7 +143,7 @@ private fun LinksSection() {
     val scope = rememberCoroutineScope()
     val activeID = model.activeAccountID
     if (model.isDemo || model.client == null || activeID == null) return
-    var requested by remember(activeID) { mutableStateOf(model.isCloud) }
+    var requested by remember(activeID) { mutableStateOf(model.isActiveLinked) }
     var links by remember(activeID) { mutableStateOf<List<BCWLink>?>(null) }
     var error by remember(activeID) { mutableStateOf<String?>(null) }
     var round by remember(activeID) { mutableIntStateOf(0) }

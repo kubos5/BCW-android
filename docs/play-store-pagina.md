@@ -202,6 +202,8 @@ Testo alternativo (140 caratteri ciascuno), nell'ordine in cui caricarli:
 
 Come sono fatte: schermate vere della build del Play Store 4.1.1 in modalità demo, su un emulatore con Android 17 fermo a lunedì 16 novembre 2026, 10:15 (studentessa, docenti e voti sono inventati). L'orario è quello generato dalla demo, con nomi brevi, aule e intervalli aggiunti. Le parti in evidenza sono pezzi veri delle schermate, ingranditi (la pillola con i minuti, nella sesta, è la barra di stato della Home). Due ritocchi: il widget "Compiti e verifiche" era nella seconda pagina della Home ed è stato messo sotto agli altri, al posto delle icone di altre app; dalla barra di stato della schermata di blocco sono stati tolti la scritta della modalità aereo e il simbolo dell'utente.
 
+Dalla 5.0 il colore di serie è il viola. L'icona è stata rifatta con i tracciati dell'icona dell'app e l'immagine in primo piano ha gli stessi elementi con i colori del tema viola al posto di quelli di Mattone. Gli screenshot del telefono sono ancora della 4.1.1, in Mattone: vanno rifatti con la 5.0, insieme alle novità.
+
 ## Privacy: testo da sostituire
 
 Proposta per la sezione "BCW+ e aggiornamenti" di `https://bcw.kubos5.com/privacy` (`privacy/index.html` in kubos5/BCW-lp, `<section id="acquisti">`). Da pubblicare prima dell'app.

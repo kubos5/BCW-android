@@ -97,7 +97,7 @@ fun LoginContent(adding: Boolean, onDone: () -> Unit) {
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val compact = keyboardOpen && !adding
     val subtitle = when {
-        adding -> if (model.isCloud) "Abbina un account Classeviva" else "Aggiungi un account"
+        adding -> if (model.isCloud) "Aggiungi un account Classeviva" else "Aggiungi un account"
         linkingFirst -> "Ciao, ${model.cloudUser?.username ?: ""}"
         else -> "Better ClasseViVa"
     }
@@ -225,8 +225,8 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
         Button(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
             if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text("Accedi", style = Theme.type.style(16, 600))
         }
-        // Con un account BCW serve la password: il server verifica le credenziali e le dà agli altri dispositivi.
-        if (!model.isCloud) IdentityLoginButton(enabled = !busy, onDone = onDone)
+        // Anche con l'account BCW, che però non può abbinarlo: l'account resta su questo telefono.
+        IdentityLoginButton(enabled = !busy, onDone = onDone)
         if (!adding && !model.isCloud) {
             FilledTonalButton(onClick = { model.startDemo(); onDemo() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Icon("sparkles", size = 18.dp)
@@ -234,7 +234,7 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
             }
         }
         Text(
-            if (model.isCloud) "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW; l'app le invia anche ai server di Classeviva per accedere. Gli account con SPID o CIE non si possono ancora abbinare."
+            if (model.isCloud) "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW; l'app le invia anche ai server di Classeviva per accedere. Gli account con SPID o CIE restano invece solo su questo telefono."
             else "Usa le stesse credenziali di Classeviva. Restano cifrate su questo dispositivo e vengono inviate esclusivamente ai server di Classeviva.",
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
@@ -286,7 +286,8 @@ private fun IdentityLoginButton(enabled: Boolean, onDone: () -> Unit) {
                     "globe" to "Si apre il sito di Classeviva, che ti manda da SPID o CIE. BCW non vede e non salva i loro codici.",
                     "users" to "Se hai più figli, ripeti l'accesso per ognuno: sul sito scegli un profilo alla volta.",
                     "refresh" to "Circa ogni 30 giorni Classeviva può chiederti di rifarlo.",
-                    "cloud" to "L'account resta su questo telefono: per ora non si abbina a un account BCW.",
+                    "cloud" to if (model.isCloud) "L'account resta su questo telefono, accanto a quelli abbinati: per ora non si abbina all'account BCW, quindi non lo ritrovi sugli altri dispositivi."
+                    else "L'account resta su questo telefono: per ora non si abbina a un account BCW.",
                 )) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(icon, size = 20.dp, tint = Theme.scheme.primary)
                     Text(text, style = Theme.type.style(14))
@@ -344,8 +345,8 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
                 if (!register) Icon("userPlus", size = 18.dp)
                 Text(if (register) "Hai già un account? Accedi" else "Crea un account BCW", modifier = Modifier.padding(start = if (register) 0.dp else 8.dp))
             }
-            if (!model.isCloud && model.accounts.any { it.credentials.identity != null }) {
-                Text("Gli account in cui entri con SPID o CIE non si possono ancora abbinare: li ritrovi su questo telefono uscendo dall'account BCW.",
+            if (!model.isCloud && model.accounts.any { it.staysOnDevice }) {
+                Text("Gli account in cui entri con SPID o CIE non si possono ancora abbinare: restano su questo telefono, accanto a quelli abbinati.",
                     style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
             Text("Con un account BCW entri in tutti i tuoi account Classeviva abbinati e ritrovi impostazioni e orario su ogni dispositivo. Le credenziali di Classeviva sono salvate cifrate sul server di BCW.",

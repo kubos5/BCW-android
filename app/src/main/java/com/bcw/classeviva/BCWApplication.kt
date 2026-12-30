@@ -6,6 +6,7 @@ import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.PlatformHooks
 import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.data.ReminderPlanItem
+import com.bcw.classeviva.platform.AppIcons
 import com.bcw.classeviva.platform.BackgroundRefresh
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Notifier
@@ -13,6 +14,7 @@ import com.bcw.classeviva.platform.ReminderScheduler
 import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.generatedTheme
 import com.bcw.classeviva.widget.Widgets
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,6 +69,10 @@ class BCWApplication : Application() {
                 unlocked = PlusStore.isUnlocked
                 model.plusChanged()
             }
+        }
+        // L'icona segue il colore del tema: si cambia uscendo dall'app.
+        AppIcons.whenLeaving(this) {
+            model.scope.launch(Dispatchers.Default) { runCatching { AppIcons.apply(this@BCWApplication, AppIcons.wanted(this@BCWApplication, model.preferences)) } }
         }
         // All'avvio in background (widget, notifiche) solo la cache: l'aggiornamento parte aprendo l'app.
         model.bootstrap(refresh = false)

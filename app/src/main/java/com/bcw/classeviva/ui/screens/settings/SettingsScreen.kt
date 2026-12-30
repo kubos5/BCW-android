@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -57,6 +61,8 @@ import com.bcw.classeviva.data.SyncCategory
 import com.bcw.classeviva.data.TitleAbbreviation
 import com.bcw.classeviva.data.Preferences
 import com.bcw.classeviva.data.timetable.Alignment as TTAlignment
+import com.bcw.classeviva.platform.AppIcon
+import com.bcw.classeviva.platform.AppIcons
 import com.bcw.classeviva.platform.Platform
 import com.bcw.classeviva.util.GradeFormat
 import com.bcw.classeviva.ui.components.ButtonRow
@@ -355,6 +361,16 @@ private fun AppearancePane() {
             contrastRow(p, enabled = !dynamic)
         }
         ListGroup(
+            header = "Icona dell'app",
+            footer = if (AppIcons.keepsHomeIcon) "L'icona cambia quando esci da BCW; spenta, resta viola. Se nella Home usi le icone a tema, il colore lo sceglie Android."
+            else "L'icona cambia quando esci da BCW; spenta, resta viola. Con questa versione di Android cambiando può sparire dalla Home: si rimette dall'elenco delle app.",
+        ) {
+            item {
+                val context = LocalContext.current
+                ToggleRow("Icona dinamica", p.dynamicIcon, { p.set("dynamicIcon", it) }, subtitle = "Segue il colore di BCW", leading = { AppIconPreview(AppIcons.wanted(context, p)) })
+            }
+        }
+        ListGroup(
             header = "Forme e movimento",
             footer = "Espressive: molle con un piccolo rimbalzo. Standard: senza rimbalzo. Ridotte: animazioni brevi, senza movimenti ampi.",
         ) {
@@ -363,6 +379,15 @@ private fun AppearancePane() {
         }
     }
     if (picking) ColorPickerDialog(normalizeHex(p.string("accentColor")) ?: DEFAULT_ACCENT, onDismiss = { picking = false }) { p.set("accentColor", it) }
+}
+
+/** L'icona dell'app in piccolo, tonda come nel launcher dei Pixel. */
+@Composable
+private fun AppIconPreview(icon: AppIcon) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(colorResource(icon.background)), contentAlignment = Alignment.Center) {
+        // Il launcher mostra i 72 dp al centro dei 108 dell'icona.
+        Image(painterResource(icon.logo), contentDescription = null, Modifier.requiredSize(60.dp))
+    }
 }
 
 /** Stile dei colori (Impostazioni › Aspetto e introduzione). */
@@ -574,7 +599,7 @@ private fun TimetablePane() {
     val nav = LocalNavigator.current
     val p = model.preferences
     val store = model.timetable
-    val synced = model.isCloud && p.syncs(SyncCategory.timetable)
+    val synced = model.isActiveLinked && p.syncs(SyncCategory.timetable)
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         // Build del Play Store senza BCW+: attivi solo l'invito e la scheda; il resto si vede, spento (come iOS).
         val locked = !com.bcw.classeviva.data.PlusStore.isUnlocked
@@ -635,6 +660,12 @@ private fun TimetableSyncSection() {
     if (!model.isCloud) {
         ListGroup(header = "Sincronizzazione", footer = "Con un account BCW l'orario, con i file, si sincronizza su tutti i tuoi dispositivi e sul web.") {
             item { ButtonRow("Accedi con un account BCW…", "cloud", { nav.push(Page.Account) }) }
+        }
+        return
+    }
+    if (!model.isDemo && !model.isActiveLinked) {
+        ListGroup(header = "Sincronizzazione") {
+            item { ListRow("Solo su questo telefono", subtitle = "Un account con SPID o CIE non è abbinato all'account BCW, quindi il suo orario non si sincronizza.", multiline = true, leading = { FormIcon("cloud") }) }
         }
         return
     }

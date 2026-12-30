@@ -1,5 +1,6 @@
 package com.bcw.classeviva.ui.theme
 
+import com.bcw.classeviva.data.DEFAULT_ACCENT
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.dynamiccolor.DynamicColor
 import com.materialkolor.dynamiccolor.MaterialDynamicColors
@@ -29,10 +30,13 @@ enum class ColorStyle(val title: String, val subtitle: String) {
 
 enum class ContrastLevel(val title: String, val level: Double) { standard("Standard", 0.0), medium("Medio", 0.5), high("Alto", 1.0) }
 
-/** Colori proposti (il primo è quello di BCW). */
+/**
+ * Colori proposti, nell'ordine del web e di iOS. Quello di serie è il viola, che ha preso il posto di
+ * quello di prima (`#8a4fb0`) e resta al suo posto nell'elenco (richiesta dell'utente).
+ */
 val AccentPresets = listOf(
-    "#a23e2f" to "Mattone (BCW)", "#c0661b" to "Arancio", "#9a7b12" to "Oro", "#2f7d55" to "Verde",
-    "#1f7a80" to "Petrolio", "#2f6db5" to "Blu", "#5b5bb0" to "Indaco", "#8a4fb0" to "Viola",
+    "#a23e2f" to "Mattone", "#c0661b" to "Arancio", "#9a7b12" to "Oro", "#2f7d55" to "Verde",
+    "#1f7a80" to "Petrolio", "#2f6db5" to "Blu", "#5b5bb0" to "Indaco", DEFAULT_ACCENT to "Viola (BCW)",
     "#b8456f" to "Rosa", "#5f6b7a" to "Ardesia",
 )
 
@@ -108,7 +112,7 @@ object ColorEngine {
     data class Theme(val light: RoleColors, val dark: RoleColors)
 
     fun build(accent: String, style: ColorStyle, contrast: ContrastLevel): Theme {
-        val seed = Hct.fromInt(argbFromHex(normalizeHex(accent) ?: "#a23e2f"))
+        val seed = Hct.fromInt(argbFromHex(normalizeHex(accent) ?: DEFAULT_ACCENT))
         val level = contrast.level
         val colors = dynamic(MaterialDynamicColors())
 
@@ -151,7 +155,7 @@ object ColorEngine {
 
     /** Anteprima di un colore d'accento (come i campioni di Android): primario, secondario e terziario. */
     fun swatch(accent: String, style: ColorStyle, dark: Boolean): List<Int> {
-        val s = scheme(style, Hct.fromInt(argbFromHex(normalizeHex(accent) ?: "#a23e2f")), dark, 0.0, ColorSpec.SpecVersion.SPEC_2025)
+        val s = scheme(style, Hct.fromInt(argbFromHex(normalizeHex(accent) ?: DEFAULT_ACCENT)), dark, 0.0, ColorSpec.SpecVersion.SPEC_2025)
         return if (dark) listOf(s.primaryPalette.tone(80), s.secondaryPalette.tone(70), s.tertiaryPalette.tone(75))
         else listOf(s.primaryPalette.tone(45), s.secondaryPalette.tone(80), s.tertiaryPalette.tone(70))
     }

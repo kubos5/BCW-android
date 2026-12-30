@@ -177,7 +177,7 @@ tasks.matching { it.name == "bundlePlayStoreRelease" }.configureEach {
 // `./gradlew launchDebug`: installa la build debug (GitHub) e la avvia. La debug ha l'ID `com.bcw.classeviva.debug`
 // (vedi applicationIdSuffix), non `com.bcw.classeviva` che è quello della release: con l'ID sbagliato
 // `am start` risponde "Activity class ... does not exist".
-val debugActivity = "com.bcw.classeviva.debug/com.bcw.classeviva.MainActivity"
+val debugActivity = "com.bcw.classeviva.debug/com.bcw.classeviva.BCWActivity"
 tasks.register<Exec>("launchDebug") {
     group = "application"
     description = "Installa la build debug (GitHub) sul dispositivo e la avvia."

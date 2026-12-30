@@ -1,6 +1,7 @@
 package com.bcw.classeviva.data
 
 import android.content.SharedPreferences
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -35,7 +36,13 @@ enum class NewsKind(val title: String, val icon: String) {
     agenda("Nuovi compiti e verifiche", "checklist"),
 }
 
-const val DEFAULT_ACCENT = "#a23e2f"
+/**
+ * Il colore d'accento di serie. Dalla 5.0 è il viola degli screenshot della pagina di BCW (richiesta
+ * dell'utente): chi aveva ancora Mattone, quello di prima, passa al viola una volta sola
+ * (`accentColorDefaults42`).
+ */
+const val DEFAULT_ACCENT = "#6750a4"
+private const val DEFAULT_ACCENT_41 = "#a23e2f"
 
 /**
  * Impostazioni dell'app: un documento JSON con le stesse chiavi del web e dell'app iOS, così si
@@ -84,6 +91,9 @@ class Preferences(private val store: SharedPreferences) {
             "titleAbbreviation" to JsonPrimitive("automatic"),
             // Solo su Android, solo su questo dispositivo.
             "dynamicColor" to JsonPrimitive(false),
+            // Dalla 5.0 (richiesta dell'utente): l'icona dell'app segue il colore del tema (`AppIcons`, anche per
+            // il perché fino ad Android 9 è spenta).
+            "dynamicIcon" to JsonPrimitive(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q),
             "liveUpdates" to JsonPrimitive(true),
             // Come su iOS 4.1 (Impostazioni › Orario › Lezione in corso), solo su questo dispositivo: tempo
             // compatto nella barra di stato ("Ora estesa" spento) e cosa fa un tocco sulla notifica.
@@ -160,6 +170,11 @@ class Preferences(private val store: SharedPreferences) {
         // fatte dopo restano. La sincronizzazione lo vede come una modifica fatta qui.
         if (markDefaultsUpdate("averageModeDefaults412") && text != null && (stored["averageMode"] as? JsonPrimitive)?.content == "allGrades") {
             values = values + ("averageMode" to JsonPrimitive("subjectAverages"))
+            changed = true
+        }
+        // Mattone si salvava anche senza sceglierlo, quindi chi lo aveva scelto di proposito non si distingue.
+        if (markDefaultsUpdate("accentColorDefaults42") && text != null && (stored["accentColor"] as? JsonPrimitive)?.content?.trim()?.lowercase() == DEFAULT_ACCENT_41) {
+            values = values + ("accentColor" to JsonPrimitive(DEFAULT_ACCENT))
             changed = true
         }
         if (changed) persist()
@@ -244,6 +259,7 @@ class Preferences(private val store: SharedPreferences) {
     val notificationsHideDetails: Boolean get() = bool("notificationsHideDetails")
     val useLock: Boolean get() = bool("useLock")
     val dynamicColor: Boolean get() = bool("dynamicColor")
+    val dynamicIcon: Boolean get() = bool("dynamicIcon")
     val liveUpdates: Boolean get() = bool("liveUpdates")
     val updateAlerts: Boolean get() = bool("updateAlerts")
     val showsPlusBanner: Boolean get() = bool("showsPlusBanner")

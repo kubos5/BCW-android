@@ -16,7 +16,7 @@ import com.bcw.classeviva.ui.LockState
 import com.bcw.classeviva.widget.Widgets
 import kotlinx.coroutines.launch
 
-class MainActivity : FragmentActivity() {
+class BCWActivity : FragmentActivity() {
     private val lock = LockState()
     private var stoppedAt = 0L
     private var authenticating = false

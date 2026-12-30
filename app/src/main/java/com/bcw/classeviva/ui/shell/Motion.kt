@@ -194,31 +194,40 @@ object PageMotion {
 }
 
 /**
- * Gesto "indietro" predittivo come tra due attività di Android 16 (misurato sulla stessa registrazione).
- * La pagina che si chiude diventa una scheda al centro, con gli angoli dello schermo, che si
- * rimpicciolisce fino all'85% seguendo il dito con la curva del gesto di Android e lo segue anche in
- * verticale, frenata e mai oltre 8 dp dal bordo. Dietro, la pagina sotto è più piccola ancora (90%
- * della scheda) e spostata di 96 dp a sinistra: se ne vede una striscia sul bordo, con le icone e le
- * prime lettere. Intorno c'è lo sfondo scuro ([backdrop]).
- * Al rilascio la scheda scivola a destra e sparisce in 60 ms, mentre la pagina sotto cresce fino a
- * riempire lo schermo e perde gli angoli (300 ms, curva enfatizzata). Annullato, il gesto torna a zero
- * e la scheda si riallarga.
+ * Gesto "indietro" predittivo come tra due attività di Android 17. I valori sono quelli del codice di
+ * Android (`CrossActivityBackAnimation` e `DefaultCrossActivityBackAnimation`, ramo
+ * `android17-qpr2-release`), gli stessi misurati sulla registrazione del Pixel per il bordo destro.
+ *
+ * La pagina che si chiude diventa una scheda con gli angoli dello schermo che si rimpicciolisce fino
+ * all'85% seguendo il dito con la curva del gesto di Android, e lo segue anche in verticale, frenata e
+ * mai oltre 8 dp dal bordo. Dal bordo destro resta al centro; dal sinistro va anche verso destra, fino
+ * a 8 dp dal bordo ([shiftX]), quindi della pagina sotto se ne vede di più. Quella sotto parte più
+ * piccola ([belowScale]) e spostata a sinistra ([belowShift]), e si rimpicciolisce insieme alla scheda.
+ * Intorno c'è lo sfondo scuro ([backdrop]).
+ * Al rilascio la scheda scivola a destra e sparisce in 90 ms, mentre la pagina sotto cresce fino a
+ * riempire lo schermo e perde gli angoli (450 ms, curva enfatizzata); se il gesto era veloce tutte e
+ * due si stringono ancora un momento ([flingVelocity]). Annullato, il gesto torna a zero e la scheda
+ * si riallarga.
  */
 object PredictiveBack {
     const val SCALE = 0.85f
-    const val BELOW_SCALE = 0.9f
+    /** Scala massima della pagina sotto all'inizio del gesto, prima di seguire quella della scheda. */
+    const val BELOW_SCALE = 0.95f
     val BELOW_SHIFT: Dp = 96.dp
     val MARGIN: Dp = 8.dp
     /** Angoli delle schede se lo schermo non dice i suoi (Android 12 e successivi lo dicono). */
     val CORNER: Dp = 28.dp
-    const val COMMIT = 300
+    const val COMMIT = 450
     const val CANCEL = 250
     /** La scheda che si chiude sparisce nel primo quinto del rilascio (opacità 1 - 5t, come Android). */
     const val CLOSING_FADE = 5f
-    /** Velo sulla pagina sotto, solo nel tema chiaro (in quello scuro Android non la vela). */
+    /** Velo sulla pagina sotto, solo nel tema chiaro (in quello scuro, nella registrazione, non c'è). */
     const val SCRIM_LIGHT = 0.2f
     /** Opacità della pagina che si chiude, a gesto pieno, con le animazioni ridotte. */
     const val REDUCED_ALPHA = 0.5f
+    /** Molla del rimbalzo dopo un gesto veloce, su una scala in centesimi (100 = nessun cambio). */
+    const val FLING_REST = 100f
+    val FlingSpring = spring<Float>(dampingRatio = 0.75f, stiffness = 200f, visibilityThreshold = 0.05f)
 
     /** `BACK_GESTURE` di Android: l'avanzamento grezzo del gesto diventa subito visibile. */
     val GestureEasing: Easing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
@@ -227,6 +236,29 @@ object PredictiveBack {
 
     /** Scala della scheda che si chiude per un avanzamento grezzo del gesto. */
     fun scale(progress: Float): Float = 1f - (1f - SCALE) * eased(progress)
+
+    /**
+     * Spostamento orizzontale (px) della scheda che si chiude: zero dal bordo destro, altrimenti fino a
+     * [margin] dal lato destro dello schermo ([width] è la larghezza della pagina).
+     */
+    fun shiftX(width: Float, progress: Float, fromRight: Boolean, margin: Float): Float =
+        if (fromRight) 0f else max(0f, width * (1f - SCALE) / 2f - margin) * eased(progress)
+
+    /** Scala iniziale della pagina sotto: gli angoli dello schermo ([corner] px) restano fuori dalla sua altezza. */
+    fun belowScale(height: Float, corner: Float): Float =
+        if (height <= 0f) BELOW_SCALE else min(BELOW_SCALE, (height - 2f * corner) / height)
+
+    /** Spostamento a sinistra (px) della pagina sotto, fermo durante il gesto; [least] è [BELOW_SHIFT] in px. */
+    fun belowShift(width: Float, belowScale: Float, least: Float): Float = max(width * belowScale * (1f - SCALE), least)
+
+    /**
+     * Velocità iniziale (negativa: verso il piccolo) della molla del rimbalzo, dalla [velocity] del gesto
+     * al rilascio (avanzamento con la curva, al secondo). Un gesto appena iniziato rimbalza comunque un po'.
+     */
+    fun flingVelocity(velocity: Float, progress: Float): Float {
+        val v = velocity * FLING_REST * (1f - SCALE) * 2f
+        return -(if (eased(progress) < 0.1f) max(v, 120f) else v).coerceIn(0f, 1000f)
+    }
 
     /** Angoli della scheda: crescono in fretta all'inizio del gesto (sui telefoni coincidono con lo schermo). */
     fun corner(radius: Float, progress: Float): Float = radius * (eased(progress) * 3f).coerceAtMost(1f)

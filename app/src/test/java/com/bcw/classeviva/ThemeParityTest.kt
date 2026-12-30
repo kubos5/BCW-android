@@ -1,5 +1,7 @@
 package com.bcw.classeviva
 
+import com.bcw.classeviva.data.DEFAULT_ACCENT
+import com.bcw.classeviva.ui.theme.AccentPresets
 import com.bcw.classeviva.ui.theme.ColorEngine
 import com.bcw.classeviva.ui.theme.ColorStyle
 import com.bcw.classeviva.ui.theme.ContrastLevel
@@ -9,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** I colori generati devono essere gli stessi della versione web e dell'app iOS per ogni accento, stile e contrasto. */
@@ -36,5 +39,17 @@ class ThemeParityTest {
             if (swDark != value.jsonObject["swatchDark"]!!.jsonArray.map { it.jsonPrimitive.content }) mismatches += "$signature swatch scuro $swDark"
         }
         assertEquals("", mismatches.joinToString("\n"))
+    }
+
+    /** Il colore di serie è il viola, al suo posto tra i proposti, ed è tra quelli confrontati con il web. */
+    @Test fun defaultAccentIsViolet() {
+        assertEquals("#6750a4", DEFAULT_ACCENT)
+        assertEquals(
+            listOf("Mattone", "Arancio", "Oro", "Verde", "Petrolio", "Blu", "Indaco", "Viola (BCW)", "Rosa", "Ardesia"),
+            AccentPresets.map { it.second },
+        )
+        assertEquals("Viola (BCW)", AccentPresets.single { it.first == DEFAULT_ACCENT }.second)
+        assertEquals(10, AccentPresets.map { it.first }.toSet().size)
+        assertTrue("$DEFAULT_ACCENT|tonalSpot|standard" in ref)
     }
 }

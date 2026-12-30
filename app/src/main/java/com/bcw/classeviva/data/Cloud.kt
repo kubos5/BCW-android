@@ -107,7 +107,13 @@ data class BCWSession(val token: String, val user: BCWUser)
 data class BCWLink(val id: String, val username: String, val linkedAt: Long)
 
 /** Account Classeviva salvato (sul dispositivo o abbinato all'account BCW, con l'id del server). */
-data class SavedAccount(val id: String, val credentials: Credentials, val name: String, val school: String?)
+data class SavedAccount(val id: String, val credentials: Credentials, val name: String, val school: String?) {
+    /**
+     * Con SPID o CIE non c'è una password da verificare e da dare agli altri dispositivi, quindi BCW-api
+     * non può abbinarlo: l'account resta su questo telefono, anche con l'account BCW.
+     */
+    val staysOnDevice: Boolean get() = credentials.identity != null
+}
 
 fun SavedAccount.toJson(): JsonObject = obj(
     "id" to id, "name" to name, "school" to school,
@@ -588,7 +594,7 @@ class CloudSync(private val model: AppModel, private val prefs: SharedPreference
 
     // MARK: Orario
 
-    private fun isCloudAccount(id: String) = model.isCloud && model.accounts.any { it.id == id }
+    private fun isCloudAccount(id: String) = model.accounts.any { it.id == id && model.isLinked(it) }
 
     fun timetableChanged(owner: String) {
         if (!enabled || applying || !syncsTimetable || !isCloudAccount(owner)) return
