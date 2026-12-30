@@ -440,7 +440,7 @@ object WaveRamp {
  * sa a che punto si è: l'onda attraversa la barra (indeterminata).
  */
 @Composable
-fun WavyProgress(value: Float?, modifier: Modifier = Modifier, color: Color = Theme.scheme.primary, trackColor: Color = Theme.scheme.secondaryContainer) {
+fun WavyProgress(value: Float?, modifier: Modifier = Modifier, color: Color = Theme.scheme.primary, trackColor: Color = Theme.scheme.secondaryContainer, isStill: Boolean = false) {
     if (value == null) {
         LinearWavyProgressIndicator(modifier, color = color, trackColor = trackColor, wavelength = 20.dp)
         return
@@ -457,7 +457,8 @@ fun WavyProgress(value: Float?, modifier: Modifier = Modifier, color: Color = Th
         progress = { animated },
         modifier = modifier.onSizeChanged { width[0] = it.width.toFloat() },
         color = color, trackColor = trackColor,
-        amplitude = { progress -> WaveRamp.scale(progress * width[0], wavelengthPx) },
+        // Dritta se ciò che misura è sospeso: l'onda che scorre direbbe che va avanti.
+        amplitude = { progress -> if (isStill) 0f else WaveRamp.scale(progress * width[0], wavelengthPx) },
         wavelength = wavelength,
         // Come su iOS (`MovingWave`): una lunghezza d'onda ogni 1,6 secondi (M3 di serie: ogni secondo),
         // ferma con le animazioni ridotte.

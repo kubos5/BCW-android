@@ -107,6 +107,7 @@ import com.bcw.classeviva.data.OpenedLink
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.nav.Page
 import com.bcw.classeviva.ui.nav.Tab
+import com.bcw.classeviva.ui.screens.settings.SettingsPane
 import com.bcw.classeviva.ui.screens.PageContent
 import com.bcw.classeviva.ui.theme.Theme
 
@@ -131,6 +132,10 @@ fun MainShell() {
         val link = model.openedLink ?: return@LaunchedEffect
         val tab = Tab.entries.firstOrNull { it.name == link.tab }
         when {
+            link.tab == OpenedLink.MODEL -> {
+                nav.show(Tab.you, listOf(Page.Settings, Page.SettingsPane(SettingsPane.smart.name), Page.SmartModel))
+                model.openedLink = null
+            }
             tab == null -> model.openedLink = null
             tab == Tab.timetable && Tab.timetable !in tabs -> model.openedLink = OpenedLink("dashboard", link.day)
             else -> {

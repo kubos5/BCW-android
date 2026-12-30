@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.bcw.classeviva.data.PlusStore
+import com.bcw.classeviva.data.smart.engine.ModelDownload
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Platform
 import com.bcw.classeviva.ui.BCWRoot
@@ -61,6 +62,7 @@ class BCWActivity : FragmentActivity() {
         // Build del Play Store: acquisti fatti altrove, codici riscattati, pagamenti approvati e rimborsi.
         model.scope.launch { PlusStore.refresh() }
         LiveUpdates.refresh(this)
+        ModelDownload.of(this).resumeIfLost()
         Widgets.publishPreviewsLater(this)
     }
 

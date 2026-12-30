@@ -8,26 +8,18 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -43,12 +35,14 @@ import okhttp3.Request
  * lavora tutto sul telefono. I modelli già pronti così leggeri in italiano sbagliano troppo (AGENTS.md, sezione 3.7;
  * il file si rifà con `tools/gemma`).
  */
-class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenerator {
+class GemmaModel(context: Context, onReady: () -> Unit) : TextGenerator {
     sealed interface State {
         data object Missing : State
         /** Il download aspetta la rete (il Wi-Fi, se deve usare solo quello) o che Android lo faccia ripartire. */
         data class Waiting(val progress: Float, val needsWifi: Boolean) : State
         data class Downloading(val progress: Float) : State
+        /** L'utente l'ha sospeso: ciò che è arrivato resta, e si riprende da lì. */
+        data class Paused(val progress: Float) : State
         /** Scaricato tutto, si controlla che sia intero. */
         data object Checking : State
         data object Ready : State
@@ -61,22 +55,19 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
     private val context = context.applicationContext
     private val files = ModelFile(this.context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val work by lazy { WorkManager.getInstance(this.context) }
+    /** Va avanti anche con BCW chiusa, quindi non è di questo oggetto. */
+    private val download = ModelDownload.of(this.context)
 
-    private var current by mutableStateOf(if (files.isReady) State.Ready else State.Missing)
     /** Stato finto per le prove. */
     internal var testState: State? by mutableStateOf(null)
-    val state: State get() = testState ?: current
+    val state: State get() = testState ?: download.state
 
     val isSupported: Boolean by lazy { isSupported(this.context) }
-    /** Quanto è già scaricato di un download interrotto. */
+    /** Quanto è già scaricato di un download sospeso o non riuscito. */
     val partialBytes: Long get() = files.part.length()
 
-    private var watching: Job? = null
-
     init {
-        // Un download può essere andato avanti, o finito, con BCW chiusa.
-        if (current != State.Ready) watch()
+        download.onReady = onReady
         scope.launch(Dispatchers.IO) { files.deleteOthers() }
         this.context.registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) unloadSoon() }
@@ -87,50 +78,22 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
 
     // MARK: Scaricare
 
-    /** Segue il download. Con il modello già pronto non serve finché non lo si elimina e lo si scarica di nuovo. */
-    private fun watch() {
-        if (watching == null) watching = scope.launch { work.getWorkInfosForUniqueWorkFlow(WORK).collect { infos -> infos.lastOrNull()?.let(::follow) } }
-    }
-
-    /** Lo scarica Android anche con BCW chiusa. Se deve aspettare il Wi-Fi non passa mai alla rete mobile. */
+    /** Scarica, o riprende da dove era arrivato, anche con BCW chiusa. Se deve aspettare il Wi-Fi non passa mai alla rete mobile. */
     fun startDownload(wifiOnly: Boolean) {
-        val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
-            .build()
         files.clearStarts()
-        current = State.Waiting(fraction, needsWifi = wifiOnly)
-        work.enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request)
-        watch()
+        download.start(wifiOnly)
     }
 
-    /** Si ferma, ma ciò che è già scaricato resta per la prossima volta. */
-    fun cancelDownload() { work.cancelUniqueWork(WORK) }
+    /** Si ferma, ma ciò che è già scaricato resta. */
+    fun pauseDownload() = download.pause()
 
-    /** La parte già sul telefono. */
-    private val fraction: Float get() = partialBytes.toFloat() / ModelFile.BYTES
-
-    private fun follow(info: WorkInfo) {
-        val before = current
-        val done = fraction
-        current = when {
-            files.isReady -> State.Ready
-            info.state == WorkInfo.State.RUNNING -> {
-                val written = info.progress.getLong(ModelDownloadWorker.WRITTEN, -1)
-                if (written >= ModelFile.BYTES) State.Checking else State.Downloading(if (written < 0) done else written.toFloat() / ModelFile.BYTES)
-            }
-            info.state == WorkInfo.State.FAILED -> State.Failed(info.outputData.getString(ModelDownloadWorker.ERROR) ?: "Il modello non si scarica. Riprova.")
-            info.state.isFinished -> State.Missing
-            else -> State.Waiting(done, needsWifi = info.constraints.requiredNetworkType == NetworkType.UNMETERED)
-        }
-        if (current == State.Ready && before != State.Ready) onReady()
-    }
+    /** Annulla il download: si cancella anche ciò che è già scaricato. */
+    fun stopDownload() = download.stop()
 
     fun delete() {
-        cancelDownload()
         // Subito: tolto dopo, insieme al resto, si porterebbe via anche un download ricominciato nel frattempo.
         files.deleteModel()
-        current = State.Missing
+        download.stop()
         worker.execute { unload(); files.deleteCache() }
     }
 
@@ -198,7 +161,6 @@ class GemmaModel(context: Context, private val onReady: () -> Unit) : TextGenera
     }
 
     companion object {
-        private const val WORK = "bcw.gemma"
         /** Memoria libera che serve per partire: i pesi del modello, che si leggono dal file, Android li può togliere. */
         private const val FREE_MEMORY = 800_000_000L
 
@@ -238,25 +200,33 @@ internal class ModelFile(private val folder: File) {
         if (part.length() < bytes) {
             val done = part.length()
             val request = Request.Builder().url(url).apply { if (done > 0) header("Range", "bytes=$done-") }.build()
-            client.newCall(request).execute().use { response ->
-                if (response.code >= 500) throw IOException("HTTP ${response.code}")
-                if (!response.isSuccessful) throw EngineException("Il modello non si scarica (errore ${response.code}). Riprova più tardi.")
-                val resumed = response.code == 206
-                var written = if (resumed) done else 0L
-                var shown = 0L
-                FileOutputStream(part, resumed).use { out ->
-                    val buffer = ByteArray(1 shl 16)
-                    val input = response.body!!.byteStream()
-                    while (true) {
-                        val n = input.read(buffer)
-                        currentCoroutineContext().ensureActive()
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        written += n
-                        if (written - shown > bytes / 200) { shown = written; onProgress(written) }
+            val call = client.newCall(request)
+            coroutineScope {
+                // Sospendendo o fermando si chiude subito la connessione, senza aspettare il prossimo pezzo.
+                val closing = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { call.cancel() } }
+                call.execute().use { response ->
+                    if (response.code >= 500) throw IOException("HTTP ${response.code}")
+                    if (!response.isSuccessful) throw EngineException("Il modello non si scarica (errore ${response.code}). Riprova più tardi.")
+                    val resumed = response.code == 206
+                    var written = if (resumed) done else 0L
+                    var shown = 0L
+                    currentCoroutineContext().ensureActive()
+                    FileOutputStream(part, resumed).use { out ->
+                        val buffer = ByteArray(1 shl 16)
+                        val input = response.body!!.byteStream()
+                        while (true) {
+                            val n = input.read(buffer)
+                            currentCoroutineContext().ensureActive()
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            written += n
+                            val now = System.nanoTime()
+                            if (now - shown > 500_000_000) { shown = now; onProgress(written) }
+                        }
                     }
+                    if (written < bytes) throw IOException("Interrotto a $written byte")
                 }
-                if (written < bytes) throw IOException("Interrotto a $written byte")
+                closing.cancel()
             }
         }
         onProgress(bytes)
@@ -281,29 +251,6 @@ internal class ModelFile(private val folder: File) {
         const val CACHE_BYTES = 710_000_000L
         private const val SHA256 = "11d3b6aa8e52044b48dec4c38951f6ade78c6fa25d46cefa9d0c61a36ba34bc9"
         /** Una versione precisa del file, non "l'ultima". Un file nuovo vuole anche un `ID` nuovo, così quello vecchio si cancella. */
-        private const val URL = "https://huggingface.co/kubos5/bcw-gemma-4/resolve/2bc4a61a71f15220d855e5b24dadebcaea3cb2b6/$ID.litertlm"
-    }
-}
-
-/**
- * Il download di Gemma. Android gli dà circa dieci minuti per volta e poi lo fa ripartire: riprende da dove era
- * arrivato, anche dopo un riavvio del telefono.
- */
-class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        try {
-            ModelFile(applicationContext).download(client) { setProgress(workDataOf(WRITTEN to it)) }
-            Result.success()
-        } catch (e: IOException) {
-            if (runAttemptCount < 40) Result.retry() else Result.failure(workDataOf(ERROR to "Il download si interrompe sempre. Riprovando riparte da dove era arrivato."))
-        } catch (e: EngineException) {
-            Result.failure(workDataOf(ERROR to e.message))
-        }
-    }
-
-    companion object {
-        const val WRITTEN = "written"
-        const val ERROR = "error"
-        private val client by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build() }
+        const val URL = "https://huggingface.co/kubos5/bcw-gemma-4/resolve/2bc4a61a71f15220d855e5b24dadebcaea3cb2b6/$ID.litertlm"
     }
 }

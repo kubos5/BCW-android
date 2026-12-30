@@ -103,6 +103,10 @@ private fun Reader() {
             choice == EngineChoice.rules -> Note("checkCircle", "Fanno tutto da sole, senza scaricare niente")
             choice == EngineChoice.cloud && !smart.hasConsent -> Note("info", "Rivedi cosa esce dal telefono: ${meanwhile()}")
             install is Install.Missing -> Note(if (install.failed) "alertCircle" else "download", (if (install.failed) "Non si è scaricato: " else "Da scaricare: ") + meanwhile())
+            install is Install.Paused -> {
+                Note("pauseFill", "Download sospeso: ${meanwhile()}")
+                WavyProgress(install.progress, Modifier.fillMaxWidth().padding(top = 10.dp), trackColor = Theme.scheme.onPrimaryContainer.copy(alpha = 0.2f), isStill = true)
+            }
             install is Install.Arriving -> {
                 Note("download", "Si sta scaricando: ${meanwhile()}")
                 WavyProgress(install.progress, Modifier.fillMaxWidth().padding(top = 10.dp), trackColor = Theme.scheme.onPrimaryContainer.copy(alpha = 0.2f))
