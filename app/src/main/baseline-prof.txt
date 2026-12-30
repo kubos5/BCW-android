@@ -1,0 +1,5 @@
+# Il codice dell'interfaccia di BCW, da compilare già all'installazione (o alla prima manutenzione notturna del
+# telefono) come quello di Compose. Senza, le schermate partono interpretate e i primi gesti vanno a scatti.
+HSPLcom/bcw/classeviva/ui/**->**(**)**
+HSPLcom/bcw/classeviva/data/Preferences;->**(**)**
+Lcom/bcw/classeviva/ui/**;

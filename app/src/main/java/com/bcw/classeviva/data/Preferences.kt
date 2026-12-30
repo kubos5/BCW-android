@@ -2,9 +2,12 @@ package com.bcw.classeviva.data
 
 import android.content.SharedPreferences
 import android.os.Build
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import com.bcw.classeviva.data.smart.EventCorrection
 import com.bcw.classeviva.data.smart.SubjectNaming
 import com.bcw.classeviva.data.smart.engine.SmartReadings
@@ -17,6 +20,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 
 enum class DashboardMode(val title: String, val icon: String) {
     list("Lista", "viewAgenda"),
@@ -145,8 +149,28 @@ class Preferences(private val store: SharedPreferences) {
         private val obsoleteKeys = setOf("watchSyncAppearance", "watchAppearance", "watchAccentColor", "watchColorStyle", "watchContrast")
     }
 
-    var values: Map<String, JsonElement> by mutableStateOf(defaults)
-        private set
+    /**
+     * Ogni impostazione è uno stato di Compose a sé: cambiandone una si ricompongono solo le viste che leggono
+     * quella. Con uno stato solo per tutte, scegliere un colore ricomponeva ogni vista che legge una qualsiasi
+     * impostazione, e il cerchio dei colori partiva con uno scatto.
+     */
+    private val states = ConcurrentHashMap<String, MutableState<JsonElement?>>()
+    /** Quante impostazioni ci sono: chi ne legge una che non c'è ancora si aggiorna quando arriva. */
+    private var known by mutableIntStateOf(0)
+
+    /** Tutte le impostazioni, per salvarle e sincronizzarle. Le viste ne leggono una alla volta ([get]). */
+    @Volatile
+    var values: Map<String, JsonElement> = defaults
+        private set(new) {
+            field = new
+            for ((key, value) in new) {
+                val state = states[key]
+                // Fuori dalla composizione in corso, se c'è: lo stato serve subito anche agli altri.
+                if (state == null) states[key] = Snapshot.global { mutableStateOf<JsonElement?>(value) } else state.value = value
+            }
+            for ((key, state) in states) if (key !in new) state.value = null
+            known = states.size
+        }
 
     /** Avvisa la sincronizzazione (non durante `applyRemote`). */
     var onPersist: (() -> Unit)? = null
@@ -188,18 +212,29 @@ class Preferences(private val store: SharedPreferences) {
         return true
     }
 
-    operator fun get(key: String): JsonElement? = values[key]
+    operator fun get(key: String): JsonElement? {
+        states[key]?.let { return it.value }
+        known
+        return states[key]?.value
+    }
 
-    fun string(key: String): String = (values[key] as? JsonPrimitive)?.content ?: (defaults[key] as? JsonPrimitive)?.content ?: ""
-    fun bool(key: String): Boolean = (values[key] as? JsonPrimitive)?.booleanOrNull ?: (defaults[key] as? JsonPrimitive)?.booleanOrNull ?: false
-    fun double(key: String): Double = (values[key] as? JsonPrimitive)?.doubleOrNull ?: (defaults[key] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+    fun string(key: String): String = (this[key] as? JsonPrimitive)?.content ?: (defaults[key] as? JsonPrimitive)?.content ?: ""
+    fun bool(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull ?: (defaults[key] as? JsonPrimitive)?.booleanOrNull ?: false
+    fun double(key: String): Double = (this[key] as? JsonPrimitive)?.doubleOrNull ?: (defaults[key] as? JsonPrimitive)?.doubleOrNull ?: 0.0
     fun int(key: String): Int = double(key).toInt()
-    fun strings(key: String): List<String> = (values[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content } ?: emptyList()
-    fun longs(key: String): List<Long> = (values[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull } ?: emptyList()
+    fun strings(key: String): List<String> = (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content } ?: emptyList()
+    fun longs(key: String): List<Long> = (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull } ?: emptyList()
 
     fun set(key: String, value: JsonElement) {
         if (values[key] == value) return
         values = values + (key to value)
+        save()
+    }
+
+    /** Più impostazioni insieme, con un salvataggio solo. */
+    fun setAll(changes: Map<String, JsonElement>) {
+        if (changes.all { (key, value) -> values[key] == value }) return
+        values = values + changes
         save()
     }
 
@@ -288,7 +323,7 @@ class Preferences(private val store: SharedPreferences) {
 
     /** Le assenze consentite scelte per un account (`null`: quelle di serie). */
     fun absenceLimit(owner: String): Int? =
-        ((values["absenceLimits"] as? JsonObject)?.get(owner) as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.toInt()?.takeIf { it >= 0 }
+        ((this["absenceLimits"] as? JsonObject)?.get(owner) as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.toInt()?.takeIf { it >= 0 }
 
     fun setAbsenceLimit(owner: String, limit: Int?) {
         val current = (values["absenceLimits"] as? JsonObject) ?: JsonObject(emptyMap())
@@ -359,7 +394,7 @@ class Preferences(private val store: SharedPreferences) {
     /** I nomi scelti dall'utente per le materie (nome del registro, normalizzato → nome). */
     val subjectNames: SubjectNaming
         get() {
-            val raw = values["subjectNames"]
+            val raw = this["subjectNames"]
             namesCache?.takeIf { it.first === raw }?.let { return it.second }
             val names = (raw as? JsonObject)?.mapNotNull { (key, value) -> (value as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.let { key to it.content } }
             return SubjectNaming(names?.toMap() ?: emptyMap()).also { namesCache = raw to it }
@@ -373,7 +408,7 @@ class Preferences(private val store: SharedPreferences) {
 
     /** I giorni della settimana (1 = lunedì) in cui il piano di studio non mette niente, se può. */
     val studyDaysOff: Set<Int>
-        get() = (values["studyDaysOff"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.toIntOrNull() }?.filter { it in 1..7 }?.toSet() ?: emptySet()
+        get() = (this["studyDaysOff"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.toIntOrNull() }?.filter { it in 1..7 }?.toSet() ?: emptySet()
 
     fun toggleStudyDayOff(weekday: Int) {
         val days = studyDaysOff.let { if (weekday in it) it - weekday else it + weekday }
@@ -383,7 +418,7 @@ class Preferences(private val store: SharedPreferences) {
 
     /** Le sessioni di studio fatte: id della verifica → giorni. */
     val studyLog: Map<Long, Set<LocalDate>>
-        get() = (values["studyLog"] as? JsonObject)?.entries?.mapNotNull { (key, value) ->
+        get() = (this["studyLog"] as? JsonObject)?.entries?.mapNotNull { (key, value) ->
             val id = key.toLongOrNull() ?: return@mapNotNull null
             val days = (value as? JsonArray)?.mapNotNull { d -> runCatching { LocalDate.parse((d as JsonPrimitive).content) }.getOrNull() }.orEmpty()
             Pair(id, days.toSet())
@@ -403,7 +438,7 @@ class Preferences(private val store: SharedPreferences) {
     /** Le risposte dei modelli arrivate con l'account BCW, e quelle date qui. Si usano solo passando da `SmartAssistant`. */
     val smartReadings: SmartReadings
         get() {
-            val raw = values[SmartReadings.KEY]
+            val raw = this[SmartReadings.KEY]
             readingsCache?.takeIf { it.first === raw }?.let { return it.second }
             return SmartReadings((raw as? JsonObject) ?: JsonObject(emptyMap())).also { readingsCache = raw to it }
         }
@@ -413,7 +448,7 @@ class Preferences(private val store: SharedPreferences) {
     /** Le correzioni dell'utente agli eventi dell'agenda, per id. */
     val eventCorrections: Map<Long, EventCorrection>
         get() {
-            val raw = values["eventCorrections"]
+            val raw = this["eventCorrections"]
             correctionsCache?.takeIf { it.first === raw }?.let { return it.second }
             val parsed = (raw as? JsonObject)?.entries?.mapNotNull { (key, value) ->
                 val id = key.toLongOrNull() ?: return@mapNotNull null

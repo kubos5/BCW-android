@@ -56,6 +56,12 @@ data class ThemeSettings(
     /** In bianco e nero (prima apertura, finché non si sceglie un colore nell'introduzione). */
     val monochrome: Boolean = false,
 ) {
+    /** Queste impostazioni con i colori di [other] (chiaro o scuro compreso): forme, movimento e testi restano. */
+    fun withColorsOf(other: ThemeSettings) = copy(
+        appearance = other.appearance, accent = other.accent, style = other.style, contrast = other.contrast,
+        dynamicColor = other.dynamicColor, monochrome = other.monochrome,
+    )
+
     companion object {
         fun from(p: Preferences) = ThemeSettings(
             appearance = p.appearance,
@@ -92,6 +98,9 @@ class BCWColors(
     val scrim: Color,
 ) {
     fun subject(index: Int) = subjects[((index % 12) + 12) % 12]
+
+    /** Gli stessi colori in numeri, per [ColorSwap]. */
+    internal val roles by lazy { ColorRoles(this) }
 }
 
 private fun c(hex: Long) = Color(0xFF000000 or hex)
@@ -328,18 +337,41 @@ fun bcwColors(context: android.content.Context, settings: ThemeSettings, dark: B
     )
 }
 
-@Composable
-fun isDarkTheme(settings: ThemeSettings): Boolean = when (settings.appearance) {
-    AppearanceMode.light -> false
-    AppearanceMode.dark -> true
-    AppearanceMode.system -> isSystemInDarkTheme()
+/** Gli ultimi colori di [themeColors], così toccando un campione sono già pronti. */
+private val colorsCache = object : LinkedHashMap<Pair<ThemeSettings, Boolean>, BCWColors>(32, 0.75f, true) {
+    override fun removeEldestEntry(eldest: Map.Entry<Pair<ThemeSettings, Boolean>, BCWColors>) = size > 48
+}
+
+/** I colori con cui si compongono le schermate: ogni ruolo ha il suo ([distinct]). */
+fun themeColors(context: android.content.Context, settings: ThemeSettings, dark: Boolean): BCWColors {
+    // Quelli del sistema cambiano con lo sfondo del telefono: si rileggono ogni volta.
+    if (settings.dynamicColor && !settings.monochrome) return bcwColors(context, settings, dark).distinct()
+    // Contano solo le impostazioni da cui dipendono i colori: "chiaro o scuro" è già in [dark].
+    val key = ThemeSettings().withColorsOf(settings).copy(appearance = AppearanceMode.system) to dark
+    synchronized(colorsCache) { colorsCache[key] }?.let { return it }
+    val colors = bcwColors(context, settings, dark).distinct()
+    return synchronized(colorsCache) { colorsCache.getOrPut(key) { colors } }
 }
 
 @Composable
-fun BCWTheme(settings: ThemeSettings, content: @Composable () -> Unit) {
+fun rememberThemeColors(settings: ThemeSettings): BCWColors {
     val dark = isDarkTheme(settings)
     val context = LocalContext.current
-    val colors = remember(settings, dark) { bcwColors(context, settings, dark) }
+    return remember(settings, dark) { themeColors(context, settings, dark) }
+}
+
+fun ThemeSettings.isDark(system: Boolean): Boolean = when (appearance) {
+    AppearanceMode.light -> false
+    AppearanceMode.dark -> true
+    AppearanceMode.system -> system
+}
+
+@Composable
+fun isDarkTheme(settings: ThemeSettings): Boolean = settings.isDark(isSystemInDarkTheme())
+
+@Composable
+fun BCWTheme(settings: ThemeSettings, content: @Composable () -> Unit) {
+    val colors = rememberThemeColors(settings)
     val radii = remember(settings.corners) { Radii.of(settings.corners) }
     val type = remember(settings.roundedText) {
         when (settings.roundedText) {

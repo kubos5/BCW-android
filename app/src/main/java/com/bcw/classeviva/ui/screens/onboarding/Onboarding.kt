@@ -103,6 +103,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -111,6 +112,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -160,14 +162,20 @@ import com.bcw.classeviva.ui.theme.ColorEngine
 import com.bcw.classeviva.ui.theme.ColorStyle
 import com.bcw.classeviva.data.DEFAULT_ACCENT
 import com.bcw.classeviva.ui.theme.Theme
+import com.bcw.classeviva.ui.theme.ThemeSettings
 import com.bcw.classeviva.ui.theme.normalizeHex
+import com.bcw.classeviva.ui.theme.themeColors
 import com.bcw.classeviva.util.plural
+import com.bcw.classeviva.ui.shell.keepsOwnColors
 import com.bcw.classeviva.ui.shell.rememberSpin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * I passaggi dell'introduzione: forma in cima, icona al centro, dimensione della forma.
@@ -206,10 +214,12 @@ private val SWATCH_SHAPES = listOf("cookie9Sided", "sunny", "clover4Leaf", "cook
  * Rivedi l'introduzione. Finché non si sceglie un colore BCW è in bianco e nero; i colori arrivano
  * con un cerchio che si allarga dal campione toccato. In cima a ogni passaggio una forma di M3
  * Expressive che si trasforma nella successiva; sotto il contenuto che scorre di lato (asse
- * condiviso) e le azioni ferme in fondo.
+ * condiviso) e le azioni ferme in fondo. Appena chiusa ([open] falso) resta finché il cerchio non l'ha
+ * coperta: si muove ancora, ma il gesto indietro è già dell'app.
  */
 @Composable
-fun OnboardingScreen() {
+fun OnboardingScreen(open: Boolean = true) {
+    val focus = LocalFocusManager.current
     val model = LocalModel.current
     val ui = LocalUi.current
     val prefs = model.preferences
@@ -281,6 +291,8 @@ fun OnboardingScreen() {
 
     fun finish(center: Offset?) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        // L'introduzione resta finché il cerchio non la copre: la tastiera, se era aperta, si chiude subito.
+        focus.clearFocus()
         model.markOnboardingCompleted()
         ui.reveal(center) {
             ui.monochrome = false
@@ -322,7 +334,7 @@ fun OnboardingScreen() {
         return kotlin.math.floor(d.value).dp
     }
 
-    BackHandler(enabled = index > 0) {
+    BackHandler(enabled = open && index > 0) {
         if (current == Step.timetable && draft != null) {
             dir = -1
             draft = null
@@ -410,7 +422,7 @@ fun OnboardingScreen() {
         // Il cerchio dei colori parte dal pulsante "Salta" del dialogo (iOS 4.1, richiesta dell'utente):
         // il dialogo è una finestra a parte, quindi si passa dalle coordinate dello schermo.
         var skipCenter by remember { mutableStateOf<Offset?>(null) }
-        AlertDialog(
+        ui.reveal.Current { AlertDialog(
             onDismissRequest = { confirmingSkip = false },
             title = { Text("Saltare l'introduzione?") },
             text = {
@@ -427,7 +439,7 @@ fun OnboardingScreen() {
                 ) { Text("Salta", style = Theme.type.style(14, 700)) }
             },
             dismissButton = { TextButton(onClick = { confirmingSkip = false }) { Text("Annulla") } },
-        )
+        ) }
     }
 }
 
@@ -562,7 +574,7 @@ private fun Hero(step: Step, scale: Float, orbit: BCWOrbitState? = null, orbitDi
     if (orbitDiameter != null) lastDiameter = orbitDiameter
     val diameter by animateDpAsState(lastDiameter, Theme.motion.defaultSpatialSpec(), label = "orbitDiameter")
     val reduced = Theme.reducedMotion
-    val angle by rememberSpin(24_000)
+    val angle = rememberSpin(24_000)
     val s = Theme.scheme
     Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         AnimatedVisibility(
@@ -577,11 +589,11 @@ private fun Hero(step: Step, scale: Float, orbit: BCWOrbitState? = null, orbitDi
                 exit = if (reduced) fadeOut() else fadeOut(Theme.motion.fastEffectsSpec()) + scaleOut(Theme.motion.defaultSpatialSpec(), targetScale = 0.3f),
             ) {
                 Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-                    MorphShape(SATELLITES_A[index], s.tertiaryContainer, Modifier.offset { IntOffset((size * a.first).roundToPx(), (size * a.second).roundToPx()) }.size(size * a.third), -angle * 1.5f)
-                    MorphShape(SATELLITES_B[index], s.secondaryContainer, Modifier.offset { IntOffset((size * b.first).roundToPx(), (size * b.second).roundToPx()) }.size(size * b.third), angle * 1.2f)
+                    MorphShape(SATELLITES_A[index], s.tertiaryContainer, Modifier.offset { IntOffset((size * a.first).roundToPx(), (size * a.second).roundToPx()) }.size(size * a.third)) { -angle.value * 1.5f }
+                    MorphShape(SATELLITES_B[index], s.secondaryContainer, Modifier.offset { IntOffset((size * b.first).roundToPx(), (size * b.second).roundToPx()) }.size(size * b.third)) { angle.value * 1.2f }
                 }
             }
-            MorphShape(step.shape, s.primaryContainer, Modifier.fillMaxSize(), angle)
+            MorphShape(step.shape, s.primaryContainer, Modifier.fillMaxSize()) { angle.value }
             AnimatedContent(step.icon, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "heroCenter") { icon ->
                 if (icon == null) BCWLogo(height = size * 0.3f, stacked = true)
                 else Icon(icon, size = size * 0.42f, tint = s.onPrimaryContainer)
@@ -634,13 +646,21 @@ private fun ColorsPage(chosen: Boolean, onChosen: () -> Unit, onNext: () -> Unit
     val previous = ui.previousAccent
     val previousIsCustom = previous != null && AccentPresets.none { it.first == previous }
 
+    // I colori di ogni campione si preparano subito: al tocco il cerchio parte senza aspettarli.
+    val context = LocalContext.current
+    val settings = ThemeSettings.from(prefs)
+    LaunchedEffect(style, settings.contrast, dark) {
+        withContext(Dispatchers.Default) {
+            for ((hex, _) in AccentPresets) themeColors(context, settings.copy(accent = hex, dynamicColor = false), dark).roles
+        }
+    }
+
     // BCW esce dal bianco e nero con un cerchio che parte dal campione.
     fun choose(hex: String, center: Offset?) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         ui.reveal(center) {
             ui.monochrome = false
-            prefs.set("dynamicColor", false)
-            prefs.set("accentColor", hex)
+            prefs.setAll(mapOf("dynamicColor" to JsonPrimitive(false), "accentColor" to JsonPrimitive(hex)))
             onChosen()
         }
     }
@@ -682,8 +702,10 @@ private fun ColorsPage(chosen: Boolean, onChosen: () -> Unit, onNext: () -> Unit
             }
         }
     }
-    if (picking) ColorPickerDialog(accent, onDismiss = { picking = false }, title = "Scegli un colore", confirmLabel = "Usa questo colore") { hex ->
-        normalizeHex(hex)?.let { choose(it, customCenter) }
+    if (picking) ui.reveal.Current {
+        ColorPickerDialog(accent, onDismiss = { picking = false }, title = "Scegli un colore", confirmLabel = "Usa questo colore") { hex ->
+            normalizeHex(hex)?.let { choose(it, customCenter) }
+        }
     }
 }
 
@@ -705,8 +727,9 @@ private fun SplitFill(colors: List<Color>, modifier: Modifier) {
  */
 @Composable
 private fun ColorSwatch(name: String, shape: String, selected: Boolean, previous: Boolean = false, modifier: Modifier, fill: @Composable (Modifier) -> Unit, onClick: () -> Unit) {
-    val scale by animateFloatAsState(if (selected) 1.08f else 1f, Theme.motion.fastSpatialSpec(), label = "swatch")
-    val ring by animateFloatAsState(if (previous) 1f else 0f, Theme.motion.defaultEffectsSpec(), label = "previousRing")
+    // Letti nel disegno: il campione cambia misura senza ricomporsi a ogni fotogramma.
+    val scale = animateFloatAsState(if (selected) 1.08f else 1f, Theme.motion.fastSpatialSpec(), label = "swatch")
+    val ring = animateFloatAsState(if (previous) 1f else 0f, Theme.motion.defaultEffectsSpec(), label = "previousRing")
     val outline = Theme.scheme.outline
     Column(
         Modifier.width(80.dp).clip(RoundedCornerShape(Theme.radii.l)).clickable(onClickLabel = name, onClick = onClick).padding(vertical = 10.dp)
@@ -714,9 +737,9 @@ private fun ColorSwatch(name: String, shape: String, selected: Boolean, previous
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
-            modifier.size(60.dp).scale(scale).drawBehind {
-                if (ring > 0.01f) drawShapeOutline(shape, outline.copy(alpha = ring), distance = 5.dp.toPx(), width = 2.dp.toPx())
-            },
+            modifier.size(60.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value }.drawBehind {
+                if (ring.value > 0.01f) drawShapeOutline(shape, outline.copy(alpha = ring.value), distance = 5.dp.toPx(), width = 2.dp.toPx())
+            }.keepsOwnColors(),
             contentAlignment = Alignment.Center,
         ) {
             fill(Modifier.fillMaxSize().clip(ShapeNames.shape(shape)))
