@@ -164,6 +164,8 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     jvmArgs("-Duser.timezone=Europe/Rome", "-Duser.language=it", "-Duser.country=IT")
+    // Robolectric con Android 16 (la notifica in `PhoneShots`) legge i descrittori dei file di Java.
+    jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
 }
 
 // Un bundle firmato con la chiave di debug la Play Console lo rifiuta: meglio saperlo subito.

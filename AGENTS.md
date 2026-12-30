@@ -199,6 +199,7 @@ Icona dinamica (5.0, richiesta dell'utente, come sull'app iOS; `platform/AppIcon
 - Nel codice si apre sempre `BCWActivity`, mai un alias: può essere spento.
 - Il cambio si fa quando BCW va in secondo piano (`AppIcons.whenLeaving`), non mentre la si usa. Da Android 13 tutti gli alias cambiano insieme; prima si accende quello nuovo e poi si spegne l'altro.
 - Dal codice di Launcher3: da Android 10 l'icona sulla Home resta al suo posto; con Android 8 e 9 sparisce, quindi lì l'interruttore è spento di serie e lo dice. I launcher degli altri produttori possono fare diversamente: da provare su un Galaxy. Nelle app recenti e nelle impostazioni di Android resta l'icona viola (è quella dell'applicazione); con le icone a tema il colore lo sceglie Android.
+- L'icona del Play Store (`docs/play-store/icona-512x512.png`) è invece quella della landing page, scritta bianca su sfondo scuro, come nelle immagini dell'App Store.
 
 ### 3.7 Funzioni intelligenti
 
@@ -401,6 +402,7 @@ e apri una pull request in italiano per ciascuna funzione.
 - Google Play Billing (`playBilling` in `libs.versions.toml`): Google smette di accettare le versioni vecchie dopo circa due anni. Prima di aggiornarla leggi le note di migrazione e riprova l'acquisto con un account di prova. Il codice usa l'artefatto `billing`, non `billing-ktx`, che porterebbe una versione di Kotlin più nuova di quella del progetto.
 - Cambiamenti dell'API Classeviva: sono il motivo più probabile di una rottura improvvisa. Controlla `Api.kt` e `Models.kt`: la decodifica è volutamente tollerante (campi mancanti o di tipo diverso non devono far crashare l'app). Se trovi un cambio, sistema anche iOS e web, o segnalalo.
 - Icona: le sorgenti del marchio sono nel web (`icons/icon.svg`, `js/app-icon.js`) e in iOS (`AppIcon.icon`). Se cambiano, aggiorna i tracciati in `launcher_paths.xml` (valgono per tutte le icone, anche per quella a tema) e `ic_notification.xml`.
+- Immagini del Play Store, banner del README e `docs/screenshots.png`: `tools/grafica` (istruzioni nel suo `LEGGIMI.md`), con le schermate di `PhoneShots` e `TabletShots` (`src/testPlayStore`, solo con `BCW_STORE_SHOTS=1`) e lo stile vero di BCW-lp. Vanno rifatte quando cambia una schermata che mostrano.
 - Icone dell'interfaccia: i tracciati in `ui/icons/IconPaths.kt` vengono da Material Symbols (come `js/icons.js` nel web). Per una nuova icona usa lo stesso tracciato del web.
 - Widget e notifiche: `AppUiTest` disegna i widget veri (le stesse `RemoteViews` del launcher) e ne salva gli screenshot, e la galleria del menu di debug li mostra dentro all'app; il comportamento sul launcher (ridimensionamento, aggiornamenti, Personalizza, anteprime della galleria di Android 15) e le notifiche vanno provati su un dispositivo vero. I widget si aggiornano da `Widgets` quando `AppModel` cambia; le anteprime della galleria si pubblicano quando cambiano versione o tema (`Widgets.publishPreviews`).
 

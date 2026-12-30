@@ -176,33 +176,40 @@ Chi revisiona può non avere modo di acquistare BCW+: si può creare un codice p
 
 ## Immagini
 
-Sono in [play-store/](play-store/). Requisiti controllati il 13/12/2026 sulla [guida della Play Console](https://support.google.com/googleplay/android-developer/answer/9866151) e sulle [specifiche dell'icona](https://developer.android.com/distribute/google-play/resources/icon-design-specifications).
+Sono in [play-store/](play-store/). Requisiti controllati il 27/12/2026 sulla [guida della Play Console](https://support.google.com/googleplay/android-developer/answer/9866151) e sulle [specifiche dell'icona](https://developer.android.com/distribute/google-play/resources/icon-design-specifications).
 
 | Immagine | Richiesto | File |
 | --- | --- | --- |
 | Icona | 512 x 512, PNG a 32 bit, al massimo 1024 KB, quadrata e senza ombre (gli angoli li arrotonda Google) | `icona-512x512.png` |
 | Immagine in primo piano | 1024 x 500, JPEG o PNG a 24 bit senza trasparenza | `in-primo-piano-1024x500.png` |
 | Screenshot del telefono | da 2 a 8, JPEG o PNG a 24 bit senza trasparenza, lati tra 320 e 3840 px, al massimo 8 MB | `telefono-01` … `telefono-08`, 1440 x 2560 |
+| Screenshot del tablet | almeno 4, in 16:9 o 9:16, lati tra 1080 e 7680 px, al massimo 8 MB | `tablet-01` … `tablet-04`, 2560 x 1440 |
 
-Gli screenshot sono in 9:16 e sopra i 1080 x 1920: con almeno quattro così l'app può comparire nei consigli del Play Store. Seguono anche le altre indicazioni di Google: niente cornici di telefoni, niente prezzi, classifiche o inviti a scaricare, testo in meno di un quinto dell'immagine, barra di stato pulita.
+Quelli del tablet valgono sia per i 7 sia per i 10 pollici. Gli screenshot del telefono sono in 9:16 e sopra i 1080 x 1920: con almeno quattro così l'app può comparire nei consigli del Play Store. Seguono anche le altre indicazioni di Google: niente prezzi, classifiche o inviti a scaricare, niente marchi di altri, testo in meno di un quinto dell'immagine, barra di stato pulita. Il telefono attorno alle schermate è la cornice della landing page, senza marca.
 
 Testo alternativo (140 caratteri ciascuno), nell'ordine in cui caricarli:
 
 | File | Testo alternativo | Caratteri |
 | --- | --- | --- |
-| `in-primo-piano-1024x500.png` | Il tuo registro, finalmente bello: i widget con la lezione in corso e la media generale | 87 |
-| `telefono-01-dashboard.png` | Dashboard con la settimana in alto, la verifica e il compito di domani | 70 |
-| `telefono-02-voti.png` | Voti con la media generale 7,43, le medie dei periodi e il grafico dell'andamento | 81 |
-| `telefono-03-e-se-prendessi.png` | E se prendessi un 9: la media della materia passa da 7,55 a 7,67 | 64 |
-| `telefono-04-orario.png` | Orario del lunedì con la lezione di Italiano in corso, gli intervalli e le aule | 79 |
-| `telefono-05-widget.png` | Schermata Home con i widget di orario, lezione in corso, media, compiti e verifiche | 83 |
-| `telefono-06-lezione-in-corso.png` | Schermata di blocco con la notifica della lezione in corso e il tempo che manca | 79 |
-| `telefono-07-tu.png` | Scheda Tu con media, assenze, ritardi, uscite e le cose ancora da vedere | 72 |
-| `telefono-08-aspetto.png` | La stessa app in verde, in blu scuro e in viola, con i dieci temi disponibili | 77 |
+| `in-primo-piano-1024x500.png` | Il registro, migliorato: attorno al titolo i widget con la lezione in corso, l'orario di oggi e la media | 104 |
+| `telefono-01-dashboard.png` | Dashboard sul giorno dopo, con il riassunto della giornata, una verifica e un compito | 85 |
+| `telefono-02-voti.png` | Voti con la media generale 7,56 e le medie di trimestre e pentamestre | 69 |
+| `telefono-03-e-se-prendessi.png` | E se prendessi un 9: la media di matematica passa da 7,17 a 7,43 | 64 |
+| `telefono-04-orario.png` | Orario del lunedì ora per ora, con materie colorate, aule e la lezione di Italiano in corso | 91 |
+| `telefono-05-lezione-in-corso.png` | Schermata di blocco con la notifica della lezione in corso e il tempo che manca | 79 |
+| `telefono-06-widget.png` | I widget di orario, lezione in corso, media generale, compiti e verifiche | 73 |
+| `telefono-07-piano-di-studio.png` | Piano di studio: cosa studiare oggi e domani per le prossime verifiche | 70 |
+| `telefono-08-colori.png` | La stessa schermata in cinque colori: rosa, oro, viola, verde e blu | 67 |
+| `tablet-01-orario.png` | Su tablet, l'orario di tutta la settimana con le verifiche segnate | 66 |
+| `tablet-02-dashboard.png` | Su tablet, la Dashboard di domani con riassunto, verifiche ed eventi | 68 |
+| `tablet-03-voti.png` | Su tablet, la media generale 7,56, le medie dei periodi e l'andamento | 69 |
+| `tablet-04-bacheca.png` | Su tablet, la bacheca con le comunicazioni da leggere, da firmare e con adesione | 80 |
 
-Come sono fatte: schermate vere della build del Play Store 4.1.1 in modalità demo, su un emulatore con Android 17 fermo a lunedì 16 novembre 2026, 10:15 (studentessa, docenti e voti sono inventati). L'orario è quello generato dalla demo, con nomi brevi, aule e intervalli aggiunti. Le parti in evidenza sono pezzi veri delle schermate, ingranditi (la pillola con i minuti, nella sesta, è la barra di stato della Home). Due ritocchi: il widget "Compiti e verifiche" era nella seconda pagina della Home ed è stato messo sotto agli altri, al posto delle icone di altre app; dalla barra di stato della schermata di blocco sono stati tolti la scritta della modalità aereo e il simbolo dell'utente.
+Come sono fatte: nello stile della landing page, con i suoi caratteri, la sua luce e la sua cornice, da `tools/grafica` (istruzioni in [LEGGIMI.md](../tools/grafica/LEGGIMI.md)). Le schermate sono quelle vere della build del Play Store 5.0 nella demo, in scuro e con il viola di serie, disegnate da Robolectric e ferme a lunedì 25 gennaio 2027, 10:40 (studentessa, docenti e voti sono inventati). L'orario è quello della demo, con aule e intervallo aggiunti e nomi brevi delle materie. Anche i widget e la notifica della lezione sono quelli veri; barra di stato, orologio e sfondo della schermata di blocco sono disegnati attorno.
 
-Dalla 5.0 il colore di serie è il viola. L'icona è stata rifatta con i tracciati dell'icona dell'app e l'immagine in primo piano ha gli stessi elementi con i colori del tema viola al posto di quelli di Mattone. Gli screenshot del telefono sono ancora della 4.1.1, in Mattone: vanno rifatti con la 5.0, insieme alle novità.
+Il piano di studio e il riassunto della giornata arrivano con la 5.0: queste immagini vanno caricate insieme a quella versione.
+
+L'icona del Play Store è quella della landing page, scritta bianca su sfondo scuro. Sul telefono l'icona ha lo stesso marchio ma è viola chiaro e segue il colore del tema, come su iOS (AGENTS.md, sezione 3.6).
 
 ## Privacy: testo da sostituire
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img width="1920" height="480" alt="android" src="https://github.com/user-attachments/assets/034ce1b3-8d7f-42b1-b4a3-6386543a0716" />
+  <img width="1920" height="480" alt="BCW per Android" src="docs/banner.png" />
 </p>
 
 

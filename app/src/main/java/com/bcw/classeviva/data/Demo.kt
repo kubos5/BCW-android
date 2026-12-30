@@ -411,7 +411,7 @@ class DemoTransport(
     )
 
     private fun notices(): List<JsonObject> = demoNotices.mapIndexed { index, n ->
-        val date = LocalDateTime.now().minusDays(index * 4L + 1)
+        val date = Dates.now().minusDays(index * 4L + 1)
         obj(
             "pubId" to 5000 + index, "pubDT" to Dates.isoLocal(date), "readStatus" to (index > 2), "evtCode" to "CF",
             "cntId" to 9000 + index, "cntValidFrom" to Dates.dayKey(date.toLocalDate()),
@@ -490,7 +490,7 @@ class DemoTransport(
             "SMITH JANE" to listOf("Romanticism" to listOf("Wordsworth poems.pdf", "BBC documentary", "Reading list")),
         )
         var contentId = 40_000
-        val now = LocalDateTime.now()
+        val now = Dates.now()
         return data.mapIndexed { tIndex, (teacher, folders) ->
             val parts = teacher.split(' ')
             obj(

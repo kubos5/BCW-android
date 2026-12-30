@@ -343,6 +343,9 @@ private fun Segment(
     val end = if (dragging) drag!!.end else entry.end
     val top = hh * (start / 60f)
     val height = maxOf(if (entry.isBreak) 10.dp else 16.dp, hh * ((end - start) / 60f) - 2.dp)
+    // Un blocco più basso di una riga (un intervallo breve) resta senza testo, come nell'app iOS: si vedrebbe tagliato.
+    val line = with(LocalDensity.current) { 15.sp.toDp() }
+    val inset = ((height - line) / 2).coerceIn(0.dp, 4.dp)
     val draft = content.isDraft
     var menu by remember { mutableStateOf(false) }
     val r = Theme.radii
@@ -426,14 +429,14 @@ private fun Segment(
                     onLongClick = if (draft || editing) null else ({ haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }),
                 )
                 .then(if (editing) dragModifier(resize = false, delay = 200, bodyOrigin) else Modifier)
-                .padding(start = if (draft && !entry.isBreak) 18.dp else if (entry.isBreak) 8.dp else 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = if (draft && !entry.isBreak) 18.dp else if (entry.isBreak) 8.dp else 10.dp, end = 4.dp, top = inset, bottom = inset),
         ) {
             if (draft && !entry.isBreak) {
                 Box(Modifier.offset(x = (-13).dp).width(10.dp).fillMaxSize().padding(vertical = 4.dp)) {
                     WavyStripe(tint)
                 }
             }
-            SegmentLabel(entry, start, end, height, isTest)
+            if (height >= line) SegmentLabel(entry, start, end, height, isTest)
         }
         if (editing) {
             // Il bordo in basso: trascinandolo cambia la durata.

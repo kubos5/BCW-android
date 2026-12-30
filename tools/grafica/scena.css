@@ -1,0 +1,77 @@
+/* Le scene della grafica del Play Store. Tutto ciò che è già in site.css della landing page non si ripete qui. */
+
+html { overflow: hidden; }
+body { height: 100vh; overflow: hidden; }
+/* Una immagine su due è allo specchio: accanto, nella pagina del Play Store, la luce di una continua nell'altra. */
+.mirror .light { transform: scaleX(-1); }
+.light { transition: none; }
+main { position: relative; height: 100%; }
+h1 { animation: none; text-align: center; white-space: nowrap; }
+h1 em { color: var(--primary); font-style: normal; }
+
+/* MARK: Telefono (1440 x 2560, cioè 360 x 640 a densità 4) */
+
+.telefono h1 { padding-top: 48px; font-size: var(--title); }
+.telefono .phone { position: absolute; top: 176px; left: 50%; width: 304px; translate: -50% 0; }
+.screen { position: relative; overflow: hidden; border-radius: 37px; --dp: calc(290px / 384); }
+.screen > img { display: block; border-radius: 0; }
+
+/* Barra di stato: la disegna il sistema, non l'app, quindi nelle schermate lo spazio è vuoto. */
+.status {
+  position: absolute; z-index: 2; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  height: calc(var(--dp) * 40); padding: calc(var(--dp) * 4) calc(var(--dp) * 24) 0;
+  color: var(--text); font-size: calc(var(--dp) * 14.5); font-weight: 600; line-height: 1; font-variation-settings: 'ROND' 50;
+}
+.status svg { display: block; width: calc(var(--dp) * 58); height: calc(var(--dp) * 16); fill: currentColor; }
+.camera {
+  position: absolute; z-index: 3; top: calc(var(--dp) * 13); left: 50%; width: calc(var(--dp) * 20); height: calc(var(--dp) * 20);
+  border-radius: 50%; background: #000; translate: -50% 0;
+}
+
+/* Il simulatore: la card vera, in grande. */
+.card { position: absolute; left: 50%; overflow: hidden; width: 328px; border-radius: 40px; translate: -50% 0; box-shadow: 0 0 0 7px #0c0a0e; }
+.card img { display: block; width: 100%; }
+
+/* La schermata di blocco. */
+.lock { height: 640px; background: radial-gradient(90% 46% at 24% 8%, #6f61a3, transparent 100%), radial-gradient(90% 50% at 96% 62%, #514680, transparent 100%), #2b2542; }
+.lock time { position: absolute; top: calc(var(--dp) * 92); right: 0; left: 0; color: #e9ddff; font-size: calc(var(--dp) * 150); font-weight: 760; font-stretch: 108%; font-variation-settings: 'ROND' 100; line-height: .82; letter-spacing: -.02em; text-align: center; }
+.lock .date { position: absolute; top: calc(var(--dp) * 58); right: 0; left: 0; color: #e9ddff; font-size: calc(var(--dp) * 17); font-weight: 600; line-height: 1.2; text-align: center; }
+.live { position: absolute; top: calc(var(--dp) * 366); left: 50%; overflow: hidden; width: calc(var(--dp) * 360); border-radius: calc(var(--dp) * 28); background: #1d1b20; translate: -50% 0; }
+.live img { display: block; width: 100%; }
+
+/* La Home: widget veri, sulla luce della landing page invece che su uno sfondo. */
+.home { position: absolute; top: 176px; left: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 328px; }
+.home img { display: block; width: 100%; border-radius: 28px; }
+.home .wide { grid-column: span 2; }
+
+/* Il colore: la stessa schermata, a strisce, ognuna con il suo tema. */
+.strips { position: absolute; top: 246px; left: 12px; display: flex; gap: 6px; width: 336px; height: 460px; }
+.strips div { position: relative; flex: 1; border-radius: 22px 22px 0 0; background-size: 336px auto; background-position: calc(var(--i) * -68.4px) -119px; }
+.dots { position: absolute; top: 176px; left: 12px; display: flex; gap: 6px; width: 336px; }
+.dots span { flex: 1; display: grid; place-items: center; }
+.dots i { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 30px; background: var(--c); }
+.dots .on { border-radius: 18px; }
+.dots svg { width: 28px; height: 28px; fill: #1e1a20; }
+
+/* MARK: Tablet (2560 x 1440, cioè 1280 x 720 a densità 2) */
+
+.tablet h1 { padding-top: 52px; font-size: 76px; }
+.tablet .window { position: absolute; top: 172px; left: 50%; width: 1040px; margin: 0; border-width: 10px; border-radius: 44px; translate: -50% 0; }
+.tablet .screen { border-radius: 34px; --dp: calc(1020px / 1280); }
+.tablet .status { height: calc(var(--dp) * 28); padding-top: calc(var(--dp) * 6); }
+
+/* MARK: Immagine in primo piano e banner */
+
+.fascia main { display: grid; place-items: center; }
+.fascia h1 { font-size: 17.6vh; }
+.widget { position: absolute; border-radius: 34px; }
+
+.fila main { grid-template-columns: repeat(4, 290px); gap: 24px; place-content: start center; padding-top: 40px; }
+.fila .screen { --dp: calc(276px / 384); }
+
+/* MARK: Icona */
+
+.marchio main { display: grid; place-items: center; }
+.mark { width: 100vw; height: 100vh; }
+.mark .ink { fill: #fff; }
+.mark .brand { fill: #d0bcff; }
