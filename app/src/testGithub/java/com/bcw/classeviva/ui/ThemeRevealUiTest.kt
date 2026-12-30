@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import com.bcw.classeviva.data.DEFAULT_ACCENT
 import com.bcw.classeviva.data.Phase
 import com.bcw.classeviva.ui.theme.BCWColors
 import com.bcw.classeviva.ui.theme.ThemeSettings
@@ -75,7 +76,7 @@ class ThemeRevealUiTest : AppUiHarness() {
         settle(250)
         val both = capture()
         save(both, "reveal-02-two")
-        val counts = listOf(mono, theme("#2f7d55"), theme("#8a4fb0")).map { both.surface(it) }
+        val counts = listOf(mono, theme("#2f7d55"), theme(DEFAULT_ACCENT)).map { both.surface(it) }
         check(counts.all { it > 500 }) { "Non si vedono i tre temi insieme: $counts" }
 
         // Fuori dall'ultimo cerchio la forma in cima continua a girare, con i colori di prima (qui il verde).
@@ -89,8 +90,8 @@ class ThemeRevealUiTest : AppUiHarness() {
         settle(1500)
         val end = capture()
         save(end, "reveal-04-end")
-        check(end.surface(theme("#8a4fb0")) > 10_000 && end.surface(mono) == 0 && end.surface(theme("#2f7d55")) == 0) { "Alla fine resta un tema di prima" }
-        check(model.preferences.string("accentColor") == "#8a4fb0")
+        check(end.surface(theme(DEFAULT_ACCENT)) > 10_000 && end.surface(mono) == 0 && end.surface(theme("#2f7d55")) == 0) { "Alla fine resta un tema di prima" }
+        check(model.preferences.string("accentColor") == DEFAULT_ACCENT)
     }
 
     /**
