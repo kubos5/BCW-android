@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
@@ -62,6 +61,7 @@ import com.bcw.classeviva.BCWActivity
 import com.bcw.classeviva.BCWApplication
 import com.bcw.classeviva.data.IdentityLogin
 import com.bcw.classeviva.ui.components.EmptyState
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.theme.BCWTheme
 import com.bcw.classeviva.ui.theme.Theme
@@ -334,7 +334,7 @@ private fun IdentityLoginScreen(
                     LoadingIndicator(Modifier.size(56.dp))
                     Text("Accesso a Classeviva…", style = Theme.type.style(16, 500), color = Theme.scheme.onSurfaceVariant)
                 }
-                error != null -> EmptyState("Accesso non riuscito", "alertTriangle", error, actions = { Button(onClick = onRestart) { Text("Ricomincia") } })
+                error != null -> EmptyState("Accesso non riuscito", "alertTriangle", error, actions = { PrimaryButton(onClick = onRestart) { Text("Ricomincia") } })
                 web != null -> key(web) {
                     AndroidView(factory = { web.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())
                 }

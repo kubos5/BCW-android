@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -60,6 +59,7 @@ import com.bcw.classeviva.data.timetable.TimetableStore
 import com.bcw.classeviva.data.timetable.lightened
 import com.bcw.classeviva.ui.components.ButtonRow
 import com.bcw.classeviva.ui.components.ListGroup
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.screens.settings.VERSION
 import com.bcw.classeviva.ui.shell.ConfirmRequest
@@ -154,7 +154,7 @@ fun BCWSheet(
 
 @Composable
 fun SheetDoneButton(label: String = "Fine", icon: String = "check", enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, contentPadding = androidx.compose.material3.ButtonDefaults.SmallContentPadding, modifier = Modifier.height(40.dp)) {
+    PrimaryButton(onClick = onClick, enabled = enabled, contentPadding = androidx.compose.material3.ButtonDefaults.SmallContentPadding, modifier = Modifier.height(40.dp)) {
         Icon(icon, size = 18.dp)
         Text(label, modifier = Modifier.padding(start = 6.dp))
     }

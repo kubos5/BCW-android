@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
@@ -44,6 +43,7 @@ import com.bcw.classeviva.data.PlusStore
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ButtonRow
 import com.bcw.classeviva.ui.components.ListGroup
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.ReleaseSheet
 import com.bcw.classeviva.ui.components.UpdateSheet
 import com.bcw.classeviva.ui.nav.Navigator
@@ -188,7 +188,7 @@ private fun Overlays() {
                     for (extra in request.extra) {
                         TextButton(onClick = { ui.confirm = null; extra.run() }) { Text(extra.label, color = if (extra.destructive) Theme.scheme.error else Theme.scheme.primary) }
                     }
-                    Button(
+                    PrimaryButton(
                         onClick = { ui.confirm = null; request.confirm.run() },
                         colors = if (request.confirm.destructive) ButtonDefaults.buttonColors(containerColor = Theme.scheme.error, contentColor = Theme.scheme.onError) else ButtonDefaults.buttonColors(),
                     ) { Text(request.confirm.label) }
@@ -225,7 +225,7 @@ private fun Overlays() {
             title = { Text(if (one) "Abbinare ${candidates[0].name} al tuo account BCW?" else "Abbinare ${candidates.size} account al tuo account BCW?") },
             text = { Text("${if (one) "Su questo dispositivo c'è un account Classeviva" else "Su questo dispositivo ci sono ${candidates.size} account Classeviva"} ($names). Abbinandoli li ritroverai con il tuo account BCW su ogni dispositivo, insieme al loro orario.") },
             confirmButton = {
-                Button(onClick = {
+                PrimaryButton(onClick = {
                     val list = candidates
                     ui.linkCandidates = emptyList()
                     scope.launch {
@@ -331,7 +331,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
                 com.bcw.classeviva.ui.icons.Icon("lock", size = 48.dp, tint = Theme.scheme.onPrimaryContainer)
             }
             Text("BCW è bloccata", style = Theme.type.style(24, 500, rounded = true), color = Theme.scheme.onSurface)
-            Button(onClick = onUnlock) { Text("Sblocca") }
+            PrimaryButton(onClick = onUnlock) { Text("Sblocca") }
         }
     }
 }

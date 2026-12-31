@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -73,6 +72,7 @@ import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListGroupScope
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.NavigationRow
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.ReminderPreview
 import com.bcw.classeviva.ui.components.SelectButton
 import com.bcw.classeviva.ui.components.Shaped
@@ -547,7 +547,7 @@ fun ColorPickerDialog(initial: String, onDismiss: () -> Unit, title: String = "C
                 }, label = { Text("Codice") }, singleLine = true)
             }
         },
-        confirmButton = { Button(onClick = { onPick(hexFromArgb(argb)); onDismiss() }) { Text(confirmLabel) } },
+        confirmButton = { PrimaryButton(onClick = { onPick(hexFromArgb(argb)); onDismiss() }) { Text(confirmLabel) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
     )
 }

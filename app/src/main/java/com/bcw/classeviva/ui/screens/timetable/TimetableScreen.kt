@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +36,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalButton
@@ -100,6 +100,7 @@ import com.bcw.classeviva.ui.components.EmptyState
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.MenuItem
 import com.bcw.classeviva.ui.components.Pill
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.RowCaption
 import com.bcw.classeviva.ui.components.SegCell
 import com.bcw.classeviva.ui.components.Shaped
@@ -497,7 +498,7 @@ private fun EditToolbar(store: TimetableStore, onAlign: (TTAlignment) -> Unit, o
         VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp).align(Alignment.CenterVertically), color = Theme.scheme.onPrimaryContainer.copy(alpha = 0.25f))
         ToolbarButton("Sposta gli orari", "schedule", enabled = !store.isEmpty, onClick = onShift)
         ToolbarButton("Nuovo intervallo", "coffee", onClick = onNewBreak)
-        Button(onClick = onDone, contentPadding = ButtonDefaults.SmallContentPadding, modifier = Modifier.padding(start = 4.dp).align(Alignment.CenterVertically)) {
+        PrimaryButton(onClick = onDone, contentPadding = ButtonDefaults.SmallContentPadding, modifier = Modifier.padding(start = 4.dp).align(Alignment.CenterVertically)) {
             Icon("check", size = 18.dp)
             Text("Fine", modifier = Modifier.padding(start = 6.dp))
         }
@@ -511,7 +512,7 @@ private fun DraftToolbar(onGenerate: () -> Unit, onDiscard: () -> Unit, onApply:
         ToolbarButton("Cambia le impostazioni e rigenera", "tune", onClick = onGenerate)
         ToolbarButton("Scarta l'anteprima", "trash", onClick = onDiscard)
         VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp).align(Alignment.CenterVertically), color = Theme.scheme.onPrimaryContainer.copy(alpha = 0.25f))
-        Button(onClick = onApply, contentPadding = ButtonDefaults.SmallContentPadding, modifier = Modifier.padding(start = 4.dp).align(Alignment.CenterVertically)) {
+        PrimaryButton(onClick = onApply, contentPadding = ButtonDefaults.SmallContentPadding, modifier = Modifier.padding(start = 4.dp).align(Alignment.CenterVertically)) {
             Icon("check", size = 18.dp)
             Text("Applica", modifier = Modifier.padding(start = 6.dp))
         }
@@ -558,7 +559,7 @@ private fun DraftHeader(store: TimetableStore) {
     ) {
         Shaped("sunny", c.copy(alpha = 0.14f), 52.dp, rotation = angle) { Icon("wand", size = 24.dp, tint = c) }
         Column(Modifier.weight(1f)) {
-            Text("Anteprima dell'orario", style = Theme.type.style(17, 600, rounded = true), color = c)
+            Text("Anteprima dell'orario", style = Theme.type.title(17), color = c)
             val range = if (draft.from != null && draft.to != null) " (${Fmt.shortDay(draft.from)} – ${Fmt.shortDay(draft.to)})" else ""
             Text(
                 "${plural(lessons, "1 lezione ricavata", "# lezioni ricavate")} da ${plural(draft.analyzedDays, "1 giorno", "# giorni")} di registro$range",
@@ -646,9 +647,10 @@ private fun DayList(
             val text = if (store.isEmpty) "Aggiungi le materie a mano o crea una bozza dell'orario dalle lezioni registrate." else "Aggiungi un evento per questo giorno della settimana."
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.xl)).background(Theme.scheme.surfaceContainerLow).padding(vertical = 12.dp)) {
                 EmptyState("Nessuna lezione ${Weekday.withArticle(Weekday.of(day))}", if (Dates.isWeekend(day)) "sun" else "calendarPlus", text, actions = if (content.isDraft) null else ({
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Con i testi grandi i due pulsanti non stanno su una riga: uno sotto l'altro.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                         FilledTonalButton(onClick = onNew) { Icon("plus", size = 18.dp); Text("Aggiungi", Modifier.padding(start = 6.dp)) }
-                        if (store.isEmpty) Button(onClick = onGenerate) { Icon("wand", size = 18.dp); Text("Genera", Modifier.padding(start = 6.dp)) }
+                        if (store.isEmpty) PrimaryButton(onClick = onGenerate) { Icon("wand", size = 18.dp); Text("Genera", Modifier.padding(start = 6.dp)) }
                     }
                 }))
             }
@@ -748,7 +750,7 @@ private fun NowCard(content: DayContent, now: LocalDateTime, onOpen: (TimetableE
                         if (current != null) "ADESSO" else "TRA ${TimeOfDay.duration(shown.start - minute).uppercase(Dates.italian)}",
                         style = Theme.type.style(12, 750, tracking = 0.8), color = c.copy(alpha = 0.8f),
                     )
-                    Text(title, style = Theme.type.style(26, 500, rounded = true, lineHeight = 32.sp), color = c, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(title, style = Theme.type.display(26, lineHeight = 32.sp), color = c, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(detail, style = Theme.type.style(14), color = c.copy(alpha = 0.85f))
                 }
                 Shaped(if (current != null) "cookie12Sided" else "sunny", c.copy(alpha = 0.12f), 56.dp) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
@@ -33,8 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.Grade
 import com.bcw.classeviva.data.GradeBook
@@ -230,7 +235,7 @@ private fun AverageHero(book: GradeBook, period: Int?, onPeriod: (Int?) -> Unit)
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AverageRing(average, 188.dp, 14.dp)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (periodName != null) "Media del ${periodName.lowercase()}" else "Media generale", style = Theme.type.style(24, 500, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+                Text(if (periodName != null) "Media del ${periodName.lowercase()}" else "Media generale", style = Theme.type.display(24), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
                 Text(if (count == 1) "1 voto che fa media" else "$count voti che fanno media", style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
             }
             if (insufficient > 0) StatusChip(if (insufficient == 1) "1 insufficienza" else "$insufficient insufficienze", "alertTriangleFill", Tone.poor)
@@ -281,10 +286,12 @@ private fun TrendHeader(points: List<TrendPoint>, delta: Double, selection: Tren
         Column(Modifier.weight(1f)) {
             Text("Andamento della media", style = Theme.type.style(14, 600), color = Theme.scheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Trascinando le cifre sono tutte larghe uguali, così la data accanto non balla.
+                // Le cifre tengono sempre la loro spaziatura: trascinando si riserva la larghezza della media
+                // più larga del grafico, così la data accanto non balla.
+                val style = Theme.type.display(34)
                 AutoShrinkText(
-                    if (future != null) forecastRange(future) else GradeFormat.average(shown.value),
-                    Theme.type.display(34).copy(fontFeatureSettings = if (selection.index != null) "tnum" else null), Theme.scheme.onSurface,
+                    if (future != null) forecastRange(future) else GradeFormat.average(shown.value), style, Theme.scheme.onSurface,
+                    modifier = if (index != null) Modifier.widthIn(min = widestAverage(points, style)) else Modifier,
                 )
                 // Sempre su una riga (4.1.2): se il giorno per intero non entra se ne usa una forma più
                 // corta, così trascinando il grafico non scende.
@@ -296,6 +303,18 @@ private fun TrendHeader(points: List<TrendPoint>, delta: Double, selection: Tren
             }
         }
         StatusChip("${if (delta >= 0) "+" else "−"}${GradeFormat.average(kotlin.math.abs(delta))}", if (delta >= 0) "trendingUp" else "trendingDown", if (delta >= 0) Tone.good else Tone.poor)
+    }
+}
+
+/** Larghezza della media più larga tra quelle del grafico (si misura ogni cifra una volta sola). */
+@Composable
+private fun widestAverage(points: List<TrendPoint>, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(points, style, density) {
+        val widths = HashMap<Char, Int>()
+        val widest = points.maxOf { p -> GradeFormat.average(p.value).sumOf { c -> widths.getOrPut(c) { measurer.measure(c.toString(), style).size.width } } }
+        with(density) { widest.toDp() }
     }
 }
 
@@ -370,7 +389,7 @@ fun SubjectDetailScreen(subjectId: Long) {
         block("hero") {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AverageRing(GradeBook.average(list, book.weighted), 156.dp, 12.dp)
-                Text(name, style = Theme.type.style(24, 500, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+                Text(name, style = Theme.type.display(24), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
                 if (teachers.isNotEmpty()) Text(teachers.joinToString(", "), style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 if (values.isNotEmpty()) ChipFlow(center = true) {
                     StatusChip("Migliore ${GradeFormat.short(values.max())}", "arrowUp", Tone.good)

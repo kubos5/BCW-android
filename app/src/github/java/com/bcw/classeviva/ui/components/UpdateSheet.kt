@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,17 +40,17 @@ fun UpdateSheet(release: ReleaseInfo, onSnooze: () -> Unit, onDisableAlerts: () 
             Text("Scarico l'aggiornamento…", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
             return@ReleaseSheetLayout
         }
-        Button(
+        PrimaryButton(
             onClick = {
                 val asset = release.apk ?: run {
                     ui.openUrl(release.url)
-                    return@Button
+                    return@PrimaryButton
                 }
                 val installer = UpdateInstaller(ui.context)
                 if (!installer.canInstall()) {
                     installer.requestInstallPermission()
                     ui.toast("Attiva l'installazione per BCW, poi riprova.")
-                    return@Button
+                    return@PrimaryButton
                 }
                 ui.scope.launch(Dispatchers.IO) {
                     val result = installer.download(asset) { p -> progress = p }
@@ -70,10 +69,10 @@ fun UpdateSheet(release: ReleaseInfo, onSnooze: () -> Unit, onDisableAlerts: () 
                     )
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp), textSize = 15,
         ) {
             Icon("download", size = 18.dp)
-            Text("Aggiorna", Modifier.padding(start = 8.dp), style = Theme.type.style(15, 600))
+            Text("Aggiorna", Modifier.padding(start = 8.dp))
         }
         Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { onSnooze(); close() }) { Text("Più tardi") }

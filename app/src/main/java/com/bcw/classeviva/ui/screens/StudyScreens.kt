@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +53,7 @@ import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.LoadingCard
 import com.bcw.classeviva.ui.components.NavigationRow
 import com.bcw.classeviva.ui.components.Pill
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.SegCell
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.components.StatusBanner
@@ -229,7 +229,7 @@ private fun Materials(materials: List<StudyMaterial>) {
         }
     }
     text?.let { (title, body) ->
-        AlertDialog(onDismissRequest = { text = null }, confirmButton = { Button(onClick = { text = null }) { Text("Fine") } },
+        AlertDialog(onDismissRequest = { text = null }, confirmButton = { PrimaryButton(onClick = { text = null }) { Text("Fine") } },
             title = { Text(title) }, text = { SelectionContainer { Text(body) } })
     }
 }

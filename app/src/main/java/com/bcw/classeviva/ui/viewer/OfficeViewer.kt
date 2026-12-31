@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.em
 import com.bcw.classeviva.ui.components.Card
 import com.bcw.classeviva.ui.components.EmptyState
 import com.bcw.classeviva.ui.components.Eyebrow
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.ViewerFile
@@ -96,7 +96,7 @@ internal fun OfficeContent(file: ViewerFile) {
         !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
         doc == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState("Anteprima non disponibile", "file", "Il file non si riesce a leggere: aprilo con un'altra app.") {
-                Button(onClick = { ui.openExternally(file.file, file.type) }) { Text("Apri con…") }
+                PrimaryButton(onClick = { ui.openExternally(file.file, file.type) }) { Text("Apri con…") }
             }
         }
         doc is OfficeDocument.Text -> if (doc.blocks.isEmpty()) EmptyDocument("Documento vuoto") else TextDocument(doc)

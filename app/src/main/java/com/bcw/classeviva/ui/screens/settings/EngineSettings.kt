@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,6 +58,7 @@ import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.ModelGains
 import com.bcw.classeviva.ui.components.Pill
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.SupportFooterLink
 import com.bcw.classeviva.ui.components.SupportTopic
 import com.bcw.classeviva.ui.components.WavyProgress
@@ -257,7 +257,7 @@ internal fun rememberModelDownload(): (DeviceModel) -> Unit {
             val left = ModelFile.BYTES - smart.gemma.partialBytes
             Text("${if (left < ModelFile.BYTES) "Mancano ${size(left)}" else "Gemma 4 pesa ${size(left)}"} e questa connessione ha un limite di dati. Se aspetti, il download parte da solo con il Wi-Fi.")
         },
-        confirmButton = { Button(onClick = { asksMetered = false; start(wifiOnly = true) }) { Text("Aspetta il Wi-Fi") } },
+        confirmButton = { PrimaryButton(onClick = { asksMetered = false; start(wifiOnly = true) }) { Text("Aspetta il Wi-Fi") } },
         dismissButton = { TextButton(onClick = { asksMetered = false; start(wifiOnly = false) }) { Text("Scarica ora") } },
     )
     return { model ->
@@ -313,7 +313,7 @@ internal fun DeviceStatus(model: DeviceModel, actions: Boolean) {
     AnimatedContent(installOf(model), contentKey = { it::class to model }, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "install") { install ->
         when (install) {
             is Install.Missing -> StatusCell(if (install.failed) "alertCircle" else "download", if (install.failed) "Non si è scaricato" else "Da scaricare", install.detail, problem = install.failed, buttons = if (actions) ({
-                Button(onClick = { download(model) }) { Text(install.action) }
+                PrimaryButton(onClick = { download(model) }) { Text(install.action) }
                 if (install.failed && model == DeviceModel.gemma && smart.gemma.partialBytes > 0) stopButton()
             }) else null)
             is Install.Arriving -> StatusCell("download", install.title, install.detail, progress = { WavyProgress(install.progress, Modifier.fillMaxWidth(), trackColor = Theme.scheme.primary.copy(alpha = 0.24f)) },
@@ -323,7 +323,7 @@ internal fun DeviceStatus(model: DeviceModel, actions: Boolean) {
                 }) else null)
             is Install.Paused -> StatusCell("pauseFill", "Download sospeso", install.detail, progress = { WavyProgress(install.progress, Modifier.fillMaxWidth(), trackColor = Theme.scheme.primary.copy(alpha = 0.24f), isStill = true) },
                 buttons = if (actions) ({
-                    Button(onClick = { download(model) }) { Text("Riprendi") }
+                    PrimaryButton(onClick = { download(model) }) { Text("Riprendi") }
                     stopButton()
                 }) else null)
             is Install.Ready -> {
@@ -355,7 +355,7 @@ private fun CloudStatus() {
     var asksConsent by remember { mutableStateOf(false) }
     val error = smart.errorOf(CloudModel(smart.cloud))
     val buttons = @Composable {
-        if (!smart.hasConsent) Button(onClick = { asksConsent = true }) { Text("Rivedi cosa esce") }
+        if (!smart.hasConsent) PrimaryButton(onClick = { asksConsent = true }) { Text("Rivedi cosa esce") }
         FilledTonalButton(onClick = { edits = true }, contentPadding = COMPACT) { Text("Modifica") }
         FilledTonalButton(onClick = {
             testing = true
@@ -422,7 +422,7 @@ internal fun CloudSetup(edits: Boolean, onDismiss: () -> Unit) {
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                PrimaryButton(onClick = {
                     val settings = CloudSettings(address, name, key)
                     when {
                         settings.base == null -> error = "L'indirizzo non è valido: deve cominciare con https."
@@ -443,7 +443,7 @@ internal fun CloudSetup(edits: Boolean, onDismiss: () -> Unit) {
                 Text("Quello che il servizio fa dei testi dipende dalle sue condizioni: leggile, soprattutto se è gratuito, e controlla l'età minima.", style = Theme.type.style(14))
             }
         },
-        confirmButton = { Button(onClick = { smart.acceptCloud(); onDismiss() }) { Text("Accetto") } },
+        confirmButton = { PrimaryButton(onClick = { smart.acceptCloud(); onDismiss() }) { Text("Accetto") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
     )
 }

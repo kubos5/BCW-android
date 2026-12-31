@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +46,7 @@ import com.bcw.classeviva.BCWApplication
 import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.ListFooter
 import com.bcw.classeviva.ui.components.ListHeader
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.shell.AppBar
 import com.bcw.classeviva.ui.theme.BCWTheme
 import com.bcw.classeviva.ui.theme.Theme
@@ -151,10 +151,10 @@ private fun WidgetConfigScreen(kind: WidgetKind, appWidgetId: Int, size: DpSize,
             }
         }
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(16.dp), contentAlignment = Alignment.Center) {
-            Button(
+            PrimaryButton(
                 onClick = { if (!saving) { saving = true; onDone(background ?: WidgetBackground.system) } },
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(min = 56.dp),
-            ) { Text("Fatto", style = Theme.type.style(16, 600)) }
+                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(min = 56.dp), textSize = 16,
+            ) { Text("Fatto") }
         }
     }
 }

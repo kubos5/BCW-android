@@ -133,7 +133,7 @@ private fun BigCard(label: String, value: String, icon: String, action: String, 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, style = Theme.type.style(14, 600), color = ink)
-                AutoShrinkText(value, Theme.type.style(30, 600, rounded = true), ink)
+                AutoShrinkText(value, Theme.type.display(30), ink)
             }
             Shaped("cookie12Sided", Theme.scheme.primary, 60.dp) { Icon(icon, size = 28.dp, tint = Theme.scheme.onPrimary) }
         }

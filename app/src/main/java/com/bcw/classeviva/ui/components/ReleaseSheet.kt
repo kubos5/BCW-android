@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -36,7 +35,7 @@ import kotlinx.coroutines.launch
 fun ReleaseSheet(release: ReleaseInfo, onDismiss: () -> Unit) {
     val ui = LocalUi.current
     ReleaseSheetLayout(release, isUpdate = false, onDismiss = onDismiss) { close ->
-        Button(onClick = close, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Continua", style = Theme.type.style(15, 600)) }
+        PrimaryButton(onClick = close, modifier = Modifier.fillMaxWidth().height(48.dp), textSize = 15) { Text("Continua") }
         TextButton(onClick = { ui.openUrl(release.url) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Icon("externalLink", size = 18.dp)
             Text("Apri su GitHub", Modifier.padding(start = 8.dp))

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -85,6 +84,7 @@ import com.bcw.classeviva.ui.components.FormIcon
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.MorphShape
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.ShapeNames
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.components.StatusChip
@@ -312,10 +312,10 @@ private fun PlusOffer(onThanks: () -> Unit) {
                     Text(text, style = Theme.type.style(13, 500), color = tint)
                 }
             }
-            Button(onClick = ::buy, enabled = !busy, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().height(56.dp)) {
+            PrimaryButton(onClick = ::buy, enabled = !busy, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().height(56.dp), textSize = 16) {
                 if (PlusStore.isPurchasing) CircularProgressIndicator(Modifier.size(22.dp), color = Theme.scheme.onPrimary, strokeWidth = 2.5.dp)
                 else Icon("lockOpen", size = 22.dp)
-                Text("Sblocca per ${PlusStore.price}", style = Theme.type.style(16, 600), modifier = Modifier.padding(start = 10.dp))
+                Text("Sblocca per ${PlusStore.price}", modifier = Modifier.padding(start = 10.dp))
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                 TextButton(onClick = {
@@ -512,10 +512,10 @@ private fun PlusThanks(done: () -> Unit) {
             Modifier.fillMaxWidth().background(Theme.scheme.surfaceContainerLow).padding(horizontal = 20.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Button(
+            PrimaryButton(
                 onClick = done,
-                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().height(56.dp).graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) },
-            ) { Text("Inizia", style = Theme.type.style(16, 600)) }
+                textSize = 16, modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().height(56.dp).graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) },
+            ) { Text("Inizia") }
         }
     }
 }
@@ -540,14 +540,14 @@ fun TimetableLocked() {
             ) {
                 Shaped("cookie12Sided", Theme.scheme.primaryContainer, 104.dp) { Icon("lock", size = 44.dp, tint = Theme.scheme.onPrimaryContainer) }
                 Column(Modifier.widthIn(max = 480.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("L'orario richiede BCW+", style = Theme.type.style(24, 550, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+                    Text("L'orario richiede BCW+", style = Theme.type.display(24), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
                     Text(
                         "L'orario, con le funzioni intelligenti, la lezione in corso e i widget, si sblocca con un pagamento unico di ${PlusStore.price}.",
                         style = Theme.type.role(TextRole.bodyL), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,
                     )
                 }
                 Column(Modifier.padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(onClick = {
+                    PrimaryButton(onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                         PlusStore.presentPaywall()
                     }, modifier = Modifier.height(48.dp)) {

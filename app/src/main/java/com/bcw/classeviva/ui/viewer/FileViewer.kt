@@ -25,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
@@ -49,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.bcw.classeviva.ui.components.EmptyState
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalUi
 import com.bcw.classeviva.ui.shell.ViewerFile
@@ -81,7 +81,7 @@ fun FileViewer(file: ViewerFile, onDismiss: () -> Unit) {
                     file.type.startsWith("text/") -> TextContent(file.file)
                     else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         EmptyState("Anteprima non disponibile", "file", "Apri il file con un'altra app.") {
-                            Button(onClick = { ui.openExternally(file.file, file.type) }) { Text("Apri con…") }
+                            PrimaryButton(onClick = { ui.openExternally(file.file, file.type) }) { Text("Apri con…") }
                         }
                     }
                 }

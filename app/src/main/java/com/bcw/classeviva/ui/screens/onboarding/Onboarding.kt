@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.delay
 import com.bcw.classeviva.ui.components.MorphShape
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.WavyProgress
 import com.bcw.classeviva.ui.components.SelectButton
 import android.os.Build
@@ -56,7 +57,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -505,7 +505,7 @@ internal fun StepPage(
         ) {
             // Titolo e spiegazione centrati, sotto la forma (iOS 4.1, richiesta dell'utente).
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, style = Theme.type.style(30, 500, rounded = true, lineHeight = 36.sp), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+                Text(title, style = Theme.type.display(30, lineHeight = 36.sp), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
                 Text(subtitle, style = Theme.type.style(15, lineHeight = 21.sp), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             content()
@@ -523,7 +523,7 @@ private fun CenterPage(title: String, text: String, actions: @Composable ColumnS
     var bounds by remember { mutableStateOf<Offset?>(null) }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-            Text(title, style = Theme.type.style(40, 500, rounded = true, tracking = -0.5, lineHeight = 46.sp), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+            Text(title, style = Theme.type.display(40, lineHeight = 46.sp), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
             Text(text, style = Theme.type.style(16, lineHeight = 23.sp), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
         Column(
@@ -536,10 +536,10 @@ private fun CenterPage(title: String, text: String, actions: @Composable ColumnS
 /** Il pulsante principale: "Continua" con la freccia. */
 @Composable
 internal fun NextButton(title: String = "Continua", enabled: Boolean = true, loading: Boolean = false, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled && !loading, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+    PrimaryButton(onClick = onClick, enabled = enabled && !loading, modifier = Modifier.fillMaxWidth().height(56.dp), textSize = 16) {
         if (loading) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current)
         else {
-            Text(title, style = Theme.type.style(16, 600))
+            Text(title)
             Icon("arrowBack", size = 20.dp, modifier = Modifier.padding(start = 8.dp).rotate(180f))
         }
     }
@@ -1169,7 +1169,7 @@ private fun SignedInAccounts(onNext: () -> Unit, preview: List<SavedAccount>?, o
         error?.let { ErrorBox(it, help) }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (exiting) {
-                Button(
+                PrimaryButton(
                     onClick = { confirmExit(null) }, modifier = Modifier.fillMaxWidth().height(48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Theme.scheme.errorContainer, contentColor = Theme.scheme.onErrorContainer),
                 ) { Text(if (cloud) "Scollega tutti" else "Esci da tutti") }
@@ -1217,7 +1217,7 @@ private fun ExitableAccountCard(account: SavedAccount, index: Int, active: Boole
         )
         if (reveal > 0.01f) {
             Box(Modifier.width((EXIT_WIDTH + 10.dp) * reveal).alpha(reveal), contentAlignment = Alignment.CenterEnd) {
-                Button(
+                PrimaryButton(
                     onClick = onExit, modifier = Modifier.width(EXIT_WIDTH).height(40.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Theme.scheme.errorContainer, contentColor = Theme.scheme.onErrorContainer),
@@ -1242,7 +1242,7 @@ private fun AccountHero(initials: String? = null, icon: String? = null, name: St
             if (icon != null) Shaped(shape, Theme.scheme.secondaryContainer, 96.dp) { Icon(icon, size = 44.dp, tint = Theme.scheme.onSecondaryContainer) }
             else Avatar(initials ?: "", 96.dp, shape = shape)
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(name, style = Theme.type.style(22, 550, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+                Text(name, style = Theme.type.display(22), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
                 if (detail != null) Text(detail, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -1260,7 +1260,7 @@ private fun AccountCard(account: SavedAccount, active: Boolean, index: Int, modi
         ) {
             Avatar(accountInitials(account), 44.dp, color = subjectColor(accountColorID(account)), shape = "cookie9Sided")
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(account.name, style = Theme.type.style(17, 600), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(account.name, style = Theme.type.title(17), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(account.school ?: account.credentials.username, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (active) Icon("check", tint = Theme.scheme.primary, contentDescription = "In uso")
@@ -1340,9 +1340,9 @@ private fun BCWPage(onNext: () -> Unit, orbit: BCWOrbitState, roomy: Boolean, on
     }
     if (choice == "none") {
         StepPage("Crea un account BCW", subtitle, onNeededHeight = onPageHeight, actions = {
-            Button(onClick = { choice = "create" }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            PrimaryButton(onClick = { choice = "create" }, modifier = Modifier.fillMaxWidth().height(56.dp), textSize = 16) {
                 Icon("userPlus", size = 20.dp)
-                Text("Crea un account BCW", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
+                Text("Crea un account BCW", Modifier.padding(start = 8.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { choice = "signIn" }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Ho già un account") }
@@ -1399,10 +1399,10 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
             // Build del Play Store senza BCW+: il lucchetto al posto della bacchetta, e il tocco apre la
             // schermata dell'acquisto (dopo il pagamento il pulsante torna quello di sempre, come iOS 4.1).
             val locked = !PlusStore.isUnlocked
-            Button(onClick = {
+            PrimaryButton(onClick = {
                 if (locked) {
                     PlusStore.presentPaywall()
-                    return@Button
+                    return@PrimaryButton
                 }
                 scope.launch {
                     generating = true
@@ -1415,9 +1415,9 @@ private fun TimetableSetupPage(settings: GenerationSettings, onSettings: (Genera
                         generating = false
                     }
                 }
-            }, enabled = !generating, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            }, enabled = !generating, modifier = Modifier.fillMaxWidth().height(56.dp), textSize = 16) {
                 if (generating) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Icon(if (locked) "lock" else "wand", size = 20.dp)
-                Text("Crea l'anteprima", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
+                Text("Crea l'anteprima", Modifier.padding(start = 8.dp))
             }
             TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Lo farò dopo") }
         },

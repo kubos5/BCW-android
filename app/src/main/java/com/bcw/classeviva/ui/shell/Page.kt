@@ -120,7 +120,7 @@ fun AppBar(title: String, isRoot: Boolean, scrolled: Boolean, onBack: (() -> Uni
         }
         Text(
             title,
-            style = if (isRoot) Theme.type.display(32) else Theme.type.style(22, 500, rounded = true),
+            style = Theme.type.display(if (isRoot) 32 else 22),
             color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 0.dp),
         )
         Row(verticalAlignment = Alignment.CenterVertically, content = actions)

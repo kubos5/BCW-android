@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,7 +105,7 @@ private fun Question(text: String, yes: String, no: String, onYes: () -> Unit, o
     ) {
         Text(text, style = Theme.type.style(14, 550), color = Theme.scheme.onTertiaryContainer)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilledTonalButton(
+            PrimaryButton(
                 onClick = onYes, modifier = Modifier.height(36.dp), contentPadding = ButtonDefaults.SmallContentPadding,
                 colors = ButtonDefaults.buttonColors(containerColor = Theme.scheme.tertiary, contentColor = Theme.scheme.onTertiary),
             ) { Text(yes) }

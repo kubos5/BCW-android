@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -64,6 +63,7 @@ import com.bcw.classeviva.ui.components.BCWMenu
 import com.bcw.classeviva.ui.components.ChipFlow
 import com.bcw.classeviva.ui.components.Collapsible
 import com.bcw.classeviva.ui.components.MenuItem
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.Stepper
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.shell.LocalModel
@@ -360,7 +360,7 @@ fun GeneratorSheet(onDismiss: () -> Unit) {
     BCWSheet(
         "Genera l'orario", onDismiss, handle, leading = { SheetCloseButton { handle.close() } },
         footer = {
-            Button(
+            PrimaryButton(
                 onClick = {
                     scope.launch {
                         generating = true
@@ -376,10 +376,10 @@ fun GeneratorSheet(onDismiss: () -> Unit) {
                         handle.close()
                     }
                 },
-                enabled = !generating, modifier = Modifier.fillMaxWidth().height(56.dp),
+                enabled = !generating, modifier = Modifier.fillMaxWidth().height(56.dp), textSize = 16,
             ) {
                 if (generating) LoadingIndicator(Modifier.size(24.dp), color = LocalContentColor.current) else Icon("wand", size = 20.dp)
-                Text("Crea l'anteprima", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
+                Text("Crea l'anteprima", Modifier.padding(start = 8.dp))
             }
         },
     ) {

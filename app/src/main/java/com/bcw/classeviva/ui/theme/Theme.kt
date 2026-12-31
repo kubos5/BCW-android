@@ -248,9 +248,17 @@ class TypeScale(private val rond: Int, private val rondBody: Int, private val ro
      * `assets/css/site.css` in kubos5/BCW-lp): peso 820, largo 110%, arrotondato a metà, con la forma
      * che il font ha a 18 punti a qualsiasi misura e senza spaziatura.
      */
-    fun display(size: Number, lineHeight: TextUnit = TextUnit.Unspecified) = TextStyle(
-        fontFamily = Fonts.family(DISPLAY_WEIGHT, rondDisplay, size = 18, width = 110),
-        fontWeight = FontWeight(DISPLAY_WEIGHT),
+    fun display(size: Number, lineHeight: TextUnit = TextUnit.Unspecified) = landing(size, 820, 110, lineHeight)
+
+    /**
+     * Titoli piccoli e pulsanti principali, come gli `h3` della landing page: stesso disegno di `display`,
+     * un po' meno pesante e meno largo (peso 750, largo 106%) perché alle misure piccole si legga bene.
+     */
+    fun title(size: Number, lineHeight: TextUnit = TextUnit.Unspecified) = landing(size, 750, 106, lineHeight)
+
+    private fun landing(size: Number, weight: Int, width: Int, lineHeight: TextUnit) = TextStyle(
+        fontFamily = Fonts.family(weight, rondDisplay, size = 18, width = width),
+        fontWeight = FontWeight(weight),
         fontSize = size.toFloat().sp,
         lineHeight = lineHeight,
     )
@@ -274,10 +282,6 @@ class TypeScale(private val rond: Int, private val rondBody: Int, private val ro
             labelLargeEmphasized = role(TextRole.labelL, true), labelMediumEmphasized = role(TextRole.labelM, true),
             labelSmallEmphasized = role(TextRole.labelS, true),
         )
-    }
-
-    private companion object {
-        const val DISPLAY_WEIGHT = 820
     }
 }
 

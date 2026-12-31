@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +41,7 @@ import com.bcw.classeviva.ui.components.FormIcon
 import com.bcw.classeviva.ui.components.IconBadge
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.ToggleRow
 import com.bcw.classeviva.ui.components.subjectColor
 import com.bcw.classeviva.ui.icons.Icon
@@ -281,8 +281,8 @@ private fun PasswordDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(enabled = !busy && current.isNotEmpty() && new.length >= 8, onClick = {
-                if (new != repeat) { error = "Le due password non coincidono."; return@Button }
+            PrimaryButton(enabled = !busy && current.isNotEmpty() && new.length >= 8, onClick = {
+                if (new != repeat) { error = "Le due password non coincidono."; return@PrimaryButton }
                 scope.launch {
                     busy = true
                     try { model.changeCloudPassword(current, new); ui.toast("Password cambiata."); onDismiss() } catch (e: Exception) { error = e.message } finally { busy = false }
@@ -311,7 +311,7 @@ private fun DeleteDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(enabled = !busy && password.isNotEmpty(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Theme.scheme.error, contentColor = Theme.scheme.onError), onClick = {
+            PrimaryButton(enabled = !busy && password.isNotEmpty(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Theme.scheme.error, contentColor = Theme.scheme.onError), onClick = {
                 scope.launch {
                     busy = true
                     try { model.deleteCloudAccount(password); onDismiss() } catch (e: Exception) { error = e.message } finally { busy = false }
@@ -339,7 +339,7 @@ private fun ServerDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = {
+            PrimaryButton(onClick = {
                 if (BCWServer.set(text)) { ui.toast("Server BCW: ${BCWServer.displayName}"); onDismiss() } else error = "Non è un indirizzo valido."
             }) { Text("Salva") }
         },

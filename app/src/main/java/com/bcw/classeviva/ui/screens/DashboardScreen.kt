@@ -466,7 +466,7 @@ private fun EmptyDay(weekend: Boolean) {
         Shaped(if (weekend) "sunny" else "cookie9Sided", Theme.scheme.tertiaryContainer, 88.dp, Modifier.padding(bottom = 10.dp)) {
             Icon(if (weekend) "sun" else "checkSeal", size = 40.dp, tint = Theme.scheme.onTertiaryContainer)
         }
-        Text(if (weekend) "Goditi il weekend" else "Niente in programma", style = Theme.type.style(22, 500, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+        Text(if (weekend) "Goditi il weekend" else "Niente in programma", style = Theme.type.display(22), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
         Text("Nessun compito, verifica o evento per questo giorno.", style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
@@ -505,7 +505,7 @@ private fun UpcomingDays(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radii.m)).clickable { prefs.toggleCollapsed("upcoming") }.padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Nei prossimi giorni", style = Theme.type.style(22, 500, rounded = true), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f))
+            Text("Nei prossimi giorni", style = Theme.type.display(22), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f))
             Chevron(collapsed)
         }
         Collapsible(!collapsed) {
@@ -528,7 +528,7 @@ private fun UpcomingDays(
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(Fmt.relativeDayName(day), style = Theme.type.style(16, 600), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(Fmt.relativeDayName(day), style = Theme.type.title(16), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(summary(events), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
                                 }
                                 Chevron(closed)

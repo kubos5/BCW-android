@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +47,7 @@ import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.LoadingCard
 import com.bcw.classeviva.ui.components.NoticeDatesGroup
 import com.bcw.classeviva.ui.components.Pill
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.StatusBanner
 import com.bcw.classeviva.ui.components.StatusLine
 import com.bcw.classeviva.ui.icons.Icon
@@ -255,13 +255,13 @@ fun NoticeDetailScreen(id: Long) {
                     Eyebrow("Richiesta della scuola")
                     if (notice.needsJoin) {
                         if (d.joined) StatusLine("Hai aderito", "checkSealFill", Theme.colors.good.color)
-                        else Button(onClick = { ui.ask("Confermi?", "La tua adesione verrà inviata alla scuola.", "Aderisci") { perform(join = true) } }, enabled = !sending) {
+                        else PrimaryButton(onClick = { ui.ask("Confermi?", "La tua adesione verrà inviata alla scuola.", "Aderisci") { perform(join = true) } }, enabled = !sending) {
                             Icon("thumbsUp", size = 18.dp); Text("Aderisci", modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                     if (notice.needsSign) {
                         if (d.signed) StatusLine("Presa visione confermata", "checkSealFill", Theme.colors.good.color)
-                        else Button(onClick = { ui.ask("Confermi?", "Confermerai la presa visione della comunicazione.", "Conferma e firma") { perform(sign = true) } }, enabled = !sending) {
+                        else PrimaryButton(onClick = { ui.ask("Confermi?", "Confermerai la presa visione della comunicazione.", "Conferma e firma") { perform(sign = true) } }, enabled = !sending) {
                             Icon("signature", size = 18.dp); Text("Conferma presa visione", modifier = Modifier.padding(start = 8.dp))
                         }
                     }

@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +45,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -182,7 +186,7 @@ fun Avatar(initials: String, size: Dp = 64.dp, color: Color? = null, shape: Stri
     val fill = color?.copy(alpha = 0.22f)?.mix(Theme.scheme.surfaceContainerHigh, 1f) ?: Theme.scheme.primaryContainer
     val ink = color ?: Theme.scheme.onPrimaryContainer
     Shaped(shape, if (color != null) color.copy(alpha = 0.2f) else fill, size, rotation = rotation) {
-        Text(initials, style = Theme.type.numeral(size.value * 0.36f, 650), color = ink)
+        Text(initials, style = Theme.type.display(size.value * 0.36f), color = ink)
     }
 }
 
@@ -190,7 +194,7 @@ fun Avatar(initials: String, size: Dp = 64.dp, color: Color? = null, shape: Stri
 fun SectionHeader(title: String, modifier: Modifier = Modifier, subtitle: String? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = Theme.type.style(22, 500, rounded = true), color = Theme.scheme.onSurface)
+            Text(title, style = Theme.type.display(22), color = Theme.scheme.onSurface)
             if (subtitle != null) Text(subtitle, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
         }
         trailing?.invoke()
@@ -270,6 +274,20 @@ fun StatTile(
     }
 }
 
+/**
+ * Il pulsante pieno dell'azione principale di una pagina, di un foglio o di un dialogo ("Continua",
+ * "Salva", "Accedi"…), con la scritta nel carattere dei titoli. Quelli secondari (tonali, con il bordo
+ * o solo testo) restano di Material e tengono il carattere dei testi.
+ */
+@Composable
+fun PrimaryButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, textSize: Int = 14,
+    colors: ButtonColors = ButtonDefaults.buttonColors(), contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit,
+) = Button(onClick, modifier, enabled, colors = colors, contentPadding = contentPadding) {
+    ProvideTextStyle(Theme.type.title(textSize)) { content() }
+}
+
 /** Testo su una riga che si rimpicciolisce (fino a `minScale`) se non ci sta. */
 @Composable
 fun AutoShrinkText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, minScale: Float = 0.7f, modifier: Modifier = Modifier, maxLines: Int = 1) {
@@ -296,7 +314,7 @@ fun DateBadge(day: LocalDate, highlighted: Boolean = false, today: Boolean = fal
     }
     Column(modifier.width(52.dp).height(58.dp).clip(RoundedCornerShape(Theme.radii.l)).background(bg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(Fmt.weekdayShort(day).uppercase(), style = Theme.type.style(11, 700, tracking = 0.6), color = fg)
-        Text(day.dayOfMonth.toString(), style = Theme.type.numeral(22), color = fg)
+        Text(day.dayOfMonth.toString(), style = Theme.type.display(22), color = fg)
     }
 }
 
@@ -310,7 +328,7 @@ fun EmptyState(title: String, icon: String, description: String? = null, modifie
         Shaped(shapeName, Theme.scheme.secondaryContainer, 88.dp, Modifier.padding(bottom = 10.dp)) {
             Icon(icon, size = 40.dp, tint = Theme.scheme.onSecondaryContainer)
         }
-        Text(title, style = Theme.type.style(22, 500, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+        Text(title, style = Theme.type.display(22), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
         if (description != null) Text(description, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
         if (actions != null) Box(Modifier.padding(top = 8.dp)) { actions() }
     }
@@ -405,7 +423,7 @@ fun SegmentedSection(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(icon, size = 20.dp, tint = color)
-            Text(title, style = Theme.type.style(16, 600), color = Theme.scheme.onSurface)
+            Text(title, style = Theme.type.title(16), color = Theme.scheme.onSurface)
             Spacer(Modifier.weight(1f))
             if (progress != null) WavyProgress(progress, Modifier.width(44.dp))
             if (trailing != null) Text(trailing, style = Theme.type.numeral(13, 600), color = Theme.scheme.onSurfaceVariant)

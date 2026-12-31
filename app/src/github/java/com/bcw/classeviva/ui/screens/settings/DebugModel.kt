@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +52,7 @@ import com.bcw.classeviva.ui.components.Gap
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.NavigationRow
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.SegCell
 import com.bcw.classeviva.ui.components.SelectButton
 import com.bcw.classeviva.ui.components.Stepper
@@ -327,7 +327,7 @@ private fun FreeQuestion(asker: Asker) {
             SegCell {
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Domanda") }, minLines = 2)
                 Gap(8.dp)
-                Button(onClick = { asker.ask(null, text.trim(), 256) { emptyList() } }, enabled = !asker.working && text.isNotBlank()) { Text(if (asker.working) "Aspetto la risposta…" else "Chiedi") }
+                PrimaryButton(onClick = { asker.ask(null, text.trim(), 256) { emptyList() } }, enabled = !asker.working && text.isNotBlank()) { Text(if (asker.working) "Aspetto la risposta…" else "Chiedi") }
             }
         }
         asker.answer?.let { answer -> item("answer") { SegCell { AnswerView(answer) } } }
@@ -483,7 +483,7 @@ private fun TextTrial(task: SmartTask, asker: Asker) {
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text(trial.label) })
                 Gap(8.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { asker.ask(task, prompt, SmartDebug.tuning.maxTokens(task)) { trial.read(it, lines) } }, enabled = !asker.working && lines.isNotEmpty()) { Text(if (asker.working) "Aspetto…" else "Chiedi") }
+                    PrimaryButton(onClick = { asker.ask(task, prompt, SmartDebug.tuning.maxTokens(task)) { trial.read(it, lines) } }, enabled = !asker.working && lines.isNotEmpty()) { Text(if (asker.working) "Aspetto…" else "Chiedi") }
                     trial.register?.let { register ->
                         TextButton(onClick = {
                             // Un testo su più righe sarebbe più di un avviso.

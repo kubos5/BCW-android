@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
@@ -79,6 +78,7 @@ import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.LoadingCard
 import com.bcw.classeviva.ui.components.MenuItem
 import com.bcw.classeviva.ui.components.Pill
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.SectionHeader
 import com.bcw.classeviva.ui.components.SegCell
 import com.bcw.classeviva.ui.components.StatTile
@@ -518,7 +518,7 @@ fun DidacticsScreen() {
         }
     }
     text?.let { (title, body) ->
-        AlertDialog(onDismissRequest = { text = null }, confirmButton = { Button(onClick = { text = null }) { Text("Fine") } },
+        AlertDialog(onDismissRequest = { text = null }, confirmButton = { PrimaryButton(onClick = { text = null }) { Text("Fine") } },
             title = { Text(title) }, text = { SelectionContainer { Text(body) } })
     }
 }
@@ -631,7 +631,7 @@ fun PreviousScreen() {
                     }
                     Text("Classeviva non rende disponibili all'app i dati degli anni passati. Accedi al sito e, dal menu principale, scegli \"Vai all'a.s. ${archive.title}\".",
                         style = Theme.type.style(14), color = Theme.scheme.onSurface)
-                    Button(onClick = { ui.openUrl(ArchiveModel.WEB_URL) }) {
+                    PrimaryButton(onClick = { ui.openUrl(ArchiveModel.WEB_URL) }) {
                         Icon("externalLink", size = 18.dp); Text("Apri l'archivio di Classeviva", modifier = Modifier.padding(start = 8.dp))
                     }
                 }
@@ -908,7 +908,7 @@ private fun AbsenceLimitDialog(current: Int, default: Int, custom: Boolean, onDi
                 if (custom) TextButton(onClick = { onSave(null) }) { Text("Usa il valore di serie ($default)") }
             }
         },
-        confirmButton = { Button(onClick = { onSave(if (value == default) null else value) }, enabled = value != null) { Text("Salva") } },
+        confirmButton = { PrimaryButton(onClick = { onSave(if (value == default) null else value) }, enabled = value != null) { Text("Salva") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
     )
 }

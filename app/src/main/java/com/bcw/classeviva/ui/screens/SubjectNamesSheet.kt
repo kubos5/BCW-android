@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -36,6 +35,7 @@ import com.bcw.classeviva.data.Subject
 import com.bcw.classeviva.data.smart.DaySummary
 import com.bcw.classeviva.data.smart.SubjectNames
 import com.bcw.classeviva.ui.components.ListFooter
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.screens.timetable.BCWSheet
@@ -67,7 +67,7 @@ fun SubjectNamesCard(proposals: List<Pair<Subject, String>>, onHide: () -> Unit,
         }
         Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = onHide) { Text("Non ora") }
-            Button(onClick = onOpen) { Text("Vedi i nomi") }
+            PrimaryButton(onClick = onOpen) { Text("Vedi i nomi") }
         }
     }
 }
@@ -92,7 +92,7 @@ fun SubjectNamesSheet(subjects: List<Subject>, proposals: Map<Long, String> = em
     BCWSheet(
         if (isSingle) "Rinomina la materia" else "Nomi delle materie", onDismiss, handle, leading = { SheetCloseButton { handle.close() } },
         trailing = {
-            Button(
+            PrimaryButton(
                 onClick = {
                     val changed = subjects.any { nameOf(it) != it.name }
                     model.renameSubjects(subjects.associate { it.id to nameOf(it) })

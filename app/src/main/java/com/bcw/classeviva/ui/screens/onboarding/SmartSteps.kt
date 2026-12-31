@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +21,7 @@ import com.bcw.classeviva.ui.components.FormIcon
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.ListRow
 import com.bcw.classeviva.ui.components.ModelGains
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.SMART_FEATURES
 import com.bcw.classeviva.ui.components.SmartReadingPreview
 import com.bcw.classeviva.ui.components.ToggleRow
@@ -54,9 +54,9 @@ internal fun SmartPage(onNext: () -> Unit) {
         actions = {
             if (unlocked) NextButton(onClick = onNext)
             else {
-                Button(onClick = { PlusStore.presentPaywall() }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                PrimaryButton(onClick = { PlusStore.presentPaywall() }, modifier = Modifier.fillMaxWidth().height(56.dp), textSize = 16) {
                     Icon("lock", size = 20.dp)
-                    Text("Scopri BCW+", Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
+                    Text("Scopri BCW+", Modifier.padding(start = 8.dp))
                 }
                 TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Continua senza") }
             }
@@ -93,9 +93,9 @@ internal fun ModelPage(onNext: () -> Unit) {
         actions = {
             val action = (install as? Install.Missing)?.action ?: "Riprendi il download".takeIf { install is Install.Paused }
             if (action != null) {
-                Button(onClick = { download(device!!) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                PrimaryButton(onClick = { download(device!!) }, modifier = Modifier.fillMaxWidth().height(56.dp), textSize = 16) {
                     Icon("download", size = 20.dp)
-                    Text(action, Modifier.padding(start = 8.dp), style = Theme.type.style(16, 600))
+                    Text(action, Modifier.padding(start = 8.dp))
                 }
                 TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Lo farò dopo") }
             } else NextButton(onClick = onNext)

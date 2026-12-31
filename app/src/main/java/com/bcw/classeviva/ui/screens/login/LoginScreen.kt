@@ -26,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -65,6 +64,7 @@ import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.ErrorBox
 import com.bcw.classeviva.ui.components.Pill
+import com.bcw.classeviva.ui.components.PrimaryButton
 import com.bcw.classeviva.ui.components.SupportTopic
 import com.bcw.classeviva.ui.components.Shaped
 import com.bcw.classeviva.ui.icons.Icon
@@ -222,8 +222,8 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
         Field(username, { username = it }, "Codice utente o email", "person")
         Field(password, { password = it }, "Password", "key", password = true, last = true) { submit() }
         error?.let { ErrorBox(it, help) }
-        Button(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text("Accedi", style = Theme.type.style(16, 600))
+        PrimaryButton(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp), textSize = 16) {
+            if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text("Accedi")
         }
         // Anche con l'account BCW, che però non può abbinarlo: l'account resta su questo telefono.
         IdentityLoginButton(enabled = !busy, onDone = onDone)
@@ -337,8 +337,8 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
         Field(password, { password = it }, "Password", "key", password = true, last = !register) { submit() }
         AnimatedVisibility(register) { Field(confirm, { confirm = it }, "Ripeti la password", "key", password = true, last = true) { submit() } }
         error?.let { ErrorBox(it, help) }
-        Button(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text(if (register) "Crea l'account" else "Accedi", style = Theme.type.style(16, 600))
+        PrimaryButton(onClick = { submit() }, enabled = username.isNotBlank() && password.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth().height(56.dp), textSize = 16) {
+            if (busy) LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current) else Text(if (register) "Crea l'account" else "Accedi")
         }
         if (!compact) {
             FilledTonalButton(onClick = onToggleRegister, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -365,7 +365,7 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                 }
             },
-            confirmButton = { Button(onClick = { if (BCWServer.set(text)) { ui.toast("Server BCW aggiornato."); server = false } else ui.toast("Non è un indirizzo valido.") }) { Text("Salva") } },
+            confirmButton = { PrimaryButton(onClick = { if (BCWServer.set(text)) { ui.toast("Server BCW aggiornato."); server = false } else ui.toast("Non è un indirizzo valido.") }) { Text("Salva") } },
             dismissButton = { TextButton(onClick = { server = false }) { Text("Annulla") } },
         )
     }
