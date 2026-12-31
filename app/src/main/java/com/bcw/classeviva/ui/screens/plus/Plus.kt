@@ -482,7 +482,7 @@ private fun PlusThanks(done: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Grazie!", style = Theme.type.style(36, 600, rounded = true), color = Theme.scheme.onSurface)
+                Text("Grazie!", style = Theme.type.display(36), color = Theme.scheme.onSurface)
                 Text(
                     "BCW+ è attiva: l'orario, le funzioni intelligenti, la lezione in corso e i widget sono sbloccati.",
                     style = Theme.type.role(TextRole.bodyL), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,

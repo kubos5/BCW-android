@@ -131,7 +131,7 @@ fun TrendChart(
         FloatArray(points.size + if (forecast != null) 1 else 0) { if (it < points.size) ChronoUnit.DAYS.between(first, points[it].date) / span * past else 1f }
     }
     val values = remember(points, forecast?.expected) { points.map { it.value } + listOfNotNull(forecast?.expected) }
-    val rangeStyle = Theme.type.numeral(12, 600).copy(color = Theme.scheme.onSurfaceVariant)
+    val rangeStyle = Theme.type.title(12).copy(color = Theme.scheme.onSurfaceVariant)
     val haptics = LocalHapticFeedback.current
     // Toccando o trascinando in orizzontale si sceglie il punto più vicino al dito; lasciando, la
     // scelta sparisce. Uno scorrimento verticale resta della pagina (la scelta si annulla).

@@ -88,7 +88,7 @@ internal fun ReleaseSheetLayout(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             if (isUpdate) "È disponibile BCW ${release.version}" else "Novità di BCW ${release.version}",
-                            style = Theme.type.style(24, 550, rounded = true), color = Theme.scheme.onSurface,
+                            style = Theme.type.display(24), color = Theme.scheme.onSurface,
                         )
                         if (subtitle.isNotEmpty()) Text(subtitle, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
                     }

@@ -100,9 +100,9 @@ fun ForecastScreen(subject: Long?, period: Int?) {
                                 val used = if (count == 1) "1 voto" else "$count voti"
                                 Text(if (forecast == null) "$used, troppo pochi" else "Adesso ${GradeFormat.average(forecast.current)} · $used", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
                             }
-                            if (forecast == null) Text(GradeFormat.average(s.average), style = Theme.type.numeral(16, 600), color = Theme.scheme.onSurfaceVariant)
+                            if (forecast == null) Text(GradeFormat.average(s.average), style = Theme.type.title(16), color = Theme.scheme.onSurfaceVariant)
                             else {
-                                Text(forecastRange(forecast), style = Theme.type.numeral(16, 650), color = tone(gradeTone(forecast.expected)).color)
+                                Text(forecastRange(forecast), style = Theme.type.title(16), color = tone(gradeTone(forecast.expected)).color)
                                 ChevronRight()
                             }
                         }

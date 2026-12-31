@@ -269,7 +269,9 @@ class TypeScale(private val rond: Int, private val rondBody: Int, private val ro
     val typography: Typography by lazy {
         Typography(
             displayLarge = role(TextRole.displayL), displayMedium = role(TextRole.displayM), displaySmall = role(TextRole.displayS),
-            headlineLarge = role(TextRole.headlineL), headlineMedium = role(TextRole.headlineM), headlineSmall = role(TextRole.headlineS),
+            // Nei dialoghi di Material: il titolo (`headlineSmall`, grande come quello dei fogli) e la data del
+            // selettore (`headlineLarge`).
+            headlineLarge = display(28, lineHeight = 36.sp), headlineMedium = role(TextRole.headlineM), headlineSmall = display(22, lineHeight = 28.sp),
             titleLarge = role(TextRole.titleL), titleMedium = role(TextRole.titleM), titleSmall = role(TextRole.titleS),
             bodyLarge = role(TextRole.bodyL), bodyMedium = role(TextRole.bodyM), bodySmall = role(TextRole.bodyS),
             labelLarge = role(TextRole.labelL), labelMedium = role(TextRole.labelM), labelSmall = role(TextRole.labelS),

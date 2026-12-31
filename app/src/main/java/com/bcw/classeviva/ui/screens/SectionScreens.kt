@@ -557,7 +557,7 @@ fun ReportsScreen() {
                                 Text(if (below.isNotEmpty()) "Insufficienze: ${below.joinToString(", ") { it.name }}" else "Nessuna insufficienza",
                                     style = Theme.type.style(13), color = if (below.isNotEmpty()) Theme.colors.poor.color else Theme.colors.good.color)
                             }
-                            Text(GradeFormat.average(avg), style = Theme.type.numeral(26), color = tone(gradeTone(avg)).color)
+                            Text(GradeFormat.average(avg), style = Theme.type.display(26), color = tone(gradeTone(avg)).color)
                         }
                     }
                 }
@@ -702,7 +702,7 @@ fun SubjectsScreen() {
                     ListRow(s.name, subtitle = s.teachers.joinToString(", ").ifEmpty { null }, onClick = { nav.push(Page.Subject(s.id)) },
                         leading = { Box(Modifier.size(12.dp).clip(CircleShape).background(subjectColor(s.id))) },
                         trailing = {
-                            Text(GradeFormat.average(average), style = Theme.type.numeral(17), color = tone(gradeTone(average)).color)
+                            Text(GradeFormat.average(average), style = Theme.type.title(17), color = tone(gradeTone(average)).color)
                             ChevronRight()
                         })
                 }

@@ -117,7 +117,9 @@ private fun DayButton(
     ) {
         val alpha = if (outside && !selected) 0.45f else 1f
         if (!compact) Text(Fmt.weekdayShort(day), style = Theme.type.style(12, if (selected) 700 else 550), color = fg, maxLines = 1, modifier = Modifier.alpha(alpha))
-        Text(day.dayOfMonth.toString(), style = Theme.type.numeral(if (compact) 16 else 20, if (selected || today) 700 else 550), color = fg, modifier = Modifier.alpha(alpha))
+        // Nella settimana il numero del giorno scelto, solo quello, ha il carattere dei titoli.
+        val number = if (selected && !compact) Theme.type.display(20) else Theme.type.numeral(if (compact) 16 else 20, if (selected || today) 700 else 550)
+        Text(day.dayOfMonth.toString(), style = number, color = fg, modifier = Modifier.alpha(alpha))
         Row(Modifier.height(if (compact) 4.dp else 5.dp).alpha(alpha), horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)) {
             for (c in dots) Box(Modifier.size(if (compact) 4.dp else 5.dp).clip(CircleShape).background(c))
         }

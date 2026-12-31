@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.timetable.Attachment
 import com.bcw.classeviva.data.timetable.EditScope
@@ -340,7 +341,7 @@ private fun DetailHeader(entry: TimetableEntry, day: LocalDate, others: Int) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.width(5.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(tint))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(entry.displayTitle, style = Theme.type.style(28, 500, rounded = true), color = Theme.scheme.onSurface)
+            Text(entry.displayTitle, style = Theme.type.display(28, lineHeight = 34.sp), color = Theme.scheme.onSurface)
             Text("${Fmt.longDay(day)} · ${entry.timeRange}", style = Theme.type.style(15, 500), color = Theme.scheme.onSurface)
             Text("Ogni ${Weekday.lower(entry.weekday)} · ${TimeOfDay.duration(entry.duration)}${if (entry.isBreak) " · Intervallo" else ""}", style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
             if (people.isNotEmpty()) Text(people.joinToString(" · "), style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)

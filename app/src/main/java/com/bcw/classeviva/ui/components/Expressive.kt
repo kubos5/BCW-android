@@ -508,8 +508,8 @@ fun AverageRing(value: Double?, size: Dp = 120.dp, lineWidth: Dp = 10.dp, showsL
         )
         if (showsLabel) {
             val fontSize = size.value * 0.25f
-            // Gli anelli piccoli (elenco delle materie) tengono le cifre dei voti: quelle dei titoli lì sarebbero troppo pesanti.
-            Text(GradeFormat.average(value), style = if (size >= 100.dp) Theme.type.display(fontSize) else Theme.type.numeral(fontSize), color = Theme.scheme.onSurface)
+            // Negli anelli piccoli (elenco delle materie) quello più leggero: l'altro lì sarebbe troppo pesante.
+            Text(GradeFormat.average(value), style = if (size >= 100.dp) Theme.type.display(fontSize) else Theme.type.title(fontSize), color = Theme.scheme.onSurface)
         }
     }
 }
@@ -526,7 +526,7 @@ fun GradeBadge(grade: Grade, size: Dp = 48.dp) {
     val fontSize = size.value * when { text.length > 3 -> 0.27f; text.length > 2 -> 0.32f; else -> 0.4f }
     Shaped(if (counts) "cookie9Sided" else "circle", if (counts) ts.container else Theme.scheme.surfaceContainerHighest, size) {
         Text(
-            text, style = Theme.type.numeral(fontSize, 700).copy(textDecoration = if (grade.canceled) TextDecoration.LineThrough else null),
+            text, style = Theme.type.display(fontSize).copy(textDecoration = if (grade.canceled) TextDecoration.LineThrough else null),
             color = if (counts) ts.onContainer else Theme.scheme.onSurfaceVariant, maxLines = 1,
         )
     }
@@ -597,7 +597,7 @@ fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, canMinus: Bo
     val haptics = LocalHapticFeedback.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FilledTonalIconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onMinus() }, enabled = canMinus, modifier = Modifier.size(36.dp)) { Icon("minus", size = 20.dp) }
-        Text(value, style = Theme.type.numeral(17), color = Theme.scheme.onSurface, modifier = Modifier.widthIn(min = 36.dp), textAlign = TextAlign.Center)
+        Text(value, style = Theme.type.title(17), color = Theme.scheme.onSurface, modifier = Modifier.widthIn(min = 44.dp), textAlign = TextAlign.Center)
         FilledTonalIconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onPlus() }, enabled = canPlus, modifier = Modifier.size(36.dp)) { Icon("plus", size = 20.dp) }
     }
 }

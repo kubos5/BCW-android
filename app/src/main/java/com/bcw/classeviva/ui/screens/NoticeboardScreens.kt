@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bcw.classeviva.data.Notice
 import com.bcw.classeviva.data.NoticeDetail
 import com.bcw.classeviva.util.isMetered
@@ -207,7 +208,7 @@ fun NoticeDetailScreen(id: Long) {
         block("header") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Eyebrow(notice.category, Theme.scheme.primary)
-                SelectionContainer { Text(detail?.title?.trim()?.ifEmpty { null } ?: notice.title, style = Theme.type.style(24, 500, rounded = true), color = Theme.scheme.onSurface) }
+                SelectionContainer { Text(detail?.title?.trim()?.ifEmpty { null } ?: notice.title, style = Theme.type.display(24, lineHeight = 30.sp), color = Theme.scheme.onSurface) }
                 notice.publishedAt?.let { Text("Pubblicata ${Fmt.longDay(it.toLocalDate()).lowercase()} ${it.year}", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant) }
                 if (notice.validFrom != null && notice.validTo != null) Text("Valida dal ${Fmt.shortDay(notice.validFrom)} al ${Fmt.shortDayWithYear(notice.validTo)}", style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
             }

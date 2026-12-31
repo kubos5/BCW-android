@@ -379,7 +379,7 @@ fun CloudLoginDialog(register: Boolean, onDismiss: () -> Unit) {
     BCWModalSheet(onDismissRequest = onDismiss, state = state) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             BCWLogo(height = 36.dp, stacked = true)
-            Text(if (reg) "Crea un account BCW" else "Accedi con un account BCW", style = Theme.type.style(20, 500, rounded = true), color = Theme.scheme.onSurface)
+            Text(if (reg) "Crea un account BCW" else "Accedi con un account BCW", style = Theme.type.display(20), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
             CloudForm(reg, { reg = !reg }, compact = false, onDone = onDismiss)
         }
     }

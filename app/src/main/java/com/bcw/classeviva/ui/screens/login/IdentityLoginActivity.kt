@@ -316,7 +316,7 @@ private fun IdentityLoginScreen(
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon("x", contentDescription = "Chiudi") }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text("SPID o CIE", style = Theme.type.style(18, 550, rounded = true), color = Theme.scheme.onSurface, maxLines = 1)
+                Text("SPID o CIE", style = Theme.type.display(18), color = Theme.scheme.onSurface, maxLines = 1)
                 // Il sito su cui si sta scrivendo, come nella barra di un browser.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon("lock", size = 13.dp, tint = Theme.scheme.onSurfaceVariant)

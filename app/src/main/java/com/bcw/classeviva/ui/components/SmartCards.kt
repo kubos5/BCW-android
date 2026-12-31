@@ -192,7 +192,7 @@ fun ForecastCard(forecast: Forecast, subject: String?) {
                 Text("Previsione", style = Theme.type.style(16, 600), color = Theme.scheme.onSurface)
                 Text(forecastGrades(forecast).replaceFirstChar(Char::uppercaseChar), style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant)
             }
-            Text(forecastRange(forecast), style = Theme.type.numeral(24, 600), color = Theme.scheme.onSurface)
+            Text(forecastRange(forecast), style = Theme.type.display(24), color = Theme.scheme.onSurface)
         }
         Spacer(Modifier.height(16.dp))
         ForecastBar(forecast)
@@ -228,9 +228,9 @@ private fun ForecastBar(forecast: Forecast) {
             drawCircle(point, 6.dp.toPx(), center)
         }
         Row(Modifier.fillMaxWidth()) {
-            Text(GradeFormat.short(start), style = Theme.type.numeral(12, 500), color = Theme.scheme.onSurfaceVariant)
+            Text(GradeFormat.short(start), style = Theme.type.style(12, 500), color = Theme.scheme.onSurfaceVariant)
             Text("Adesso ${GradeFormat.average(forecast.current)}", style = Theme.type.style(12, 550), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            Text(GradeFormat.short(end), style = Theme.type.numeral(12, 500), color = Theme.scheme.onSurfaceVariant)
+            Text(GradeFormat.short(end), style = Theme.type.style(12, 500), color = Theme.scheme.onSurfaceVariant)
         }
     }
 }

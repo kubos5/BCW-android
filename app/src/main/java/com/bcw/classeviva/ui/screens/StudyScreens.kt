@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.Lesson
 import com.bcw.classeviva.data.smart.StudyGuide
@@ -117,7 +118,7 @@ fun StudyScreen(eventId: Long) {
                     val color = subjectColor(test.subjectId)
                     Shaped("cookie9Sided", color.copy(alpha = 0.2f), 52.dp) { Icon("test", size = 26.dp, tint = color) }
                     Column(Modifier.weight(1f)) {
-                        Text(SubjectNames.short(test.title), style = Theme.type.style(24, 500, rounded = true), color = Theme.scheme.onSurface)
+                        Text(SubjectNames.short(test.title), style = Theme.type.display(24, lineHeight = 30.sp), color = Theme.scheme.onSurface)
                         Text(Fmt.longDay(test.day), style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
                     }
                 }

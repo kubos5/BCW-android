@@ -137,7 +137,7 @@ private fun BuyBanner() {
         Shaped("cookie9Sided", s.primary, 52.dp) { Icon("plus", size = 32.dp, tint = s.onPrimary) }
         BannerText("Acquista BCW+", "Orario, funzioni intelligenti e widget con un pagamento unico", s.onPrimaryContainer)
         Box(Modifier.height(36.dp).clip(CircleShape).background(s.primary).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-            Text(PlusStore.price, style = Theme.type.numeral(15, 700), color = s.onPrimary, maxLines = 1)
+            Text(PlusStore.price, style = Theme.type.title(15), color = s.onPrimary, maxLines = 1)
         }
     }
 }
@@ -160,7 +160,7 @@ private fun ThanksBanner() {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
-                style = Theme.type.style(20, 650, rounded = true, lineHeight = 24.sp), color = ink,
+                style = Theme.type.display(20, lineHeight = 24.sp), color = ink,
                 inlineContent = mapOf("heart" to InlineTextContent(Placeholder(0.9.em, 0.9.em, PlaceholderVerticalAlign.TextCenter)) {
                     Box(Modifier.fillMaxSize().clip(heart).background(ink))
                 }),
@@ -193,7 +193,7 @@ private fun hide(prefs: com.bcw.classeviva.data.Preferences, ui: com.bcw.classev
 @Composable
 private fun RowScope.BannerText(title: String, subtitle: String, ink: Color) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = Theme.type.style(20, 650, rounded = true, lineHeight = 24.sp), color = ink)
+        Text(title, style = Theme.type.display(20, lineHeight = 24.sp), color = ink)
         Text(subtitle, style = Theme.type.style(13, lineHeight = 17.sp), color = ink.copy(alpha = 0.82f))
     }
 }

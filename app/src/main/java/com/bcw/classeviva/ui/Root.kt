@@ -280,7 +280,7 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState()
     BCWModalSheet(onDismissRequest = onDismiss, state = state) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Account", style = Theme.type.style(22, 500, rounded = true), color = Theme.scheme.onSurface, modifier = Modifier.padding(horizontal = 8.dp))
+            Text("Account", style = Theme.type.display(22), color = Theme.scheme.onSurface, modifier = Modifier.padding(horizontal = 8.dp))
             AccountsSection(showsHeader = false, onSwitched = onDismiss)
             if (model.isCloud) {
                 ListGroup {
@@ -330,7 +330,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
             com.bcw.classeviva.ui.components.Shaped("cookie12Sided", Theme.scheme.primaryContainer, 112.dp) {
                 com.bcw.classeviva.ui.icons.Icon("lock", size = 48.dp, tint = Theme.scheme.onPrimaryContainer)
             }
-            Text("BCW è bloccata", style = Theme.type.style(24, 500, rounded = true), color = Theme.scheme.onSurface)
+            Text("BCW è bloccata", style = Theme.type.display(24), color = Theme.scheme.onSurface)
             PrimaryButton(onClick = onUnlock) { Text("Sblocca") }
         }
     }

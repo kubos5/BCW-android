@@ -209,7 +209,7 @@ private fun SubjectList(book: GradeBook, period: Int?, subject: Long?, onOpen: (
                             for (g in s.grades.take(6)) {
                                 val c = gradeColor(g)
                                 Box(Modifier.clip(RoundedCornerShape(6.dp)).background(c.copy(alpha = 0.16f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                    Text(g.displayValue, style = Theme.type.numeral(12, 650), color = c)
+                                    Text(g.displayValue, style = Theme.type.title(12), color = c)
                                 }
                             }
                         }
@@ -354,7 +354,7 @@ fun GradeCard(grade: Grade, book: GradeBook, expanded: Boolean, onToggle: () -> 
                                 Text("Effetto sulla media di materia", style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                                 val c = if (delta >= 0) Theme.colors.good.color else Theme.colors.poor.color
                                 Icon(if (delta >= 0) "arrowUp" else "arrowDown", size = 18.dp, tint = c)
-                                Text(GradeFormat.average(kotlin.math.abs(delta)), style = Theme.type.numeral(15), color = c)
+                                Text(GradeFormat.average(kotlin.math.abs(delta)), style = Theme.type.title(15), color = c)
                             }
                         }
                     }
@@ -498,7 +498,7 @@ private fun GoalCalculator(list: List<Grade>, weighted: Boolean, collapsible: Bo
                         needed > 10 -> StatusLine("Obiettivo non raggiungibile con ${if (upcoming == 1) "una prova" else "$upcoming prove"}.", "octagonX", Theme.colors.poor.color)
                         else -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (upcoming == 1) "Ti serve almeno" else "Ti serve in media almeno", style = Theme.type.style(15), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            Text(GradeFormat.average(needed), style = Theme.type.numeral(28), color = tone(gradeTone(needed)).color)
+                            Text(GradeFormat.average(needed), style = Theme.type.display(28), color = tone(gradeTone(needed)).color)
                         }
                     }
                 }
@@ -618,13 +618,13 @@ private fun SimulatorRow(title: String, before: Double?, after: Double?, promine
     val delta = if (before != null && after != null && kotlin.math.abs(after - before) >= 0.005) after - before else null
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = Theme.type.style(if (prominent) 15 else 14, if (prominent) 600 else 500), color = Theme.scheme.onSurface, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(GradeFormat.average(before), style = Theme.type.numeral(14, 550), color = Theme.scheme.onSurfaceVariant)
+        Text(GradeFormat.average(before), style = Theme.type.style(14, 550), color = Theme.scheme.onSurfaceVariant)
         Icon("chevronRight", size = 16.dp, tint = Theme.scheme.onSurfaceVariant)
-        Text(GradeFormat.average(after), style = Theme.type.numeral(if (prominent) 22 else 18), color = tone(gradeTone(after)).color)
+        Text(GradeFormat.average(after), style = if (prominent) Theme.type.display(22) else Theme.type.title(18), color = tone(gradeTone(after)).color)
         if (delta != null) {
             val c = if (delta > 0) Theme.colors.good else Theme.colors.poor
             Box(Modifier.clip(RoundedCornerShape(Theme.radii.s)).background(c.container).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                Text("${if (delta > 0) "+" else "−"}${GradeFormat.average(kotlin.math.abs(delta))}", style = Theme.type.numeral(12, 650), color = c.onContainer)
+                Text("${if (delta > 0) "+" else "−"}${GradeFormat.average(kotlin.math.abs(delta))}", style = Theme.type.title(12), color = c.onContainer)
             }
         }
     }

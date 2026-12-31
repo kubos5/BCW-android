@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -49,7 +50,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.timetable.Alignment as TTAlignment
 import com.bcw.classeviva.data.timetable.EntryTint
@@ -57,6 +57,7 @@ import com.bcw.classeviva.data.timetable.TimeOfDay
 import com.bcw.classeviva.data.timetable.TimetableEntry
 import com.bcw.classeviva.data.timetable.TimetableStore
 import com.bcw.classeviva.data.timetable.lightened
+import com.bcw.classeviva.ui.components.AutoShrinkText
 import com.bcw.classeviva.ui.components.ButtonRow
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.PrimaryButton
@@ -139,8 +140,8 @@ fun BCWSheet(
     BCWModalSheet(onDismissRequest = { dismiss() }, state = handle.state) {
         Row(Modifier.fillMaxWidth().padding(start = if (leading != null) 4.dp else 20.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             leading?.invoke()
-            Text(title, style = Theme.type.style(22, 500, rounded = true), color = Theme.scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = if (leading != null) 4.dp else 0.dp))
+            // Accanto ai pulsanti un titolo lungo si rimpicciolisce invece di finire con i puntini.
+            AutoShrinkText(title, Theme.type.display(22), Theme.scheme.onSurface, minScale = 0.6f, modifier = Modifier.weight(1f).padding(start = if (leading != null) 4.dp else 0.dp, end = 8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = trailing)
         }
         Column(
@@ -154,7 +155,7 @@ fun BCWSheet(
 
 @Composable
 fun SheetDoneButton(label: String = "Fine", icon: String = "check", enabled: Boolean = true, onClick: () -> Unit) {
-    PrimaryButton(onClick = onClick, enabled = enabled, contentPadding = androidx.compose.material3.ButtonDefaults.SmallContentPadding, modifier = Modifier.height(40.dp)) {
+    PrimaryButton(onClick = onClick, enabled = enabled, contentPadding = androidx.compose.material3.ButtonDefaults.SmallContentPadding, modifier = Modifier.heightIn(min = 40.dp)) {
         Icon(icon, size = 18.dp)
         Text(label, modifier = Modifier.padding(start = 6.dp))
     }
