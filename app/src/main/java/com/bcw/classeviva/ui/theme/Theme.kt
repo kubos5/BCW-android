@@ -192,14 +192,17 @@ data class Radii(val xs: Dp, val s: Dp, val m: Dp, val l: Dp, val li: Dp, val xl
 
 // MARK: - Caratteri
 
-/** Google Sans Flex (assi wght, opsz e ROND), un `FontFamily` per combinazione usata. */
+/** Google Sans Flex (assi wght, opsz, ROND e wdth), un `FontFamily` per combinazione usata. */
 @OptIn(ExperimentalTextApi::class)
 object Fonts {
-    private val cache = HashMap<Triple<Int, Int, Int>, FontFamily>()
+    private data class Axes(val weight: Int, val rond: Int, val opsz: Int, val width: Int)
 
-    fun family(weight: Int, rond: Int, size: Int): FontFamily = synchronized(cache) {
+    private val cache = HashMap<Axes, FontFamily>()
+
+    /** [size]: dimensione ottica, di solito quella del testo. [width]: larghezza in percentuale (100 = normale). */
+    fun family(weight: Int, rond: Int, size: Int, width: Int = 100): FontFamily = synchronized(cache) {
         val opsz = size.coerceIn(6, 144)
-        cache.getOrPut(Triple(weight, rond, opsz)) {
+        cache.getOrPut(Axes(weight, rond, opsz, width)) {
             FontFamily(
                 Font(
                     R.font.google_sans_flex, weight = FontWeight(weight),
@@ -207,6 +210,7 @@ object Fonts {
                         FontVariation.weight(weight),
                         FontVariation.Setting("opsz", opsz.toFloat()),
                         FontVariation.Setting("ROND", rond.toFloat()),
+                        FontVariation.width(width.toFloat()),
                     ),
                 ),
             )
@@ -224,7 +228,7 @@ enum class TextRole(val size: Int, val weight: Int, val rounded: Boolean, val tr
 }
 
 @Immutable
-class TypeScale(private val rond: Int, private val rondBody: Int) {
+class TypeScale(private val rond: Int, private val rondBody: Int, private val rondDisplay: Int) {
     fun style(size: Number, weight: Int = 400, rounded: Boolean = false, tracking: Double = 0.0, lineHeight: TextUnit = TextUnit.Unspecified): TextStyle {
         val s = size.toFloat()
         return TextStyle(
@@ -238,6 +242,18 @@ class TypeScale(private val rond: Int, private val rondBody: Int) {
 
     fun role(role: TextRole, emphasized: Boolean = false) =
         style(role.size, if (emphasized) 700 else role.weight, role.rounded, role.tracking, role.lineHeight.sp)
+
+    /**
+     * Titoli e numeri in primo piano, con il carattere dei titoli della landing page (`h1` e `h2` di
+     * `assets/css/site.css` in kubos5/BCW-lp): peso 820, largo 110%, arrotondato a metà, con la forma
+     * che il font ha a 18 punti a qualsiasi misura e senza spaziatura.
+     */
+    fun display(size: Number, lineHeight: TextUnit = TextUnit.Unspecified) = TextStyle(
+        fontFamily = Fonts.family(DISPLAY_WEIGHT, rondDisplay, size = 18, width = 110),
+        fontWeight = FontWeight(DISPLAY_WEIGHT),
+        fontSize = size.toFloat().sp,
+        lineHeight = lineHeight,
+    )
 
     /** Numeri grandi per medie e voti (peso 650, arrotondati, cifre allineate). */
     fun numeral(size: Number, weight: Int = 650) = style(size, weight, rounded = true).copy(fontFeatureSettings = "tnum")
@@ -258,6 +274,10 @@ class TypeScale(private val rond: Int, private val rondBody: Int) {
             labelLargeEmphasized = role(TextRole.labelL, true), labelMediumEmphasized = role(TextRole.labelM, true),
             labelSmallEmphasized = role(TextRole.labelS, true),
         )
+    }
+
+    private companion object {
+        const val DISPLAY_WEIGHT = 820
     }
 }
 
@@ -375,9 +395,9 @@ fun BCWTheme(settings: ThemeSettings, content: @Composable () -> Unit) {
     val radii = remember(settings.corners) { Radii.of(settings.corners) }
     val type = remember(settings.roundedText) {
         when (settings.roundedText) {
-            RoundedText.titles -> TypeScale(100, 30)
-            RoundedText.all -> TypeScale(100, 100)
-            RoundedText.none -> TypeScale(0, 0)
+            RoundedText.titles -> TypeScale(100, 30, 50)
+            RoundedText.all -> TypeScale(100, 100, 100)
+            RoundedText.none -> TypeScale(0, 0, 0)
         }
     }
     val motion = remember(settings.motion) { motionScheme(settings.motion) }

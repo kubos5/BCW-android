@@ -43,6 +43,7 @@ import com.bcw.classeviva.data.TrendPoint
 import com.bcw.classeviva.util.Fmt
 import com.bcw.classeviva.util.GradeFormat
 import com.bcw.classeviva.util.byName
+import com.bcw.classeviva.ui.components.AutoShrinkText
 import com.bcw.classeviva.ui.components.AverageRing
 import com.bcw.classeviva.ui.components.BCWFilterChip
 import com.bcw.classeviva.ui.components.BCWMenu
@@ -237,10 +238,10 @@ private fun AverageHero(book: GradeBook, period: Int?, onPeriod: (Int?) -> Unit)
         }
         if (book.activePeriods.isNotEmpty()) {
             val options = listOf<Int?>(null) + book.activePeriods.map { it.position }
-            ConnectedGroup(options, period, onPeriod, height = 64.dp) { value, checked ->
+            ConnectedGroup(options, period, onPeriod, height = 64.dp) { value, _ ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (value == null) "Anno" else book.activePeriods.first { it.position == value }.name, style = Theme.type.style(12, 550), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(GradeFormat.average(book.average(value)), style = Theme.type.numeral(17, if (checked) 700 else 650))
+                    Text(GradeFormat.average(book.average(value)), style = Theme.type.display(17))
                 }
             }
         }
@@ -280,7 +281,11 @@ private fun TrendHeader(points: List<TrendPoint>, delta: Double, selection: Tren
         Column(Modifier.weight(1f)) {
             Text("Andamento della media", style = Theme.type.style(14, 600), color = Theme.scheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (future != null) forecastRange(future) else GradeFormat.average(shown.value), style = Theme.type.numeral(34), color = Theme.scheme.onSurface, maxLines = 1)
+                // Trascinando le cifre sono tutte larghe uguali, così la data accanto non balla.
+                AutoShrinkText(
+                    if (future != null) forecastRange(future) else GradeFormat.average(shown.value),
+                    Theme.type.display(34).copy(fontFeatureSettings = if (selection.index != null) "tnum" else null), Theme.scheme.onSurface,
+                )
                 // Sempre su una riga (4.1.2): se il giorno per intero non entra se ne usa una forma più
                 // corta, così trascinando il grafico non scende.
                 val day = shown.date

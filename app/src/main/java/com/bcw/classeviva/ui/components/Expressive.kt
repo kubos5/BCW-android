@@ -255,14 +255,14 @@ fun StatTile(
         Column(m.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             art()
             Column {
-                Text(value, style = Theme.type.numeral(28), color = Theme.scheme.onSurface)
+                Text(value, style = Theme.type.display(28), color = Theme.scheme.onSurface)
                 Text(title, style = Theme.type.style(13, 550), color = Theme.scheme.onSurfaceVariant, maxLines = 2)
             }
         }
     } else {
         Row(m.heightIn(min = 84.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(value, style = Theme.type.numeral(30), color = Theme.scheme.onSurface, maxLines = 1)
+                AutoShrinkText(value, Theme.type.display(30), Theme.scheme.onSurface)
                 AutoShrinkText(title, Theme.type.style(13, 550), Theme.scheme.onSurfaceVariant, minScale = 0.8f)
             }
             art()
@@ -488,7 +488,11 @@ fun AverageRing(value: Double?, size: Dp = 120.dp, lineWidth: Dp = 10.dp, showsL
             // scorre, la scheda Voti si ridisegnava a ogni fotogramma finché era in vista.
             waveSpeed = 0.dp,
         )
-        if (showsLabel) Text(GradeFormat.average(value), style = Theme.type.numeral(size.value * 0.25f), color = Theme.scheme.onSurface)
+        if (showsLabel) {
+            val fontSize = size.value * 0.25f
+            // Gli anelli piccoli (elenco delle materie) tengono le cifre dei voti: quelle dei titoli lì sarebbero troppo pesanti.
+            Text(GradeFormat.average(value), style = if (size >= 100.dp) Theme.type.display(fontSize) else Theme.type.numeral(fontSize), color = Theme.scheme.onSurface)
+        }
     }
 }
 

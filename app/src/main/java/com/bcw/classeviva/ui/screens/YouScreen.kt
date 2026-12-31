@@ -24,6 +24,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bcw.classeviva.data.AbsenceKind
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.util.Fmt
@@ -146,7 +147,7 @@ private fun ProfileHero() {
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(model.displayName, style = Theme.type.style(28, 500, rounded = true), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
+            Text(model.displayName, style = Theme.type.display(28, lineHeight = 32.sp), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
             if (!school.isNullOrEmpty()) Text(school, style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

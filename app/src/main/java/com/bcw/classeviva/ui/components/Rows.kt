@@ -231,7 +231,7 @@ fun DayHero(day: LocalDate, jump: DayJump?, chips: List<@Composable () -> Unit>,
     Column(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                AutoShrinkText(title, Theme.type.style(40, 500, rounded = true, tracking = -0.5, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Theme.scheme.onSurface)
+                AutoShrinkText(title, Theme.type.display(40), Theme.scheme.onSurface)
                 Text(subtitle, style = Theme.type.style(16, 500), color = Theme.scheme.onSurfaceVariant)
             }
             if (jump != null) {
