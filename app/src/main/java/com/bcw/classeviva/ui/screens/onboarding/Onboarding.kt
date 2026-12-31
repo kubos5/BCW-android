@@ -595,7 +595,7 @@ private fun Hero(step: Step, scale: Float, orbit: BCWOrbitState? = null, orbitDi
             }
             MorphShape(step.shape, s.primaryContainer, Modifier.fillMaxSize()) { angle.value }
             AnimatedContent(step.icon, transitionSpec = { Transitions.fadeThrough(reduced) }, label = "heroCenter") { icon ->
-                if (icon == null) BCWLogo(height = size * 0.3f, stacked = true)
+                if (icon == null) BCWLogo(height = size * 0.27f, stacked = true)
                 else Icon(icon, size = size * 0.42f, tint = s.onPrimaryContainer)
             }
             if (step == Step.done && !reduced) ShapeBurst(size)

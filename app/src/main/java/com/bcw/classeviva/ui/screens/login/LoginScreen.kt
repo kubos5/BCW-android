@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +59,7 @@ import com.bcw.classeviva.data.BCWServer
 import com.bcw.classeviva.data.CloudError
 import com.bcw.classeviva.data.LoginChoice
 import com.bcw.classeviva.data.Phase
+import com.bcw.classeviva.ui.components.AutoShrinkText
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
 import com.bcw.classeviva.ui.components.ErrorBox
@@ -116,46 +116,53 @@ fun LoginContent(adding: Boolean, onDone: () -> Unit) {
             ErrorBox(notice)
         }
         if (!adding && !linkingFirst) {
-            ConnectedGroup(listOf("classeviva", "bcw"), mode, { mode = it }) { v, _ -> Text(if (v == "classeviva") "Classeviva" else "Account BCW") }
+            ConnectedGroup(listOf("classeviva", "bcw"), mode, { mode = it }) { v, _ ->
+                AutoShrinkText(if (v == "classeviva") "Classeviva" else "Account BCW", Theme.type.title(14), LocalContentColor.current)
+            }
         }
         if (mode == "classeviva" || adding || linkingFirst) {
-            ClassevivaForm(adding || linkingFirst, onDone)
+            ClassevivaForm(adding || linkingFirst, onDone, notes = adding || linkingFirst)
             if (linkingFirst) {
                 Text("Abbina il tuo primo account Classeviva: con il tuo account BCW entrerai in tutti gli account abbinati, su ogni dispositivo.",
                     style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 TextButton(onClick = { ui.scope.launch { model.cloudSignOut() } }) { Text("Esci da BCW") }
             }
         } else {
-            CloudForm(register, onToggleRegister = { register = !register }, compact = compact, onDone = onDone)
+            CloudForm(register, onToggleRegister = { register = !register }, compact = compact, onDone = onDone, notes = false)
         }
         if (!compact && !adding && !linkingFirst) {
-            LoginFooter()
+            LoginFooter(cloud = mode == "bcw")
         }
     }
 }
 
 /**
- * Note in basso nella schermata di accesso: l'affiliazione e "Rivedi l'introduzione" (come la versione
- * web 3.3.1). I due testi stanno affiancati se ci stanno, uno sotto l'altro se no.
+ * Note in basso nella schermata di accesso (testi scelti dall'utente): l'affiliazione, con l'account BCW
+ * ([cloud]) "Usa un altro server BCW", e "Rivedi l'introduzione". Niente descrizioni: come funziona
+ * l'accesso lo dicono l'introduzione e il foglio "Aggiungi un account". Una sotto l'altra: con l'account
+ * BCW c'è un pulsante in meno, e così passando da un modulo all'altro il resto quasi non si sposta.
  */
 @Composable
-private fun LoginFooter() {
+private fun LoginFooter(cloud: Boolean) {
     val model = LocalModel.current
     val ui = LocalUi.current
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
+    var server by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             "BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.",
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
-        TextButton(onClick = { ui.presentOnboarding(model.preferences.currentAccent) }) {
-            Icon("sparkles", size = 16.dp)
-            Text("Rivedi l'introduzione", style = Theme.type.style(12), modifier = Modifier.padding(start = 6.dp))
-        }
+        if (cloud) FooterLink("Usa un altro server BCW", "cloud") { server = true }
+        FooterLink("Rivedi l'introduzione", "sparkles") { ui.presentOnboarding(model.preferences.currentAccent) }
+    }
+    if (server) ServerDialog { server = false }
+}
+
+@Composable
+private fun FooterLink(label: String, icon: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Icon(icon, size = 16.dp)
+        Text(label, style = Theme.type.style(12), modifier = Modifier.padding(start = 6.dp))
     }
 }
 
@@ -182,7 +189,7 @@ private fun Field(value: String, onChange: (String) -> Unit, placeholder: String
 }
 
 @Composable
-internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> Unit = {}) {
+internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> Unit = {}, notes: Boolean = true) {
     val model = LocalModel.current
     val scope = rememberCoroutineScope()
     var username by rememberSaveable { mutableStateOf("") }
@@ -233,7 +240,7 @@ internal fun ClassevivaForm(adding: Boolean, onDone: () -> Unit, onDemo: () -> U
                 Text("Prova la demo", modifier = Modifier.padding(start = 8.dp))
             }
         }
-        Text(
+        if (notes) Text(
             if (model.isCloud) "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW; l'app le invia anche ai server di Classeviva per accedere. Gli account con SPID o CIE restano invece solo su questo telefono."
             else "Usa le stesse credenziali di Classeviva. Restano cifrate su questo dispositivo e vengono inviate esclusivamente ai server di Classeviva.",
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
@@ -300,7 +307,7 @@ private fun IdentityLoginButton(enabled: Boolean, onDone: () -> Unit) {
 }
 
 @Composable
-internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact: Boolean, onDone: () -> Unit) {
+internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact: Boolean, onDone: () -> Unit, notes: Boolean = true) {
     val model = LocalModel.current
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
@@ -345,6 +352,8 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
                 if (!register) Icon("userPlus", size = 18.dp)
                 Text(if (register) "Hai già un account? Accedi" else "Crea un account BCW", modifier = Modifier.padding(start = if (register) 0.dp else 8.dp))
             }
+        }
+        if (notes && !compact) {
             if (!model.isCloud && model.accounts.any { it.staysOnDevice }) {
                 Text("Gli account in cui entri con SPID o CIE non si possono ancora abbinare: restano su questo telefono, accanto a quelli abbinati.",
                     style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -354,21 +363,26 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
             TextButton(onClick = { server = true }, modifier = Modifier.fillMaxWidth()) { Text("Usa un altro server BCW") }
         }
     }
-    if (server) {
-        var text by remember { mutableStateOf(BCWServer.editableAddress) }
-        AlertDialog(
-            onDismissRequest = { server = false }, title = { Text("Server BCW") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Lascia vuoto per usare il server ufficiale di BCW, oppure inserisci l'indirizzo di un altro server.", style = Theme.type.style(14))
-                    OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text("https://bcw-api.esempio.workers.dev") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                }
-            },
-            confirmButton = { PrimaryButton(onClick = { if (BCWServer.set(text)) { ui.toast("Server BCW aggiornato."); server = false } else ui.toast("Non è un indirizzo valido.") }) { Text("Salva") } },
-            dismissButton = { TextButton(onClick = { server = false }) { Text("Annulla") } },
-        )
-    }
+    if (server) ServerDialog { server = false }
+}
+
+/** "Usa un altro server BCW". */
+@Composable
+private fun ServerDialog(onDismiss: () -> Unit) {
+    val ui = LocalUi.current
+    var text by remember { mutableStateOf(BCWServer.editableAddress) }
+    AlertDialog(
+        onDismissRequest = onDismiss, title = { Text("Server BCW") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Lascia vuoto per usare il server ufficiale di BCW, oppure inserisci l'indirizzo di un altro server.", style = Theme.type.style(14))
+                OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text("https://bcw-api.esempio.workers.dev") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            }
+        },
+        confirmButton = { PrimaryButton(onClick = { if (BCWServer.set(text)) { ui.toast("Server BCW aggiornato."); onDismiss() } else ui.toast("Non è un indirizzo valido.") }) { Text("Salva") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    )
 }
 
 /** Accesso all'account BCW dalle Impostazioni, in un foglio. */

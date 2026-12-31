@@ -22,21 +22,23 @@ import com.bcw.classeviva.ui.theme.Fonts
 import com.bcw.classeviva.ui.theme.Theme
 
 /**
- * Logo di BCW: la scritta in Google Sans Flex (peso 800, arrotondata) e la linea nel colore del
- * marchio, accanto o sotto (`stacked`, come nell'introduzione e nell'icona dell'app).
+ * Logo di BCW: la scritta come quella della landing page (`.brand` in `assets/css/site.css` di
+ * kubos5/BCW-lp: peso 900, largo 112%, tutta arrotondata) e la linea nel colore del marchio, accanto o
+ * sotto (`stacked`, come nell'introduzione e nell'accesso).
  */
 @Composable
 fun BCWLogo(modifier: Modifier = Modifier, height: Dp = 32.dp, stacked: Boolean = false) {
     val size = height.value
-    val style = Theme.type.style(size, 800, rounded = true).copy(
-        fontFamily = Fonts.family(800, 100, size.toInt()), letterSpacing = (-0.01).em,
+    val style = Theme.type.style(size, 900).copy(
+        fontFamily = Fonts.family(900, 100, size = 18, width = 112), letterSpacing = (-0.02).em,
         lineHeight = 1.em, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
     )
     val bar = @Composable { m: Modifier ->
         Box(m.width(height * 1.1f).height(height * 0.15f).clip(CircleShape).background(Theme.colors.brand))
     }
     if (stacked) {
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(height * 0.18f)) {
+        // La riga lascia già sotto le lettere circa un quarto della loro misura: la linea sta subito sotto (richiesta dell'utente).
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("BCW", style = style, color = Theme.scheme.onSurface)
             bar(Modifier)
         }

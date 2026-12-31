@@ -131,16 +131,16 @@ class WidgetPalette(light: BCWColors, dark: BCWColors, val background: WidgetBac
     val radii = WidgetRadii(settings.corners)
 
     /** Arrotondamento (asse ROND) dei titoli e del testo, come la scala dei caratteri dell'app. */
-    val rond: Int
+    val rondDisplay: Int
     val rondBody: Int
 
     init {
-        val (title, body) = when (settings.roundedText) {
-            RoundedText.titles -> 100 to 30
+        val (display, body) = when (settings.roundedText) {
+            RoundedText.titles -> 50 to 30
             RoundedText.all -> 100 to 100
             RoundedText.none -> 0 to 0
         }
-        rond = title; rondBody = body
+        rondDisplay = display; rondBody = body
     }
 
     fun of(pick: (WidgetRoles) -> Color): GlanceColor = ColorProvider(day = pick(day), night = pick(night))
@@ -230,23 +230,41 @@ val LocalFrozen = staticCompositionLocalOf { false }
  * Sans Flex con l'arrotondamento del tema, misure in dp.
  */
 class Pen(val context: Context, private val palette: WidgetPalette) {
+    /** I titoli e i numeri grandi, come `Theme.type.display` nell'app (gli `h1` e `h2` della landing page). */
+    val display = WidgetArt.Face(820, palette.rondDisplay, stretch = 110, opsz = 18)
+
+    /** I titoli piccoli, come `Theme.type.title` nell'app (gli `h3` della landing page). */
+    val title = WidgetArt.Face(750, palette.rondDisplay, stretch = 106, opsz = 18)
+
+    private fun body(weight: Int) = WidgetArt.Face(weight, palette.rondBody)
+
     fun text(
-        text: String, size: Float, maxWidth: Dp, weight: Int = 400, rounded: Boolean = false, maxLines: Int = 1,
+        text: String, size: Float, maxWidth: Dp, weight: Int = 400, maxLines: Int = 1,
         tabular: Boolean = false, tracking: Float = 0f, strike: Boolean = false, minScale: Float = 1f, center: Boolean = false,
         tight: Boolean = false,
     ): WidgetArt.Drawn = WidgetArt.text(
-        context, text, size, weight, if (rounded) palette.rond else palette.rondBody, maxWidth.value.coerceAtLeast(1f),
+        context, text, size, body(weight), maxWidth.value.coerceAtLeast(1f),
         maxLines, center, tabular, tracking, strike, minScale, tight,
     )
 
-    fun width(text: String, size: Float, weight: Int = 400, rounded: Boolean = false, tabular: Boolean = false, tracking: Float = 0f): Dp =
-        WidgetArt.width(context, text, size, weight, if (rounded) palette.rond else palette.rondBody, tabular, tracking).dp
+    /** Un titolo o un numero in primo piano, con il carattere della landing page (`display` o `title`). */
+    fun text(
+        text: String, size: Float, maxWidth: Dp, face: WidgetArt.Face, maxLines: Int = 1, minScale: Float = 1f,
+        center: Boolean = false, tight: Boolean = false,
+    ): WidgetArt.Drawn = WidgetArt.text(
+        context, text, size, face, maxWidth.value.coerceAtLeast(1f), maxLines, center, minScale = minScale, tight = tight,
+    )
 
-    fun lineHeight(size: Float, weight: Int = 400, rounded: Boolean = false): Dp =
-        WidgetArt.lineHeight(context, size, weight, if (rounded) palette.rond else palette.rondBody).dp
+    fun width(text: String, size: Float, weight: Int = 400, tabular: Boolean = false, tracking: Float = 0f): Dp =
+        WidgetArt.width(context, text, size, body(weight), tabular, tracking).dp
 
-    fun descent(size: Float, weight: Int = 400, rounded: Boolean = false): Dp =
-        WidgetArt.descent(context, size, weight, if (rounded) palette.rond else palette.rondBody).dp
+    fun lineHeight(size: Float, weight: Int = 400): Dp = lineHeight(size, body(weight))
+
+    fun lineHeight(size: Float, face: WidgetArt.Face): Dp = WidgetArt.lineHeight(context, size, face).dp
+
+    fun descent(size: Float, weight: Int = 400): Dp = descent(size, body(weight))
+
+    fun descent(size: Float, face: WidgetArt.Face): Dp = WidgetArt.descent(context, size, face).dp
 
     /** Etichetta in maiuscoletto sopra a un contenuto (es. "ADESSO", "IN CORSO"). */
     fun eyebrow(text: String, size: Float = 11f, maxWidth: Dp = 200.dp): WidgetArt.Drawn =
@@ -340,7 +358,7 @@ fun WidgetEmptyState(
     Column(GlanceModifier.fillMaxSize()) {
         ShapedIcon("cookie9Sided", if (compact) 36.dp else 44.dp, shapeFill, icon, if (compact) 18.dp else 22.dp, iconColor)
         Spacer(GlanceModifier.defaultWeight())
-        Ink(pen.text(title, if (compact) 15f else 17f, width, weight = 600, rounded = true, maxLines = 2, minScale = 0.85f), titleColor, description = title)
+        Ink(pen.text(title, if (compact) 15f else 17f, width, pen.display, maxLines = 2, minScale = 0.75f), titleColor, description = title)
         if (message != null) {
             Spacer(GlanceModifier.height(if (compact) 6.dp else 8.dp))
             Ink(pen.text(message, 12f, width, maxLines = 3, minScale = 0.85f), messageColor, description = message)

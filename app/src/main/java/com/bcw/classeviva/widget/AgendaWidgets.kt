@@ -74,7 +74,7 @@ private fun AgendaHeader(days: List<AgendaDay>, pen: Pen, width: Dp): Float {
     val items = days.flatMap { it.items }
     val tests = items.count { it.kind == AgendaKind.test }
     val homework = items.count { it.kind == AgendaKind.homework && !it.isDone }
-    val title = pen.text("Compiti e verifiche", 14f, width - 22.dp, weight = 650, minScale = 0.85f)
+    val title = pen.text("Compiti e verifiche", 14f, width - 22.dp, pen.title, minScale = 0.8f)
     val testText = if (tests == 1) "1 verifica" else "$tests verifiche"
     val homeworkText = if (homework == 1) "1 compito" else "$homework compiti"
     val room = width.value - 22 - title.widthDp - 4
@@ -106,7 +106,7 @@ private fun AgendaEmpty(pen: Pen, width: Dp) {
             ShapedIcon("cookie9Sided", 44.dp, palette.of { it.good.container }, "checkCircleFill", 22.dp, palette.of { it.good.onContainer })
             Spacer(GlanceModifier.width(12.dp))
             Column {
-                Ink(pen.text("Niente in programma", 16f, width - 56.dp, weight = 600, rounded = true), palette.ink)
+                Ink(pen.text("Niente in programma", 16f, width - 56.dp, pen.display, minScale = 0.75f), palette.ink)
                 Spacer(GlanceModifier.height(2.dp))
                 Ink(
                     pen.text("Nessun compito o verifica nei prossimi ${WidgetSnapshot.AGENDA_DAYS} giorni.", 12f, width - 56.dp, maxLines = 2),
@@ -264,7 +264,7 @@ private fun DateBadge(day: AgendaDay, today: LocalDate, pen: Pen, modifier: Glan
     ) {
         val label = if (day.day == today) "Oggi" else Fmt.weekdayShort(day.day)
         Ink(pen.text(label, 10.5f, 40.dp, weight = 650), if (highlighted) ink else palette.secondaryInk)
-        Ink(pen.text("${day.day.dayOfMonth}", 19f, 40.dp, weight = 650, rounded = true, tabular = true), ink)
+        Ink(pen.text("${day.day.dayOfMonth}", 19f, 40.dp, pen.display), ink)
     }
 }
 
@@ -321,7 +321,7 @@ fun NextTestContent(snapshot: WidgetSnapshot, pen: Pen, width: Dp, height: Dp) {
         test == null -> Column(GlanceModifier.fillMaxSize()) {
             ShapedIcon("cookie9Sided", 44.dp, palette.of { it.tertiary }, "checkSealFill", 22.dp, palette.of { it.onTertiary })
             Spacer(GlanceModifier.defaultWeight())
-            Ink(pen.text("Nessuna verifica", 17f, width, weight = 600, rounded = true, minScale = 0.85f), palette.of(ink))
+            Ink(pen.text("Nessuna verifica", 17f, width, pen.display, minScale = 0.75f), palette.of(ink))
             Spacer(GlanceModifier.height(6.dp))
             Ink(
                 pen.text("Nei prossimi ${WidgetSnapshot.AGENDA_DAYS} giorni non ci sono verifiche in agenda.", 12f, width, maxLines = 3, minScale = 0.85f),
@@ -352,7 +352,7 @@ fun NextTestContent(snapshot: WidgetSnapshot, pen: Pen, width: Dp, height: Dp) {
                     DateCookie(test, pen)
                 }
                 Spacer(GlanceModifier.height(4.dp))
-                Ink(pen.text(test.title, 18f, width, weight = 600, rounded = true, minScale = 0.7f), palette.of(ink), description = test.title)
+                Ink(pen.text(test.title, 18f, width, pen.display, minScale = 0.65f), palette.of(ink), description = test.title)
                 Spacer(GlanceModifier.height(1.dp))
                 Ink(pen.text(test.text.ifEmpty { "Verifica" }, 12f, width, maxLines = if (height >= 200.dp) 4 else 2), palette.mix(ink, 0.9f, base))
                 Spacer(GlanceModifier.defaultWeight())
@@ -373,7 +373,7 @@ private fun DateCookie(test: Item, pen: Pen) {
             colorFilter = androidx.glance.ColorFilter.tint(palette.of { it.tertiary }), modifier = GlanceModifier.size(46.dp),
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Ink(pen.text("${test.day.dayOfMonth}", 19f, 36.dp, weight = 750, rounded = true, tabular = true, tight = true), palette.of { it.onTertiary })
+            Ink(pen.text("${test.day.dayOfMonth}", 19f, 36.dp, pen.display, tight = true), palette.of { it.onTertiary })
             Spacer(GlanceModifier.height(2.dp))
             Ink(pen.text(Fmt.monthShort(test.day), 9f, 36.dp, weight = 700, minScale = 0.7f, tight = true), palette.of { it.onTertiary })
         }

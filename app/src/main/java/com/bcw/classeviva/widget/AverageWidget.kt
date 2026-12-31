@@ -66,7 +66,7 @@ private fun AverageRing(value: Double?, size: Float, line: Float, pen: Pen) {
             GlanceModifier.size(size.dp), colorFilter = ColorFilter.tint(palette.tone(value)),
         )
         Ink(
-            pen.text(text, size * 0.25f, (size - line * 2 - 10).dp, weight = 700, rounded = true, tabular = true, tracking = -0.5f, minScale = 0.6f, center = true, tight = true),
+            pen.text(text, size * 0.25f, (size - line * 2 - 10).dp, pen.display, minScale = 0.6f, center = true, tight = true),
             palette.ink, description = "Media generale $text",
         )
     }
@@ -75,7 +75,7 @@ private fun AverageRing(value: Double?, size: Float, line: Float, pen: Pen) {
 /** La riga sotto "Media generale": il periodo in corso con la sua media se ce n'è più di uno, altrimenti quanti voti fanno media. */
 private class PeriodLine(pen: Pen, grades: Grades, width: Dp, size: Float = 11.5f, center: Boolean = false) {
     val period = grades.current?.takeIf { grades.periods.size > 1 }
-    val value = period?.let { pen.text(GradeFormat.average(it.average), size, 60.dp, weight = 700, tabular = true) }
+    val value = period?.let { pen.text(GradeFormat.average(it.average), size, 60.dp, pen.title) }
     val name = period?.let { pen.text(it.name, size, (width.value - 4 - (value?.widthDp ?: 0f)).dp, weight = 500, minScale = 0.8f) }
     val count = if (period == null) pen.text(if (grades.counting == 1) "1 voto" else "${grades.counting} voti", size, width, center = center) else null
     val height: Float = max(name?.heightDp ?: 0f, max(value?.heightDp ?: 0f, count?.heightDp ?: 0f))
@@ -99,7 +99,7 @@ private fun PeriodLineView(line: PeriodLine) {
 @Composable
 private fun AverageSmall(grades: Grades, pen: Pen, width: Dp, height: Dp) {
     val palette = LocalPalette.current
-    val title = pen.text("Media generale", 12.5f, width, weight = 600, center = true, minScale = 0.85f)
+    val title = pen.text("Media generale", 12.5f, width, pen.title, center = true, minScale = 0.8f)
     val line = PeriodLine(pen, grades, width, center = true)
     val ring = min(width.value, height.value - 6 - title.heightDp - 1 - line.height).coerceIn(48f, 86f)
     Column(
@@ -124,7 +124,7 @@ private fun AverageWide(grades: Grades, pen: Pen, width: Dp, height: Dp) {
     val palette = LocalPalette.current
     val ring = min(height.value, 112f).coerceAtLeast(56f)
     val side = width.value - ring - 16
-    val title = pen.text("Media generale", 15f, side.dp, weight = 650, rounded = true, minScale = 0.85f)
+    val title = pen.text("Media generale", 15f, side.dp, pen.display, minScale = 0.75f)
     val line = PeriodLine(pen, grades, side.dp, size = 12f)
     val label = pen.eyebrow("Ultimi voti", 10f, side.dp)
     val badge = 34f
@@ -183,7 +183,7 @@ private fun AverageTall(grades: Grades, today: LocalDate, pen: Pen, width: Dp, h
     val headerHeight: Float
     val header: @Composable () -> Unit
     if (narrow) {
-        val title = pen.text("Media generale", 12.5f, width, weight = 600, center = true, minScale = 0.85f)
+        val title = pen.text("Media generale", 12.5f, width, pen.title, center = true, minScale = 0.8f)
         val line = PeriodLine(pen, grades, width, center = true)
         val ring = min(width.value, 86f)
         headerHeight = ring + 6 + title.heightDp + 1 + line.height
@@ -199,7 +199,7 @@ private fun AverageTall(grades: Grades, today: LocalDate, pen: Pen, width: Dp, h
     } else {
         val ring = 96f
         val side = width.value - ring - 16
-        val title = pen.text("Media generale", 17f, side.dp, weight = 650, rounded = true, minScale = 0.85f)
+        val title = pen.text("Media generale", 17f, side.dp, pen.display, minScale = 0.75f)
         val line = PeriodLine(pen, grades, side.dp, size = 12.5f)
         val count = if (line.period != null) pen.text(if (grades.counting == 1) "1 voto" else "${grades.counting} voti", 12f, side.dp) else null
         headerHeight = ring
@@ -279,7 +279,7 @@ private fun GradeShape(grade: RecentGrade, size: Float, pen: Pen) {
             ImageProvider(WidgetArt.shape(LocalContext.current, if (counts) "cookie9Sided" else "circle", size)), null,
             GlanceModifier.size(size.dp), colorFilter = ColorFilter.tint(fill),
         )
-        Ink(pen.text(text, fontSize, (size - 4).dp, weight = 700, tabular = true, center = true, tight = true), ink, description = "${grade.subject} $text")
+        Ink(pen.text(text, fontSize, (size - 4).dp, pen.display, center = true, tight = true), ink, description = "${grade.subject} $text")
     }
 }
 
@@ -319,7 +319,7 @@ fun LockedContent(snapshot: WidgetSnapshot, pen: Pen, width: Dp, height: Dp) {
     val text = "I widget di BCW richiedono BCW+, con un pagamento unico di ${snapshot.price}. Tocca per scoprirla."
     val iconSize = if (large) 26f else 18f
     val gap = if (large) 10f else 6f
-    val title = pen.text("Widget non disponibili", if (large) 20f else 15f, width, weight = 650, rounded = true, maxLines = 2, minScale = 0.85f, center = large)
+    val title = pen.text("Widget non disponibili", if (large) 20f else 15f, width, pen.display, maxLines = 2, minScale = 0.75f, center = large)
     // Le righe del messaggio che entrano sotto al titolo; se non basta, il testo si rimpicciolisce fino
     // all'80% (come `minimumScaleFactor` di iOS, che rimpicciolisce anche per l'altezza).
     val lines = if (large) 4 else if (small) 5 else 3

@@ -39,6 +39,9 @@ object WidgetArt {
     /** Un testo disegnato, con le sue misure in dp e se è entrato senza puntini. */
     class Drawn(val bitmap: Bitmap, val widthDp: Float, val heightDp: Float, val fits: Boolean)
 
+    /** Il disegno del carattere: peso, arrotondamento, larghezza in percentuale e dimensione ottica (`null` = quella del testo). */
+    data class Face(val weight: Int, val rond: Int, val stretch: Int = 100, val opsz: Int? = null)
+
     @Volatile private var typeface: Typeface? = null
 
     private fun typeface(context: Context): Typeface =
@@ -46,11 +49,11 @@ object WidgetArt {
 
     private fun density(context: Context) = context.resources.displayMetrics.density
 
-    private fun paint(context: Context, sizeDp: Float, weight: Int, rond: Int, tabular: Boolean, tracking: Float) =
+    private fun paint(context: Context, sizeDp: Float, face: Face, tabular: Boolean = false, tracking: Float = 0f) =
         TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = typeface(context)
             textSize = sizeDp * density(context)
-            fontVariationSettings = "'wght' $weight, 'ROND' $rond, 'opsz' ${sizeDp.coerceIn(6f, 144f)}"
+            fontVariationSettings = "'wght' ${face.weight}, 'ROND' ${face.rond}, 'wdth' ${face.stretch}, 'opsz' ${face.opsz?.toFloat() ?: sizeDp.coerceIn(6f, 144f)}"
             if (tabular) fontFeatureSettings = "tnum"
             if (tracking != 0f) letterSpacing = tracking / sizeDp
             color = android.graphics.Color.WHITE
@@ -66,23 +69,23 @@ object WidgetArt {
         lineCount <= maxLines && (0 until lineCount).none { getEllipsisCount(it) > 0 }
 
     /**
-     * Testo in Google Sans Flex con gli assi dell'app (`wght`, `ROND`, `opsz`), a capo entro
+     * Testo in Google Sans Flex con gli assi dell'app (`wght`, `ROND`, `wdth`, `opsz`), a capo entro
      * `maxWidthDp` e con i puntini dopo `maxLines` righe. Se non entra si rimpicciolisce fino a
      * `minScale` (come `minimumScaleFactor` di iOS) prima di troncarlo.
      */
     fun text(
-        context: Context, text: String, sizeDp: Float, weight: Int, rond: Int, maxWidthDp: Float,
+        context: Context, text: String, sizeDp: Float, face: Face, maxWidthDp: Float,
         maxLines: Int = 1, center: Boolean = false, tabular: Boolean = false, tracking: Float = 0f,
         strike: Boolean = false, minScale: Float = 1f, tight: Boolean = false,
     ): Drawn {
         val density = density(context)
         val maxWidth = max(1, (maxWidthDp * density).toInt())
         var scale = 1f
-        var paint = paint(context, sizeDp, weight, rond, tabular, tracking)
+        var paint = paint(context, sizeDp, face, tabular, tracking)
         var layout = layout(text, paint, maxWidth, maxLines, center)
         while (!layout.fits(maxLines) && scale - 0.05f >= minScale - 0.001f) {
             scale -= 0.05f
-            paint = paint(context, sizeDp * scale, weight, rond, tabular, tracking)
+            paint = paint(context, sizeDp * scale, face, tabular, tracking)
             layout = layout(text, paint, maxWidth, maxLines, center)
         }
         paint.isStrikeThruText = strike
@@ -109,16 +112,16 @@ object WidgetArt {
     }
 
     /** Larghezza naturale di un testo su una riga, in dp. */
-    fun width(context: Context, text: String, sizeDp: Float, weight: Int, rond: Int, tabular: Boolean = false, tracking: Float = 0f): Float =
-        (Layout.getDesiredWidth(text, paint(context, sizeDp, weight, rond, tabular, tracking)) + 2) / density(context)
+    fun width(context: Context, text: String, sizeDp: Float, face: Face, tabular: Boolean = false, tracking: Float = 0f): Float =
+        (Layout.getDesiredWidth(text, paint(context, sizeDp, face, tabular, tracking)) + 2) / density(context)
 
     /** Quanto scende il testo sotto la linea di base, in dp (per allineare testi di misure diverse). */
-    fun descent(context: Context, sizeDp: Float, weight: Int, rond: Int): Float =
-        paint(context, sizeDp, weight, rond, false, 0f).fontMetrics.descent / density(context)
+    fun descent(context: Context, sizeDp: Float, face: Face): Float =
+        paint(context, sizeDp, face).fontMetrics.descent / density(context)
 
     /** Altezza di una riga di testo, in dp (come la disegna `text`). */
-    fun lineHeight(context: Context, sizeDp: Float, weight: Int, rond: Int): Float {
-        val metrics = paint(context, sizeDp, weight, rond, false, 0f).fontMetrics
+    fun lineHeight(context: Context, sizeDp: Float, face: Face): Float {
+        val metrics = paint(context, sizeDp, face).fontMetrics
         return (metrics.descent - metrics.ascent) / density(context)
     }
 

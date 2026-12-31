@@ -164,7 +164,7 @@ fun TimetableContent(snapshot: WidgetSnapshot, pen: Pen, width: Dp, height: Dp) 
 @Composable
 private fun TimetableSmall(day: TimetableDay, pen: Pen, width: Dp, height: Dp) {
     val palette = LocalPalette.current
-    val name = pen.text(day.dayName, 17f, width, weight = 600, rounded = true, minScale = 0.75f)
+    val name = pen.text(day.dayName, 17f, width, pen.display, minScale = 0.7f)
     val available = height - name.heightDp.dp - 6.dp
     Column(GlanceModifier.fillMaxSize()) {
         Ink(name, palette.ink, description = day.dayName)
@@ -217,7 +217,7 @@ private fun TimetableSmall(day: TimetableDay, pen: Pen, width: Dp, height: Dp) {
 private class FeaturedCard(pen: Pen, val event: Event, val isCurrent: Boolean, lines: Int, width: Dp) {
     private val textWidth = width - 26.dp
     val eyebrow = pen.eyebrow(if (isCurrent) "In corso" else "Alle ${TimeOfDay.string(event.start)}", 9.5f, textWidth)
-    val title = pen.text(event.title, 15f, textWidth, weight = 600, rounded = true, maxLines = lines, minScale = 0.8f)
+    val title = pen.text(event.title, 15f, textWidth, pen.display, maxLines = lines, minScale = 0.75f)
     val detail = pen.text(
         listOfNotNull(
             if (isCurrent) "Fino alle ${TimeOfDay.string(event.end)}" else "${TimeOfDay.string(event.start)}–${TimeOfDay.string(event.end)}",
@@ -285,10 +285,10 @@ private class CompactRow(pen: Pen, val block: LessonBlock, width: Dp, large: Boo
 private fun TimetableHeader(day: TimetableDay, pen: Pen, width: Dp, titleSize: Float): Float {
     val palette = LocalPalette.current
     val summary = pen.text(day.summary, 12f, width * 0.6f, weight = 500)
-    val title = pen.text(day.dayName, titleSize, width - summary.widthDp.dp - 12.dp, weight = 500, rounded = true, tracking = -0.3f, minScale = 0.7f)
+    val title = pen.text(day.dayName, titleSize, width - summary.widthDp.dp - 12.dp, pen.display, minScale = 0.7f)
     // Sulla stessa linea di base: il testo più piccolo sale di quanto scende di meno (il titolo può essersi rimpicciolito).
-    val scale = title.heightDp / pen.lineHeight(titleSize, 500, rounded = true).value
-    val lift = (pen.descent(titleSize, 500, rounded = true) * scale - pen.descent(12f, 500)).coerceAtLeast(0.dp)
+    val scale = title.heightDp / pen.lineHeight(titleSize, pen.display).value
+    val lift = (pen.descent(titleSize, pen.display) * scale - pen.descent(12f, 500)).coerceAtLeast(0.dp)
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Ink(title, palette.ink, description = day.dayName)
         Spacer(GlanceModifier.defaultWeight())
@@ -649,7 +649,7 @@ private fun NowLesson(snapshot: WidgetSnapshot, day: TimetableDay, event: Event,
         else -> "Prossima"
     }
     val eyebrow = pen.eyebrow(eyebrowText, 10.5f, main - 36.dp)
-    val title = pen.text(event.title, 19f, main, weight = 600, rounded = true, maxLines = 2, minScale = 0.75f)
+    val title = pen.text(event.title, 19f, main, pen.display, maxLines = 2, minScale = 0.7f)
     val detail = pen.text(
         event.room.ifEmpty { event.teacher.ifEmpty { "${TimeOfDay.string(event.start)}–${TimeOfDay.string(event.end)}" } }, 12f, main,
     )
