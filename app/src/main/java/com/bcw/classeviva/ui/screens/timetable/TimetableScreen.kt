@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -76,6 +78,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.ui.screens.settings.rememberNotificationPermission
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bcw.classeviva.data.AgendaEvent
@@ -478,7 +481,7 @@ private fun TimetableFabMenu(
  */
 @Composable
 private fun EditToolbar(store: TimetableStore, onAlign: (TTAlignment) -> Unit, onShift: () -> Unit, onNewBreak: () -> Unit, onDone: () -> Unit) {
-    HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()) {
+    HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(), contentPadding = toolbarPadding) {
         for (a in TTAlignment.entries) {
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -498,24 +501,39 @@ private fun EditToolbar(store: TimetableStore, onAlign: (TTAlignment) -> Unit, o
         VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp).align(Alignment.CenterVertically), color = Theme.scheme.onPrimaryContainer.copy(alpha = 0.25f))
         ToolbarButton("Sposta gli orari", "schedule", enabled = !store.isEmpty, onClick = onShift)
         ToolbarButton("Nuovo intervallo", "coffee", onClick = onNewBreak)
-        PrimaryButton(onClick = onDone, contentPadding = ButtonDefaults.SmallContentPadding, modifier = Modifier.padding(start = 4.dp).align(Alignment.CenterVertically)) {
-            Icon("check", size = 18.dp)
-            Text("Fine", modifier = Modifier.padding(start = 6.dp))
-        }
+        ToolbarPrimaryButton("Fine", Modifier.align(Alignment.CenterVertically), onDone)
     }
 }
 
 /** Barra dell'anteprima della bozza (vivace, al posto della barra di navigazione): rigenera, scarta, applica. */
 @Composable
 private fun DraftToolbar(onGenerate: () -> Unit, onDiscard: () -> Unit, onApply: () -> Unit) {
-    HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()) {
+    HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(), contentPadding = toolbarPadding) {
         ToolbarButton("Cambia le impostazioni e rigenera", "tune", onClick = onGenerate)
         ToolbarButton("Scarta l'anteprima", "trash", onClick = onDiscard)
         VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp).align(Alignment.CenterVertically), color = Theme.scheme.onPrimaryContainer.copy(alpha = 0.25f))
-        PrimaryButton(onClick = onApply, contentPadding = ButtonDefaults.SmallContentPadding, modifier = Modifier.padding(start = 4.dp).align(Alignment.CenterVertically)) {
-            Icon("check", size = 18.dp)
-            Text("Applica", modifier = Modifier.padding(start = 6.dp))
-        }
+        ToolbarPrimaryButton("Applica", Modifier.align(Alignment.CenterVertically), onApply)
+    }
+}
+
+/**
+ * Margini delle barre vivaci, quelli di M3 con 4 punti in più in fondo: il pulsante principale (alto 40 nella barra da
+ * 64) dista così 12 punti dal bordo anche a destra, ed è concentrico con la pillola attorno (raggio 20 e 32).
+ */
+private val toolbarPadding = with(FloatingToolbarDefaults.ContentPadding) {
+    val ltr = LayoutDirection.Ltr
+    PaddingValues(calculateStartPadding(ltr), calculateTopPadding(), calculateEndPadding(ltr) + 4.dp, calculateBottomPadding())
+}
+
+/**
+ * Pulsante principale di una barra vivace: senza margini sopra e sotto resta alto 40 punti (la misura minima) anche con i
+ * caratteri grandi, e quindi concentrico.
+ */
+@Composable
+private fun ToolbarPrimaryButton(title: String, modifier: Modifier, onClick: () -> Unit) {
+    PrimaryButton(onClick, modifier.padding(start = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+        Icon("check", size = 18.dp)
+        Text(title, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

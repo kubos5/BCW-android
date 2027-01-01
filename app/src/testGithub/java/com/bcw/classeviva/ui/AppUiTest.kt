@@ -1780,6 +1780,70 @@ class AppUiTest : AppUiHarness() {
         shot("office-xlsx-dark")
     }
 
+    /**
+     * Espandendo un voto con delle note la riga in più sparisce e il biscotto, centrato, sale: ci arriva con
+     * l'animazione, non di scatto (segnalato dall'utente).
+     */
+    @Test
+    fun gradeBadgeMovesSmoothly() {
+        startDemo()
+        rule.onNode(hasText("Voti") and hasClickAction()).performClick()
+        settle(2500)
+        val grade = model.gradeBook.grades.sortedByDescending { it.date }.first { it.notes != null }
+        scrollTo(grade.notes!!)
+        fun badge(): Float {
+            val notes = rule.onAllNodesWithText(grade.notes!!, substring = true, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+            return rule.onAllNodesWithText(grade.displayValue, useUnmergedTree = true).fetchSemanticsNodes()
+                .map { it.boundsInRoot }.filter { it.right < notes.left + 1 }.minBy { kotlin.math.abs(it.center.y - notes.center.y) }.top
+        }
+        fun cardTop() = rule.onAllNodesWithText(grade.notes!!, substring = true).fetchSemanticsNodes().first().boundsInRoot.top
+        val before = badge() - cardTop()
+        val label = rule.onAllNodesWithText(grade.displayValue, useUnmergedTree = true).fetchSemanticsNodes().minBy { kotlin.math.abs(it.boundsInRoot.top - (before + cardTop())) }.id
+        fun labelTop() = rule.onAllNodes(SemanticsMatcher("voto") { it.id == label }, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot.top - cardTop()
+        rule.onAllNodesWithText(grade.notes!!, substring = true).onFirst().performClick()
+        val steps = mutableListOf(labelTop())
+        repeat(60) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); steps += labelTop() }
+        val total = steps.first() - steps.last()
+        println("BISCOTTO ${steps.map { it.toInt() }}")
+        check(total > 3) { "Il biscotto non si sposta: $steps" }
+        check(steps.zipWithNext { a, b -> kotlin.math.abs(a - b) }.max() < total * 0.5f) { "Il biscotto scatta: $steps" }
+        shot("grade-expanded")
+    }
+
+    /** Nei giorni di vacanza la lezione in corso non parte da sola, se non lo si chiede; a mano sì. */
+    @Test
+    fun liveLessonOnHolidays() {
+        org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        startDemo()
+        waitFor("il calendario") { model.calendarDays.isNotEmpty() }
+        val today = java.time.LocalDate.now()
+        val manager = org.robolectric.Shadows.shadowOf(rule.activity.getSystemService(android.app.NotificationManager::class.java))
+        /** La notifica con oggi in questo stato del calendario della scuola. */
+        fun shown(status: String, setup: () -> Unit = {}): Boolean {
+            rule.runOnUiThread {
+                model.calendarDays = (-7L..7L).map { com.bcw.classeviva.data.CalendarDay(today.plusDays(it), if (it == 0L) status else "SD") }
+                setup()
+                com.bcw.classeviva.platform.LiveUpdates.refresh(rule.activity)
+            }
+            return manager.allNotifications.any { it.channelId == "live" }
+        }
+        rule.runOnUiThread {
+            model.timetable.saveEntry(com.bcw.classeviva.data.timetable.TimetableEntry(weekday = today.dayOfWeek.value, start = 0, end = 24 * 60 - 1, title = "Storia"))
+        }
+        try {
+            check(shown("SD")) { "Nei giorni di lezione non parte" }
+            check(!shown("HD")) { "Parte anche in vacanza" }
+            check(shown("HD") { model.preferences.set("liveUpdatesOnHolidays", true) }) { "L'interruttore non la mostra in vacanza" }
+            check(!shown("HD") { model.preferences.set("liveUpdatesOnHolidays", false) }) { "Spento l'interruttore resta" }
+            check(shown("HD") { com.bcw.classeviva.platform.LiveUpdates.setToday(rule.activity, true) }) { "A mano non parte" }
+        } finally {
+            rule.runOnUiThread {
+                model.preferences.set("liveUpdatesOnHolidays", false)
+                rule.activity.getSharedPreferences("bcw.live", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+            }
+        }
+    }
+
     /** Tu › Assenze e ritardi: in cima la card della frequenza e le assenze consentite (fino alla 4.1.2 era nel calendario). */
     @Test
     fun attendance() {

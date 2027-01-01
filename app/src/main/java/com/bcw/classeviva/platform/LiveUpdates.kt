@@ -25,6 +25,7 @@ import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.DebugOverrides
 import com.bcw.classeviva.data.Phase
 import com.bcw.classeviva.data.PlusStore
+import com.bcw.classeviva.data.isSchoolHoliday
 import com.bcw.classeviva.data.timetable.EntryTint
 import com.bcw.classeviva.data.timetable.LiveActivityChoice
 import com.bcw.classeviva.data.timetable.LiveItem
@@ -37,9 +38,9 @@ import com.bcw.classeviva.ui.theme.bcwColors
 import com.bcw.classeviva.util.Dates
 import com.bcw.classeviva.widget.WidgetKind
 import com.bcw.classeviva.widget.Widgets
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
@@ -92,7 +93,8 @@ enum class LiveProgress(val title: String) {
  * divide la giornata nei colori delle materie, con un punto sulle verifiche e la forma della fase che
  * avanza. Nella barra di stato il tempo è compatto ("1h39", "45min"), o esteso con "Ora estesa".
  *
- * Parte da sola nei giorni di lezione (`liveUpdates`) o dalla card in cima all'orario di oggi; fermata (dal
+ * Parte da sola nei giorni di lezione (`liveUpdates`; in quelli di vacanza solo con `liveUpdatesOnHolidays`) o
+ * dalla card in cima all'orario di oggi; fermata (dal
  * pulsante "Ferma per oggi", dalla card o togliendola dalle notifiche) quel giorno non riparte da sola. Con
  * la scheda Orario nascosta o BCW+ bloccata non c'è. Lo stesso allarme ridisegna i widget all'inizio e alla
  * fine di ogni evento.
@@ -219,6 +221,8 @@ object LiveUpdates {
         val key = Dates.dayKey(today)
         if (saved.getString("stopped", null) == key) return null
         val forced = saved.getString("forced", null) == key
+        // In vacanza l'orario si ripete ma le lezioni non ci sono: parte solo a mano, o con "Anche nei giorni di vacanza".
+        if (!forced && !model.preferences.liveUpdatesOnHolidays && isSchoolHoliday(today, model.calendarDays)) return null
         val plan = LivePlan.of(items(model, today, model.preferences.liveUpdates || forced)) ?: return null
         // Avviata a mano: subito (anche molto prima della prima lezione); da sola mezz'ora prima.
         return Source(plan, if (forced) 0 else plan.autoStart, demo = false, day = today)
@@ -241,6 +245,20 @@ object LiveUpdates {
                 store.tint(it), isTest = content.badges[it.id]?.isTest == true, isBreak = it.isBreak,
             )
         }
+    }
+
+    /**
+     * Come `refresh`, ma prima aspetta i dati salvati: in un processo appena avviato non si sa ancora se oggi è
+     * vacanza, e la notifica comparirebbe per un attimo.
+     */
+    suspend fun refreshWhenReady(context: Context) {
+        awaitData(context)
+        refresh(context)
+    }
+
+    internal suspend fun awaitData(context: Context) {
+        val app = context.applicationContext as? BCWApplication ?: return
+        withTimeoutOrNull(5_000) { app.model.awaitCache() }
     }
 
     fun refresh(context: Context) {
@@ -573,13 +591,16 @@ internal class LiveTexts(private val phase: LivePhase, private val lessonCount: 
 
 class LiveUpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        LiveUpdates.onReceive(context, intent.action)
-        // Il minuto della barra non tocca i widget: solo i passaggi di fase e gli eventi dell'orario.
-        if (LiveUpdates.isTick(intent.action)) return
+        val app = context.applicationContext as? BCWApplication ?: return
         val result = goAsync()
-        CoroutineScope(Dispatchers.Default).launch {
+        app.model.scope.launch {
             try {
-                if (LiveUpdates.isWidgetTick(intent.action)) Widgets.update(context, WidgetKind.now) else Widgets.updateAll(context)
+                LiveUpdates.awaitData(context)
+                LiveUpdates.onReceive(context, intent.action)
+                // Il minuto della barra non tocca i widget: solo i passaggi di fase e gli eventi dell'orario.
+                if (!LiveUpdates.isTick(intent.action)) withContext(Dispatchers.Default) {
+                    if (LiveUpdates.isWidgetTick(intent.action)) Widgets.update(context, WidgetKind.now) else Widgets.updateAll(context)
+                }
             } finally {
                 result.finish()
             }

@@ -179,7 +179,7 @@ class AppModel(context: Context, var hooks: PlatformHooks? = null) {
     var documents by mutableStateOf<Documents?>(null)
         private set
     var calendarDays by mutableStateOf<List<CalendarDay>>(emptyList())
-        private set
+        internal set
     var schoolbooks by mutableStateOf<List<SchoolbookCourse>>(emptyList())
         private set
     private var registerLessons by mutableStateOf<Map<LocalDate, List<Lesson>>>(emptyMap())

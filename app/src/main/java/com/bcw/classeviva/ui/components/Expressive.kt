@@ -2,7 +2,13 @@ package com.bcw.classeviva.ui.components
 
 import kotlin.math.PI
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector2D
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -56,6 +62,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +84,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.round
+import kotlinx.coroutines.launch
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.ui.screens.login.IdentityLoginActivity
 import com.bcw.classeviva.data.Grade
@@ -634,3 +644,21 @@ fun WithContentColor(color: Color, content: @Composable () -> Unit) = Compositio
 
 @Composable
 fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier = this.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+
+/**
+ * Quando la vista cambia posto nel suo contenitore ci arriva con la molla, invece di scattare: la pagina si
+ * impagina subito, e la differenza con il posto nuovo si consuma nell'animazione.
+ */
+@Composable
+fun Modifier.slidesIntoPlace(): Modifier {
+    val spec = Theme.motion.defaultSpatialSpec<IntOffset>()
+    val scope = rememberCoroutineScope()
+    var target by remember { mutableStateOf(IntOffset.Zero) }
+    var position by remember { mutableStateOf<Animatable<IntOffset, AnimationVector2D>?>(null) }
+    // `onPlaced` arriva prima che `offset` metta al suo posto il contenuto: il fotogramma del cambio parte già da dov'era.
+    return onPlaced { target = it.positionInParent().round() }.offset {
+        val current = position ?: Animatable(target, IntOffset.VectorConverter).also { position = it }
+        if (current.targetValue != target) scope.launch { current.animateTo(target, spec) }
+        current.value - target
+    }
+}

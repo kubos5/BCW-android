@@ -71,6 +71,7 @@ import com.bcw.classeviva.ui.components.chartForecast
 import com.bcw.classeviva.ui.components.forecastGrades
 import com.bcw.classeviva.ui.components.forecastRange
 import com.bcw.classeviva.ui.components.GradeBadge
+import com.bcw.classeviva.ui.components.slidesIntoPlace
 import com.bcw.classeviva.ui.components.ListGroup
 import com.bcw.classeviva.ui.components.MenuItem
 import com.bcw.classeviva.ui.components.SectionHeader
@@ -324,13 +325,16 @@ fun GradeCard(grade: Grade, book: GradeBook, expanded: Boolean, onToggle: () -> 
     Cell(onClick = onToggle) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                GradeBadge(grade, 50.dp)
+                // Il voto e la freccia, centrati sulla riga, scivolano al posto nuovo quando si chiudono le note.
+                Box(Modifier.slidesIntoPlace()) { GradeBadge(grade, 50.dp) }
                 Column(Modifier.weight(1f)) {
                     SubjectTag(grade.subjectName, grade.subjectId)
                     Text("${grade.kind} · ${Fmt.shortDay(grade.date)}", style = Theme.type.style(14), color = Theme.scheme.onSurfaceVariant)
-                    if (grade.notes != null && !expanded) Text(grade.notes, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (grade.notes != null) Collapsible(!expanded) {
+                        Text(grade.notes, style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                Chevron(!expanded, rotateUp = true)
+                Box(Modifier.slidesIntoPlace()) { Chevron(!expanded, rotateUp = true) }
             }
             Collapsible(expanded) {
                 Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

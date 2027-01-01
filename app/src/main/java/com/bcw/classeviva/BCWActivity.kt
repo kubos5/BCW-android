@@ -61,7 +61,7 @@ class BCWActivity : FragmentActivity() {
         model.refreshIfStale()
         // Build del Play Store: acquisti fatti altrove, codici riscattati, pagamenti approvati e rimborsi.
         model.scope.launch { PlusStore.refresh() }
-        LiveUpdates.refresh(this)
+        model.scope.launch { LiveUpdates.refreshWhenReady(applicationContext) }
         ModelDownload.of(this).resumeIfLost()
         WidgetPreviews.publishLater(this)
     }

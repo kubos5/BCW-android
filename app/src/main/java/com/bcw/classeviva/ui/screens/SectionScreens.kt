@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bcw.classeviva.data.AbsenceKind
 import com.bcw.classeviva.data.Attendance
+import com.bcw.classeviva.data.holidayPeriods
 import com.bcw.classeviva.data.AgendaKind
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.data.ArchiveModel
@@ -768,19 +769,7 @@ fun CalendarScreen() {
     LaunchedEffect(Unit) { if (model.calendarDays.isEmpty()) model.loadCalendar() }
     val today = Dates.today()
     val days = model.calendarDays.sortedBy { it.date }
-    // Periodi consecutivi di vacanza nei giorni feriali.
-    val holidays = mutableListOf<Pair<LocalDate, LocalDate>>()
-    var current: Pair<LocalDate, LocalDate>? = null
-    for (d in days) {
-        if (!d.isHoliday || Dates.isWeekend(d.date)) continue
-        val c = current
-        current = if (c != null && Dates.daysBetween(c.second, d.date) <= 3) c.first to d.date
-        else {
-            if (c != null) holidays += c
-            d.date to d.date
-        }
-    }
-    current?.let { holidays += it }
+    val holidays = holidayPeriods(days)
     val school = days.filter { it.isSchoolDay }
     val done = school.count { it.date < today }
     val total = school.size
@@ -791,7 +780,7 @@ fun CalendarScreen() {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Eyebrow("Anno scolastico")
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(done.toString(), style = Theme.type.numeral(44), color = Theme.scheme.onSurface)
+                        Text(done.toString(), style = Theme.type.display(44), color = Theme.scheme.onSurface)
                         Text("di $total giorni di lezione", style = Theme.type.style(15), color = Theme.scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                     }
                     WavyProgress(done.toFloat() / maxOf(total, 1), Modifier.fillMaxWidth())
@@ -804,7 +793,7 @@ fun CalendarScreen() {
                 Card {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Eyebrow("Prossima vacanza", Theme.scheme.primary)
-                        Text(range(next), style = Theme.type.style(22, 500, rounded = true), color = Theme.scheme.onSurface)
+                        Text(range(next), style = Theme.type.display(22), color = Theme.scheme.onSurface)
                         val d = Dates.daysBetween(today, next.first).toInt()
                         Text(if (d <= 0) "Sei in vacanza!" else plural(d, "Domani", "Tra # giorni"), style = Theme.type.style(15), color = Theme.scheme.onSurfaceVariant)
                     }
@@ -840,7 +829,7 @@ private fun AttendanceCard(attendance: Attendance, onEditLimit: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Eyebrow("Frequenza")
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(attendance.absences.toString(), style = Theme.type.numeral(44), color = Theme.scheme.onSurface)
+                Text(attendance.absences.toString(), style = Theme.type.display(44), color = Theme.scheme.onSurface)
                 Text(if (attendance.absences == 1) "giorno di assenza finora" else "giorni di assenza finora", style = Theme.type.style(15),
                     color = Theme.scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
             }
@@ -869,7 +858,7 @@ private fun AttendanceCard(attendance: Attendance, onEditLimit: () -> Unit) {
                             remaining == 0 -> "Hai raggiunto il limite di assenze"
                             else -> plural(-remaining, "Hai superato il limite di 1 assenza", "Hai superato il limite di # assenze")
                         },
-                        style = Theme.type.style(15, 600), color = if (remaining > 0) Theme.scheme.onSurface else poor.color,
+                        style = Theme.type.title(15), color = if (remaining > 0) Theme.scheme.onSurface else poor.color,
                     )
                     Text(
                         if (attendance.isCustomLimit) plural(attendance.limit, "Limite della scuola: 1 giorno", "Limite della scuola: # giorni")

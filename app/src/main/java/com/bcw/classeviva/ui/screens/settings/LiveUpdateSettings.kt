@@ -76,6 +76,12 @@ fun LiveUpdateSettingsScreen() {
                         }, icon = "lockClock", subtitle = "Si avvia da sola nei giorni di lezione", enabled = available,
                     )
                 }
+                item {
+                    ToggleRow(
+                        "Anche nei giorni di vacanza", p.liveUpdatesOnHolidays, { p.set("liveUpdatesOnHolidays", it); refresh() },
+                        icon = "beach", subtitle = "Vacanze e chiusure del calendario scolastico", enabled = available,
+                    )
+                }
                 if (!available && p.showsTimetableTab && !PlusStore.isUnlocked) item {
                     ButtonRow("Scopri BCW+", "lockOpen", { PlusStore.presentPaywall() })
                 }

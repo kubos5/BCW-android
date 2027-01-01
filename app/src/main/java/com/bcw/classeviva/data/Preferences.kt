@@ -99,6 +99,9 @@ class Preferences(private val store: SharedPreferences) {
             // il perché fino ad Android 9 è spenta).
             "dynamicIcon" to JsonPrimitive(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q),
             "liveUpdates" to JsonPrimitive(true),
+            // Dalla 5.0 (richiesta dell'utente): nei giorni di vacanza la lezione in corso non parte da sola, se non
+            // lo si chiede. Solo su questo dispositivo, come le altre.
+            "liveUpdatesOnHolidays" to JsonPrimitive(false),
             // Come su iOS 4.1 (Impostazioni › Orario › Lezione in corso), solo su questo dispositivo: tempo
             // compatto nella barra di stato ("Ora estesa" spento) e cosa fa un tocco sulla notifica.
             "liveActivityExtendedTime" to JsonPrimitive(false),
@@ -296,6 +299,7 @@ class Preferences(private val store: SharedPreferences) {
     val dynamicColor: Boolean get() = bool("dynamicColor")
     val dynamicIcon: Boolean get() = bool("dynamicIcon")
     val liveUpdates: Boolean get() = bool("liveUpdates")
+    val liveUpdatesOnHolidays: Boolean get() = bool("liveUpdatesOnHolidays")
     val updateAlerts: Boolean get() = bool("updateAlerts")
     val showsPlusBanner: Boolean get() = bool("showsPlusBanner")
     val plusAvatarStyle: PlusAvatarStyle get() = PlusAvatarStyle.of(string("plusAvatarStyle"))
