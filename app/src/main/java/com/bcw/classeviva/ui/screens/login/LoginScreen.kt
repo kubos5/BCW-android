@@ -121,7 +121,7 @@ fun LoginContent(adding: Boolean, onDone: () -> Unit) {
             }
         }
         if (mode == "classeviva" || adding || linkingFirst) {
-            ClassevivaForm(adding || linkingFirst, onDone, notes = adding || linkingFirst)
+            ClassevivaForm(adding || linkingFirst, onDone, notes = linkingFirst)
             if (linkingFirst) {
                 Text("Abbina il tuo primo account Classeviva: con il tuo account BCW entrerai in tutti gli account abbinati, su ogni dispositivo.",
                     style = Theme.type.style(13), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -139,7 +139,7 @@ fun LoginContent(adding: Boolean, onDone: () -> Unit) {
 /**
  * Note in basso nella schermata di accesso (testi scelti dall'utente): l'affiliazione, con l'account BCW
  * ([cloud]) "Usa un altro server BCW", e "Rivedi l'introduzione". Niente descrizioni: come funziona
- * l'accesso lo dicono l'introduzione e il foglio "Aggiungi un account". Una sotto l'altra: con l'account
+ * l'accesso lo dirà la pagina del sito aperta da "Scopri di più" (`ACCOUNT_PAGE`). Una sotto l'altra: con l'account
  * BCW c'è un pulsante in meno, e così passando da un modulo all'altro il resto quasi non si sposta.
  * Anche nell'introduzione, dove non si può rivederla ([replay]).
  */

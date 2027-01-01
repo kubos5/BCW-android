@@ -97,8 +97,13 @@ class AppUiTest : AppUiHarness() {
         waitForText("Accedi con un account BCW")
         settle(1500)
         check(shows("Nome utente BCW") && shows("Usa un altro server BCW") && shows("BCW non è affiliata")) { "Il modulo dell'account BCW non è aperto" }
-        check(!shows("Con un account BCW entri in tutti")) { "C'è ancora la descrizione sotto al modulo" }
+        check(!shows("Con un account BCW entri in tutti") && !shows("È facoltativo")) { "Ci sono ancora le descrizioni dell'account BCW" }
         shot("onboarding-login-2-bcw")
+        // "Scopri di più" apre la pagina dell'account BCW sul sito.
+        val app = org.robolectric.Shadows.shadowOf(rule.activity.application)
+        while (app.nextStartedActivity != null) Unit
+        click("Scopri di più")
+        assertEquals("https://bcw.kubos5.com/account", app.nextStartedActivity?.dataString)
         click("Indietro")
         waitForText("Accedi a Classeviva")
         settle(1500)
@@ -112,6 +117,20 @@ class AppUiTest : AppUiHarness() {
         waitForText("Accedi con un account BCW")
         click("Indietro")
         waitForText("No, grazie")
+        check(shows("È facoltativo")) { "Il passaggio dell'account BCW tiene la sua spiegazione" }
+    }
+
+    /** "Aggiungi un account" con un accesso già fatto: solo il modulo, senza descrizioni. */
+    @Test
+    fun addAccountSheet() {
+        startDemo()
+        click("Tu")
+        click("Aggiungi")
+        click("Aggiungi account")
+        waitForText("Codice utente o email")
+        settle(1200)
+        check(rule.onAllNodesWithText("Usa le stesse credenziali", substring = true).fetchSemanticsNodes().isEmpty()) { "C'è ancora la descrizione" }
+        shot("add-account-sheet")
     }
 
     @Test

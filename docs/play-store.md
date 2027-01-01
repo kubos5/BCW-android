@@ -56,6 +56,8 @@ A ogni caricamento `versionCode` in `app/build.gradle.kts` deve crescere: `MAGGI
 
 Prima di pubblicare va aggiornata la pagina della privacy: la sezione "BCW+ e aggiornamenti" oggi dice che BCW+ si acquista con l'App Store. Va aggiunto Google Play (il pagamento lo gestisce Google, BCW riceve solo la conferma dell'acquisto). Prima della 5.0 va aggiunto anche l'accesso con SPID o CIE (vedi sotto).
 
+Va pubblicata anche la pagina `https://bcw.kubos5.com/account`, che spiega l'account BCW: la apre "Scopri di più" nell'introduzione (dalla 5.0). Oggi non esiste.
+
 ### Sicurezza dei dati
 
 Senza un account BCW l'app parla solo con Classeviva. Con un account BCW (facoltativo) il server di BCW riceve:

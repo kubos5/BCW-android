@@ -132,6 +132,7 @@ import com.bcw.classeviva.data.timetable.GenerationSettings
 import com.bcw.classeviva.data.timetable.TimetableDraft
 import com.bcw.classeviva.platform.BackgroundRefresh
 import com.bcw.classeviva.platform.Platform
+import com.bcw.classeviva.ui.components.ArrowText
 import com.bcw.classeviva.ui.components.Avatar
 import com.bcw.classeviva.ui.components.BCWLogo
 import com.bcw.classeviva.ui.components.ConnectedGroup
@@ -489,13 +490,22 @@ private fun StepContent(
 // MARK: - Impaginazione
 
 /**
- * Titolo, spiegazione e contenuto che scorrono, con le azioni ferme in fondo. Con [onSubtitle] sotto al
- * titolo c'è un collegamento al posto della spiegazione; senza testo resta solo il titolo.
+ * Il collegamento sotto al titolo di un passaggio, al posto della spiegazione, con una freccia in fondo che
+ * dice che si tocca: verso destra se porta a un'altra schermata, verso l'esterno se apre un sito ([external]).
+ */
+internal class StepLink(val title: String, val external: Boolean, val onClick: () -> Unit)
+
+/** La pagina del sito che spiega l'account BCW ("Scopri di più"). Va pubblicata prima della 5.0. */
+private const val ACCOUNT_PAGE = "https://bcw.kubos5.com/account"
+
+/**
+ * Titolo, spiegazione (o un collegamento, [link]) e contenuto che scorrono, con le azioni ferme in fondo;
+ * senza né l'una né l'altro resta solo il titolo.
  */
 @Composable
 internal fun StepPage(
     title: String, subtitle: String?, actions: @Composable ColumnScope.() -> Unit,
-    onNeededHeight: ((Dp) -> Unit)? = null, onSubtitle: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    onNeededHeight: ((Dp) -> Unit)? = null, link: StepLink? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     // Altezza di cui ha bisogno la pagina senza scorrere (contenuto e azioni), per chi la chiede.
     val density = LocalDensity.current
@@ -519,13 +529,11 @@ internal fun StepPage(
             // Titolo e spiegazione centrati, sotto la forma (iOS 4.1, richiesta dell'utente).
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = Theme.type.display(30, lineHeight = 36.sp), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
-                when {
-                    subtitle == null -> {}
-                    onSubtitle == null -> Text(subtitle, style = Theme.type.style(15, lineHeight = 21.sp), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                    else -> Text(
-                        subtitle, style = Theme.type.style(15, 600, lineHeight = 21.sp), color = Theme.scheme.primary, textAlign = TextAlign.Center,
-                        modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onSubtitle).padding(horizontal = 14.dp, vertical = 6.dp),
-                    )
+                if (subtitle != null) Text(subtitle, style = Theme.type.style(15, lineHeight = 21.sp), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                if (link != null) {
+                    Box(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = link.onClick).padding(horizontal = 14.dp, vertical = 6.dp)) {
+                        ArrowText(link.title, Theme.type.style(15, 600, lineHeight = 21.sp).copy(textAlign = TextAlign.Center), iconSize = 18.sp, external = link.external, color = Theme.scheme.primary)
+                    }
                 }
             }
             content()
@@ -1087,8 +1095,8 @@ private fun ClassevivaPage(onNext: () -> Unit, onBcwSignIn: () -> Unit) {
         "Accedi a Classeviva",
         // Testi scelti dall'utente: al posto della spiegazione il collegamento all'account BCW, e in fondo solo
         // l'affiliazione. Con l'account BCW già aperto qui si abbina il primo account: il collegamento non serve.
-        if (model.isCloud) null else "Oppure accedi con un account BCW",
-        onSubtitle = onBcwSignIn,
+        subtitle = null,
+        link = if (model.isCloud) null else StepLink("Oppure accedi con un account BCW", external = false, onClick = onBcwSignIn),
         actions = { TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Più tardi") } },
     ) {
         ClassevivaForm(adding = false, onDone = onNext, onDemo = onNext, notes = false)
@@ -1379,7 +1387,9 @@ private fun BCWPage(onNext: () -> Unit, onBack: () -> Unit, signIn: Boolean, orb
         return
     }
     val create = choice == "create"
-    StepPage(if (create) "Crea un account BCW" else "Accedi con un account BCW", subtitle, actions = {
+    // Con il modulo aperto, al posto della spiegazione, la pagina del sito (richiesta dell'utente).
+    val more = StepLink("Scopri di più", external = true) { ui.openUrl(ACCOUNT_PAGE) }
+    StepPage(if (create) "Crea un account BCW" else "Accedi con un account BCW", subtitle = null, link = more, actions = {
         TextButton(onClick = { if (direct) onBack() else choice = "none" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Indietro") }
     }) {
         CloudForm(create, onToggleRegister = { choice = if (create) "signIn" else "create" }, compact = false, onDone = onNext, notes = false)

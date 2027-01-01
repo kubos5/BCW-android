@@ -13,19 +13,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bcw.classeviva.data.APIError
@@ -118,16 +123,26 @@ fun SupportFooterLink(topic: SupportTopic, title: String, modifier: Modifier = M
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         modifier = modifier.padding(horizontal = 4.dp).heightIn(min = 32.dp),
     ) {
-        // La freccia sta nel testo: se il titolo va a capo resta attaccata all'ultima parola.
-        Text(
-            buildAnnotatedString { append("$title\u00A0"); appendInlineContent("arrow") },
-            inlineContent = mapOf("arrow" to InlineTextContent(Placeholder(16.sp, 16.sp, PlaceholderVerticalAlign.TextCenter)) {
-                Icon("arrowOutward", Modifier.fillMaxSize())
-            }),
-            style = Theme.type.style(12, 500, tracking = 0.1),
-            modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(title) },
-        )
+        ArrowText(title, Theme.type.style(12, 500, tracking = 0.1), iconSize = 16.sp, external = true)
     }
+}
+
+/**
+ * Il testo di un collegamento con la freccia in fondo: verso destra se porta a un'altra schermata di BCW,
+ * verso l'esterno (in alto a destra) se apre un sito ([external]). La freccia sta nel testo: se va a capo
+ * resta attaccata all'ultima parola.
+ */
+@Composable
+fun ArrowText(title: String, style: TextStyle, iconSize: TextUnit, external: Boolean, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    Text(
+        buildAnnotatedString { append("$title\u00A0"); appendInlineContent("arrow") },
+        inlineContent = mapOf("arrow" to InlineTextContent(Placeholder(iconSize, iconSize, PlaceholderVerticalAlign.TextCenter)) {
+            val tint = color.takeOrElse { LocalContentColor.current }
+            if (external) Icon("arrowOutward", Modifier.fillMaxSize(), tint = tint) else Icon("arrowBack", Modifier.fillMaxSize().rotate(180f), tint = tint)
+        }),
+        style = style, color = color,
+        modifier = modifier.clearAndSetSemantics { text = AnnotatedString(title) },
+    )
 }
 
 /**
