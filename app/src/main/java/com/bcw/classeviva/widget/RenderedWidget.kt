@@ -89,7 +89,7 @@ fun RenderedWidget(
 }
 
 /** Il contesto con il tema chiaro o scuro forzato: i colori dei widget si scelgono quando si disegnano. */
-private fun themedContext(context: Context, dark: Boolean): Context {
+internal fun themedContext(context: Context, dark: Boolean): Context {
     val config = Configuration(context.resources.configuration).apply {
         uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
             (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)

@@ -14,7 +14,7 @@ import com.bcw.classeviva.platform.LiveUpdates
 import com.bcw.classeviva.platform.Platform
 import com.bcw.classeviva.ui.BCWRoot
 import com.bcw.classeviva.ui.LockState
-import com.bcw.classeviva.widget.Widgets
+import com.bcw.classeviva.widget.WidgetPreviews
 import kotlinx.coroutines.launch
 
 class BCWActivity : FragmentActivity() {
@@ -63,7 +63,7 @@ class BCWActivity : FragmentActivity() {
         model.scope.launch { PlusStore.refresh() }
         LiveUpdates.refresh(this)
         ModelDownload.of(this).resumeIfLost()
-        Widgets.publishPreviewsLater(this)
+        WidgetPreviews.publishLater(this)
     }
 
     override fun onStop() {

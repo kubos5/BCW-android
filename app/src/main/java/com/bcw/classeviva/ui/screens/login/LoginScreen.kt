@@ -141,9 +141,10 @@ fun LoginContent(adding: Boolean, onDone: () -> Unit) {
  * ([cloud]) "Usa un altro server BCW", e "Rivedi l'introduzione". Niente descrizioni: come funziona
  * l'accesso lo dicono l'introduzione e il foglio "Aggiungi un account". Una sotto l'altra: con l'account
  * BCW c'è un pulsante in meno, e così passando da un modulo all'altro il resto quasi non si sposta.
+ * Anche nell'introduzione, dove non si può rivederla ([replay]).
  */
 @Composable
-private fun LoginFooter(cloud: Boolean) {
+internal fun LoginFooter(cloud: Boolean, replay: Boolean = true) {
     val model = LocalModel.current
     val ui = LocalUi.current
     var server by remember { mutableStateOf(false) }
@@ -153,7 +154,7 @@ private fun LoginFooter(cloud: Boolean) {
             style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         if (cloud) FooterLink("Usa un altro server BCW", "cloud") { server = true }
-        FooterLink("Rivedi l'introduzione", "sparkles") { ui.presentOnboarding(model.preferences.currentAccent) }
+        if (replay) FooterLink("Rivedi l'introduzione", "sparkles") { ui.presentOnboarding(model.preferences.currentAccent) }
     }
     if (server) ServerDialog { server = false }
 }
@@ -353,11 +354,12 @@ internal fun CloudForm(register: Boolean, onToggleRegister: () -> Unit, compact:
                 Text(if (register) "Hai già un account? Accedi" else "Crea un account BCW", modifier = Modifier.padding(start = if (register) 0.dp else 8.dp))
             }
         }
+        // Un avviso, non una descrizione: c'è anche senza `notes`.
+        if (!compact && !model.isCloud && model.accounts.any { it.staysOnDevice }) {
+            Text("Gli account in cui entri con SPID o CIE non si possono ancora abbinare: restano su questo telefono, accanto a quelli abbinati.",
+                style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
         if (notes && !compact) {
-            if (!model.isCloud && model.accounts.any { it.staysOnDevice }) {
-                Text("Gli account in cui entri con SPID o CIE non si possono ancora abbinare: restano su questo telefono, accanto a quelli abbinati.",
-                    style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            }
             Text("Con un account BCW entri in tutti i tuoi account Classeviva abbinati e ritrovi impostazioni e orario su ogni dispositivo. Le credenziali di Classeviva sono salvate cifrate sul server di BCW.",
                 style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             TextButton(onClick = { server = true }, modifier = Modifier.fillMaxWidth()) { Text("Usa un altro server BCW") }

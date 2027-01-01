@@ -64,7 +64,7 @@ abstract class AppUiHarness {
     @org.junit.Before
     fun noUpdateAlerts() {
         rule.runOnUiThread { model.preferences.set("updateAlerts", false) }
-        com.bcw.classeviva.widget.Widgets.publishesPreviews = false
+        com.bcw.classeviva.widget.WidgetPreviews.enabled = false
     }
 
     protected fun settle(ms: Long = 1500) {

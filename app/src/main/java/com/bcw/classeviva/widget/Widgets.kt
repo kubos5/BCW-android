@@ -1,7 +1,6 @@
 package com.bcw.classeviva.widget
 
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -46,7 +45,6 @@ import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.bcw.classeviva.BCWActivity
 import com.bcw.classeviva.BCWApplication
-import com.bcw.classeviva.BuildConfig
 import com.bcw.classeviva.R
 import com.bcw.classeviva.data.AppModel
 import com.bcw.classeviva.ui.theme.BCWColors
@@ -55,11 +53,8 @@ import com.bcw.classeviva.ui.theme.bcwColors
 import com.bcw.classeviva.util.Dates
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -84,11 +79,15 @@ enum class WidgetKind(val title: String, val description: String) {
             now, nextTest -> listOf(SMALL, MEDIUM)
         }
 
-    /** La misura dell'anteprima nella scelta dei widget: quella con cui si aggiunge (4 × 3 o 2 × 2 celle). */
+    /**
+     * La misura dell'anteprima nella scelta dei widget: quella con cui si aggiunge (4 × 3 o 2 × 2 celle),
+     * con le celle un po' più alte che larghe del launcher dei Pixel: così l'immagine riempie lo spazio e
+     * Orario e Compiti si vedono nella forma grande, quella che avranno una volta aggiunti.
+     */
     val previewSize: DpSize
         get() = when (this) {
-            timetable, agenda -> DpSize(350.dp, 260.dp)
-            now, average, nextTest -> SMALL
+            timetable, agenda -> DpSize(360.dp, 300.dp)
+            now, average, nextTest -> DpSize(164.dp, 178.dp)
         }
 
     /** Il widget di questo tipo; con `preview` mostra quell'istantanea invece dei dati dell'app. */
@@ -305,46 +304,6 @@ object Widgets {
     fun open(context: Context, link: String): Action = actionStartActivity(
         Intent(context, BCWActivity::class.java).setData(Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
     )
-
-    /** Spento nelle prove dell'interfaccia: le anteprime della scelta dei widget non servono e occupano il compositore. */
-    @Volatile var publishesPreviews = true
-
-    /**
-     * Le anteprime della scelta dei widget (da Android 15), come la galleria dei widget di iOS: i widget
-     * veri con l'esempio, nel tema dell'app, fermi. Si rifanno quando cambiano la versione o il tema;
-     * Android ne accetta poche all'ora, quindi se ne rifiuta una si riprova alla prossima apertura.
-     */
-    fun publishPreviewsLater(context: Context) {
-        // Una sola attesa alla volta: tornando spesso nell'app non se ne accumulano altre.
-        if (Build.VERSION.SDK_INT < 35 || previewJob?.isActive == true) return
-        val app = context.applicationContext
-        previewJob = model(app).scope.launch {
-            delay(10_000)
-            if (publishesPreviews) runCatching { publishPreviews(app) }
-        }
-    }
-
-    private var previewJob: Job? = null
-
-    /** Pubblica le anteprime se sono cambiate versione o tema; `force` le rifà comunque (prove). */
-    suspend fun publishPreviews(context: Context, force: Boolean = false) {
-        if (Build.VERSION.SDK_INT < 35) return
-        val manager = AppWidgetManager.getInstance(context) ?: return
-        val settings = withContext(Dispatchers.Main) { ThemeSettings.from(model(context).preferences) }
-        val key = "${BuildConfig.VERSION_CODE}|$settings"
-        val store = context.getSharedPreferences("widget-previews", Context.MODE_PRIVATE)
-        if (!force && store.getString("key", null) == key) return
-        // Lunedì alle 9:20: la seconda lezione dell'esempio è in corso.
-        val now = Dates.startOfWeek(Dates.today()).atTime(9, 20)
-        val preview = WidgetPreview(WidgetSnapshot.sample(now), frozen = true)
-        var published = true
-        for (kind in WidgetKind.entries) {
-            val views = render(context, kind, preview, kind.previewSize)
-            val ok = manager.setWidgetPreview(ComponentName(context, kind.receiver), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, views)
-            published = published && ok
-        }
-        if (published) store.edit().putString("key", key).apply()
-    }
 
     /** Un thread solo per comporre le anteprime (Glance non vuole composizioni in parallelo). */
     private val composer by lazy { Executors.newSingleThreadExecutor { Thread(it, "bcw-widget").apply { isDaemon = true } }.asCoroutineDispatcher() }

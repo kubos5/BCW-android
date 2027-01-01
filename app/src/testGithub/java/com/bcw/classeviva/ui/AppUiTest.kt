@@ -75,6 +75,45 @@ class AppUiTest : AppUiHarness() {
         waitForText("Genera dalle lezioni")
     }
 
+    /**
+     * Introduzione, accesso a Classeviva: niente descrizioni, e "Oppure accedi con un account BCW" porta al
+     * passaggio dopo con il modulo di accesso già aperto; "Indietro" torna a Classeviva e "Più tardi" porta
+     * al passaggio com'è di solito.
+     */
+    @Test
+    fun onboardingClassevivaToBcw() {
+        settle(3000)
+        click("Inizia")
+        text("Viola").performClick()
+        settle(1800)
+        repeat(7) { click("Continua") }
+        waitForText("Accedi a Classeviva")
+        fun shows(value: String) = rule.onAllNodesWithText(value, substring = true).fetchSemanticsNodes().isNotEmpty()
+        check(!shows("Usa le stesse credenziali")) { "Ci sono ancora le descrizioni" }
+        check(shows("BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.")) { "Manca l'affiliazione" }
+        check(!shows("Rivedi l'introduzione")) { "Nell'introduzione non si rivede l'introduzione" }
+        shot("onboarding-login-1-classeviva")
+        click("Oppure accedi con un account BCW")
+        waitForText("Accedi con un account BCW")
+        settle(1500)
+        check(shows("Nome utente BCW") && shows("Usa un altro server BCW") && shows("BCW non è affiliata")) { "Il modulo dell'account BCW non è aperto" }
+        check(!shows("Con un account BCW entri in tutti")) { "C'è ancora la descrizione sotto al modulo" }
+        shot("onboarding-login-2-bcw")
+        click("Indietro")
+        waitForText("Accedi a Classeviva")
+        settle(1500)
+        click("Più tardi")
+        waitForText("Ho già un account")
+        settle(1500)
+        check(!shows("Nome utente BCW")) { "Il modulo è rimasto aperto" }
+        shot("onboarding-login-3-bcw-page")
+        // Dal passaggio dell'account BCW "Indietro" chiude il modulo, come prima.
+        click("Ho già un account")
+        waitForText("Accedi con un account BCW")
+        click("Indietro")
+        waitForText("No, grazie")
+    }
+
     @Test
     fun onboardingSteps() {
         settle(3000)
@@ -1566,7 +1605,7 @@ class AppUiTest : AppUiHarness() {
         val sample = com.bcw.classeviva.widget.WidgetSnapshot.sample(widgetMorning)
         widgetSheet("widget-now-frozen", com.bcw.classeviva.widget.WidgetKind.now, com.bcw.classeviva.widget.WidgetPreview(sample, frozen = true), false)
         val job = com.bcw.classeviva.widget.Widgets.model(context).scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-            com.bcw.classeviva.widget.Widgets.publishPreviews(context, force = true)
+            com.bcw.classeviva.widget.WidgetPreviews.publish(context, force = true)
         }
         waitFor("anteprime pubblicate", seconds = 60) { job.isCompleted }
         val manager = android.appwidget.AppWidgetManager.getInstance(context)

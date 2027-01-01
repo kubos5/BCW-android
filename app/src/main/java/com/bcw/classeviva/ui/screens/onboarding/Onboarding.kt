@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.bcw.classeviva.data.SavedAccount
@@ -146,6 +147,7 @@ import com.bcw.classeviva.ui.components.noRippleClickable
 import com.bcw.classeviva.ui.icons.Icon
 import com.bcw.classeviva.ui.screens.login.ClassevivaForm
 import com.bcw.classeviva.ui.screens.login.CloudForm
+import com.bcw.classeviva.ui.screens.login.LoginFooter
 import com.bcw.classeviva.ui.screens.settings.ColorPickerDialog
 import com.bcw.classeviva.ui.screens.settings.contrastRow
 import com.bcw.classeviva.ui.screens.settings.rememberNotificationPermission
@@ -235,6 +237,8 @@ fun OnboardingScreen(open: Boolean = true) {
     // C'è già un orario (sul dispositivo o nell'account BCW appena aperto): il passaggio non serve.
     var hasTimetable by rememberSaveable { mutableStateOf(!model.timetable.isEmpty) }
     var checkingTimetable by remember { mutableStateOf(false) }
+    // "Oppure accedi con un account BCW" (passaggio di Classeviva): il passaggio dopo parte dal modulo di accesso.
+    var bcwSignIn by rememberSaveable { mutableStateOf(false) }
     // "Salta" chiede conferma (iOS 4.1, richiesta dell'utente).
     var confirmingSkip by remember { mutableStateOf(false) }
     var rootOnScreen by remember { mutableStateOf(Offset.Zero) }
@@ -263,7 +267,7 @@ fun OnboardingScreen(open: Boolean = true) {
     val index = steps.indexOf(current)
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    fun go(delta: Int, checked: Boolean = false) {
+    fun go(delta: Int, checked: Boolean = false, signIn: Boolean = false) {
         // Prima del passaggio dell'orario si guarda se l'orario c'è già: con l'account BCW appena
         // aperto può essere sul server e non ancora su questo dispositivo (al massimo 4 secondi).
         if (!checked && delta > 0 && current == Step.bcw && prefs.showsTimetableTab && model.phase == Phase.signedIn) {
@@ -286,6 +290,11 @@ fun OnboardingScreen(open: Boolean = true) {
         if (target == null) return
         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         dir = if (delta > 0) 1 else -1
+        if (target == Step.bcw) {
+            bcwSignIn = signIn
+            // Con il modulo aperto l'orbita non c'è: lo si dice subito, o comparirebbe per un attimo.
+            orbit.hidden = signIn
+        }
         step = target
     }
 
@@ -388,6 +397,7 @@ fun OnboardingScreen(open: Boolean = true) {
                     StepContent(
                         key = key, chosen = chosen, onChosen = { chosen = true }, draft = draft, onDraft = { dir = if (it != null) 1 else -1; draft = it },
                         generation = generation, onGeneration = { generation = it }, onNext = { go(1) }, onFinish = ::finish, onSkip = ::skip,
+                        onBack = { go(-1) }, bcwSignIn = bcwSignIn, onBcwSignIn = { go(1, signIn = true) },
                         orbit = orbit, roomy = roomy, onBcwPageHeight = { if (!orbit.hidden) bcwPageHeight = it },
                     )
                 }
@@ -447,7 +457,7 @@ fun OnboardingScreen(open: Boolean = true) {
 private fun StepContent(
     key: String, chosen: Boolean, onChosen: () -> Unit, draft: TimetableDraft?, onDraft: (TimetableDraft?) -> Unit,
     generation: GenerationSettings, onGeneration: (GenerationSettings) -> Unit, onNext: () -> Unit, onFinish: (Offset?) -> Unit,
-    onSkip: (Offset?) -> Unit, orbit: BCWOrbitState, roomy: Boolean, onBcwPageHeight: (Dp) -> Unit,
+    onSkip: (Offset?) -> Unit, onBack: () -> Unit, bcwSignIn: Boolean, onBcwSignIn: () -> Unit, orbit: BCWOrbitState, roomy: Boolean, onBcwPageHeight: (Dp) -> Unit,
 ) {
     when (key) {
         Step.welcome.name -> CenterPage(
@@ -468,8 +478,8 @@ private fun StepContent(
         Step.notifications.name -> NotificationsPage(onNext)
         Step.smart.name -> SmartPage(onNext)
         Step.model.name -> ModelPage(onNext)
-        Step.classeviva.name -> ClassevivaPage(onNext)
-        Step.bcw.name -> BCWPage(onNext, orbit, roomy, onBcwPageHeight)
+        Step.classeviva.name -> ClassevivaPage(onNext, onBcwSignIn)
+        Step.bcw.name -> BCWPage(onNext, onBack, bcwSignIn, orbit, roomy, onBcwPageHeight)
         Step.timetable.name -> TimetableSetupPage(generation, onGeneration, onDraft, onNext)
         "timetable-preview" -> if (draft != null) TimetablePreviewPage(draft, onDraft, onNext)
         else -> DonePage(onFinish)
@@ -478,11 +488,14 @@ private fun StepContent(
 
 // MARK: - Impaginazione
 
-/** Titolo, spiegazione e contenuto che scorrono, con le azioni ferme in fondo. */
+/**
+ * Titolo, spiegazione e contenuto che scorrono, con le azioni ferme in fondo. Con [onSubtitle] sotto al
+ * titolo c'è un collegamento al posto della spiegazione; senza testo resta solo il titolo.
+ */
 @Composable
 internal fun StepPage(
-    title: String, subtitle: String, actions: @Composable ColumnScope.() -> Unit,
-    onNeededHeight: ((Dp) -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    title: String, subtitle: String?, actions: @Composable ColumnScope.() -> Unit,
+    onNeededHeight: ((Dp) -> Unit)? = null, onSubtitle: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     // Altezza di cui ha bisogno la pagina senza scorrere (contenuto e azioni), per chi la chiede.
     val density = LocalDensity.current
@@ -506,7 +519,14 @@ internal fun StepPage(
             // Titolo e spiegazione centrati, sotto la forma (iOS 4.1, richiesta dell'utente).
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = Theme.type.display(30, lineHeight = 36.sp), color = Theme.scheme.onSurface, textAlign = TextAlign.Center)
-                Text(subtitle, style = Theme.type.style(15, lineHeight = 21.sp), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                when {
+                    subtitle == null -> {}
+                    onSubtitle == null -> Text(subtitle, style = Theme.type.style(15, lineHeight = 21.sp), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    else -> Text(
+                        subtitle, style = Theme.type.style(15, 600, lineHeight = 21.sp), color = Theme.scheme.primary, textAlign = TextAlign.Center,
+                        modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onSubtitle).padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
             }
             content()
         }
@@ -1053,7 +1073,7 @@ private fun NewsChoicesSheet(onDismiss: () -> Unit) {
  * uscire vuol dire scollegare dall'account BCW, quindi si conferma sempre.
  */
 @Composable
-private fun ClassevivaPage(onNext: () -> Unit) {
+private fun ClassevivaPage(onNext: () -> Unit, onBcwSignIn: () -> Unit) {
     val model = LocalModel.current
     // Nelle prove (solo build di prova) gli account finti di `OnboardingDebug`.
     var previewAccounts by remember { mutableStateOf(OnboardingDebug.accounts) }
@@ -1065,11 +1085,14 @@ private fun ClassevivaPage(onNext: () -> Unit) {
     }
     StepPage(
         "Accedi a Classeviva",
-        "Usa le stesse credenziali del registro: codice utente (o email) e password. Vanno soltanto ai server di Classeviva.",
+        // Testi scelti dall'utente: al posto della spiegazione il collegamento all'account BCW, e in fondo solo
+        // l'affiliazione. Con l'account BCW già aperto qui si abbina il primo account: il collegamento non serve.
+        if (model.isCloud) null else "Oppure accedi con un account BCW",
+        onSubtitle = onBcwSignIn,
         actions = { TextButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Più tardi") } },
     ) {
-        ClassevivaForm(adding = false, onDone = onNext, onDemo = onNext)
-        Text("BCW non è affiliata a Gruppo Spaggiari Parma S.p.A.", style = Theme.type.style(12), color = Theme.scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        ClassevivaForm(adding = false, onDone = onNext, onDemo = onNext, notes = false)
+        LoginFooter(cloud = false, replay = false)
     }
 }
 
@@ -1296,10 +1319,12 @@ private fun CardDecoration(index: Int, large: Boolean, modifier: Modifier) {
  * Account) e l'uscita.
  */
 @Composable
-private fun BCWPage(onNext: () -> Unit, orbit: BCWOrbitState, roomy: Boolean, onPageHeight: (Dp) -> Unit) {
+private fun BCWPage(onNext: () -> Unit, onBack: () -> Unit, signIn: Boolean, orbit: BCWOrbitState, roomy: Boolean, onPageHeight: (Dp) -> Unit) {
     val model = LocalModel.current
     val ui = LocalUi.current
-    var choice by rememberSaveable { mutableStateOf("none") }
+    // Arrivando da "Oppure accedi con un account BCW" il modulo è già aperto, e "Indietro" torna a Classeviva.
+    val direct = rememberSaveable { signIn }
+    var choice by rememberSaveable { mutableStateOf(if (signIn) "signIn" else "none") }
     var reviewing by remember { mutableStateOf(false) }
     // L'orbita si vede senza il modulo aperto.
     LaunchedEffect(choice) { orbit.hidden = choice != "none" }
@@ -1355,9 +1380,10 @@ private fun BCWPage(onNext: () -> Unit, orbit: BCWOrbitState, roomy: Boolean, on
     }
     val create = choice == "create"
     StepPage(if (create) "Crea un account BCW" else "Accedi con un account BCW", subtitle, actions = {
-        TextButton(onClick = { choice = "none" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Indietro") }
+        TextButton(onClick = { if (direct) onBack() else choice = "none" }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Indietro") }
     }) {
-        CloudForm(create, onToggleRegister = { choice = if (create) "signIn" else "create" }, compact = false, onDone = onNext)
+        CloudForm(create, onToggleRegister = { choice = if (create) "signIn" else "create" }, compact = false, onDone = onNext, notes = false)
+        LoginFooter(cloud = true, replay = false)
     }
 }
 
